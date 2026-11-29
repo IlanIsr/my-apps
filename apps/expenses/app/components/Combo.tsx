@@ -11,6 +11,7 @@ import { Input } from "@repo/ui/input";
 import { ListBox } from "@repo/ui/list-box";
 
 import type { Option } from "./Select";
+import { autoDir } from "./TextArea";
 
 export function Combo({
   value,
@@ -55,7 +56,7 @@ export function Combo({
       fullWidth
     >
       <ComboBox.InputGroup>
-        <Input placeholder={placeholder} />
+        <Input placeholder={placeholder} dir={autoDir(value)} />
         <ComboBox.Trigger />
       </ComboBox.InputGroup>
       <ComboBox.Popover>

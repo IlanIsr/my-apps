@@ -15,6 +15,7 @@ export const methods = {
   cash: "Espèces",
   card: "Carte",
   cibus: "Cibus",
+  other: "Un autre",
 } as const satisfies MethodTexts;
 
 export const categoryNames = {
@@ -86,6 +87,8 @@ export const transactionModal = {
   badItems: "Chaque ligne a besoin d'un nom et d'un montant.",
   toRepay: "À remettre sur le compte",
   repaidOn: "Remis le {date}",
+  otherHint:
+    "Ta dépense, payée par quelqu'un d'autre : elle compte dans le Bilan, pas dans tes objectifs ni tes budgets.",
 } as const satisfies TransactionModalTexts;
 
 export const categories = {
@@ -117,6 +120,10 @@ export const bilan = {
   methods: "Moyens de paiement",
   last12: "12 derniers mois",
   editBudgets: "Budgets",
+  exportTitle: "Exporter mes données",
+  exportHint:
+    "Toutes tes dépenses, tickets, objectifs et catégories dans un fichier JSON, à donner à Claude ou ChatGPT pour les analyser.",
+  exportButton: "Télécharger (.json)",
 } as const satisfies BilanTexts;
 
 export const importTexts = {

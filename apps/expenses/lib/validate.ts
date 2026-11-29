@@ -155,6 +155,13 @@ export function method(value: unknown): Method {
   return value as Method;
 }
 
+/** A goal can't cap what someone else paid. */
+function goalMethod(value: unknown): Method {
+  const m = method(value);
+  if (m === "other") throw new InvalidInputError("method");
+  return m;
+}
+
 function optionalId(value: unknown, field: string): string | null {
   return value === null || value === undefined ? null : id(value, field);
 }
@@ -320,7 +327,7 @@ export function goalInput(value: unknown): GoalInput {
     scope,
     categoryId:
       scope === "category" ? id(input.categoryId, "categoryId") : null,
-    method: scope === "method" ? method(input.method) : null,
+    method: scope === "method" ? goalMethod(input.method) : null,
     amount: int(input.amount, "amount", 1, LIMITS.cents),
     name: optionalText(input.name, "name", EXPENSE_LIMITS.categoryName),
   };

@@ -124,6 +124,10 @@ export function TransactionsView({
   const monthGoals = goals.filter((g) => g.month === month);
   const summary = summarize(inMonth);
   const projection = projectMonth(summary.total, month, today());
+  // "Paid by someone else" only gets a cell in a month that has some.
+  const shownMethods = METHODS.filter(
+    (m) => m !== "other" || summary.byMethod.other > 0,
+  );
   const shown = inMonth.filter(
     (x) =>
       (categoryId === "all" ||
@@ -138,7 +142,8 @@ export function TransactionsView({
   const alerts = categories
     .filter((c) => c.budget)
     .map((c) => {
-      const spent = summary.byCategory.get(c.id) ?? 0;
+      // Paid by someone else: not out of the budget.
+      const spent = summary.ownByCategory.get(c.id) ?? 0;
       return { c, spent, state: budgetState(spent, c.budget!) };
     })
     .filter((a) => a.state !== "ok");
@@ -191,8 +196,13 @@ export function TransactionsView({
               ))}
           </div>
         </div>
-        <ul className="grid grid-cols-3 divide-x divide-line border-t border-line rtl:divide-x-reverse">
-          {METHODS.map((m) => (
+        <ul
+          className="grid divide-x divide-line border-t border-line rtl:divide-x-reverse"
+          style={{
+            gridTemplateColumns: `repeat(${shownMethods.length}, minmax(0, 1fr))`,
+          }}
+        >
+          {shownMethods.map((m) => (
             <li key={m} className="flex min-w-0 flex-col gap-0.5 px-5 py-3">
               <span className="flex items-center gap-1.5 truncate text-xs text-muted">
                 <span

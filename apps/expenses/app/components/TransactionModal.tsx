@@ -90,6 +90,8 @@ export type TransactionModalTexts = {
   toRepay: string;
   /** `{date}`. */
   repaidOn: string;
+  /** Under the methods when "paid by someone else" is picked. */
+  otherHint: string;
 };
 
 type Mode = "amount" | "split" | "liter";
@@ -500,6 +502,11 @@ export function TransactionModal({
                 />
               </Field>
             </div>
+            {method === "other" && (
+              <p className="-mt-2 text-xs text-muted">
+                {METHOD_ICON.other} {t.otherHint}
+              </p>
+            )}
           </>
         )}
 

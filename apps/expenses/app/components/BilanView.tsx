@@ -3,7 +3,8 @@
 /**
  * The Bilan: one month (‹ month ›) by category against each budget, the
  * cash / card split, the last 12 months, then the groceries details (only
- * the receipts whose expense is in Groceries).
+ * the receipts whose expense is in Groceries). At the bottom, a download of
+ * all the data as JSON (`/export`), to hand to an AI assistant.
  */
 
 import Link from "next/link";
@@ -53,6 +54,9 @@ export type BilanTexts = {
   methods: string;
   last12: string;
   editBudgets: string;
+  exportTitle: string;
+  exportHint: string;
+  exportButton: string;
 };
 
 export function BilanView({
@@ -72,7 +76,8 @@ export function BilanView({
 }) {
   const messages = useTranslations();
   const t = messages.bilan;
-  const tag = LOCALE_TAG[useLanguage().locale];
+  const { locale } = useLanguage();
+  const tag = LOCALE_TAG[locale];
   const [month, setMonth] = useState(monthOf(today()));
 
   if (transactions.length === 0) {
@@ -96,12 +101,15 @@ export function BilanView({
       id: c.id,
       label: `${c.icon} ${categoryLabel(c, messages.categoryNames)}`,
       spent: summary.byCategory.get(c.id) ?? 0,
+      /** Out of my own money — what the budget is compared with. */
+      own: summary.ownByCategory.get(c.id) ?? 0,
       budget: c.budget,
     })),
     {
       id: "none",
       label: `❔ ${t.uncategorized}`,
       spent: summary.byCategory.get(null) ?? 0,
+      own: summary.ownByCategory.get(null) ?? 0,
       budget: null,
     },
   ]
@@ -160,7 +168,9 @@ export function BilanView({
         </div>
         <div className="min-w-48 flex-1 sm:max-w-64">
           <div className="eyebrow mb-1">{t.methods}</div>
-          {METHODS.map((m) => (
+          {METHODS.filter(
+            (m) => m !== "other" || summary.byMethod.other > 0,
+          ).map((m) => (
             <div key={m} className="mb-1 text-sm">
               <div className="flex justify-between">
                 <span>
@@ -186,7 +196,7 @@ export function BilanView({
           </div>
           <ul className="flex flex-col gap-3 text-sm">
             {rows.map((r) => {
-              const state = r.budget ? budgetState(r.spent, r.budget) : "ok";
+              const state = r.budget ? budgetState(r.own, r.budget) : "ok";
               return (
                 <li key={r.id}>
                   <div className="flex justify-between gap-2">
@@ -204,7 +214,7 @@ export function BilanView({
                     </span>
                   </div>
                   <Bar
-                    value={r.spent}
+                    value={r.budget ? r.own : r.spent}
                     max={r.budget ?? maxSpent}
                     tone={
                       state === "over"
@@ -237,6 +247,21 @@ export function BilanView({
           </ul>
         </section>
       </div>
+
+      <section className="card mt-6 flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-lg">{t.exportTitle}</h2>
+          <p className="text-sm text-muted">{t.exportHint}</p>
+        </div>
+        {/* A file download, not a page: a plain link (no client navigation). */}
+        <a
+          href={`/export?lang=${locale}`}
+          download
+          className="inline-flex h-10 items-center justify-center gap-1.5 rounded-[var(--radius)] border border-line-strong bg-surface px-4 font-medium transition hover:bg-sunken"
+        >
+          ⬇︎ {t.exportButton}
+        </a>
+      </section>
 
       <GroceryStats
         receipts={receipts.filter((r) => groceryReceipts.has(r.id))}

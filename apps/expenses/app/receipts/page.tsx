@@ -24,7 +24,7 @@ export default async function Page() {
   const spent =
     summarize(
       transactions.filter((x) => monthOf(x.date) === month),
-    ).byCategory.get(groceries?.id ?? null) ?? 0;
+    ).ownByCategory.get(groceries?.id ?? null) ?? 0;
   return (
     <ReceiptsView
       receipts={receipts}

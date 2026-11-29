@@ -5,14 +5,26 @@
 
 import { normalizeName } from "./grocery-logic";
 
-export const METHODS = ["cash", "card", "cibus"] as const;
+/**
+ * How an expense was paid. `other` = mine, but paid by someone else: it counts
+ * in the Bilan (what I consume) but never against my goals / budgets.
+ */
+export const METHODS = ["cash", "card", "cibus", "other"] as const;
 export type Method = (typeof METHODS)[number];
 
 export const METHOD_ICON: Record<Method, string> = {
   cash: "💵",
   card: "💳",
   cibus: "🍽️",
+  other: "🤝",
 };
+
+/** The methods a goal can cap (an expense paid by someone else never counts). */
+export const GOAL_METHODS = METHODS.filter((m) => m !== "other");
+
+/** Whether an expense comes out of my own money (goals, budgets). */
+export const fromMyBudget = (t: Pick<Transaction, "method">) =>
+  t.method !== "other";
 
 /**
  * The starting categories, created for every new user. `key` lets the UI
@@ -178,14 +190,23 @@ export function formatMonth(month: string, tag: string): string {
 // Summaries
 
 export type MonthSummary = {
+  /** Everything, paid by someone else included. */
   total: number;
   byCategory: Map<string | null, number>;
+  /** What came out of my own money, per category (to compare with budgets). */
+  ownByCategory: Map<string | null, number>;
   byMethod: Record<Method, number>;
 };
 
 export function summarize(transactions: Transaction[]): MonthSummary {
   const byCategory = new Map<string | null, number>();
-  const byMethod: Record<Method, number> = { cash: 0, card: 0, cibus: 0 };
+  const ownByCategory = new Map<string | null, number>();
+  const byMethod: Record<Method, number> = {
+    cash: 0,
+    card: 0,
+    cibus: 0,
+    other: 0,
+  };
   let total = 0;
   for (const t of transactions) {
     total += t.amount;
@@ -194,8 +215,14 @@ export function summarize(transactions: Transaction[]): MonthSummary {
       t.categoryId,
       (byCategory.get(t.categoryId) ?? 0) + t.amount,
     );
+    if (fromMyBudget(t)) {
+      ownByCategory.set(
+        t.categoryId,
+        (ownByCategory.get(t.categoryId) ?? 0) + t.amount,
+      );
+    }
   }
-  return { total, byCategory, byMethod };
+  return { total, byCategory, ownByCategory, byMethod };
 }
 
 /** Totals for the `count` months ending at `last`, oldest first. */
@@ -430,9 +457,9 @@ export type GoalProgress = {
   state: BudgetState;
 };
 
-/** The transactions a goal counts. */
+/** The transactions a goal counts — never one paid by someone else. */
 export function goalMatches(goal: Goal, t: Transaction): boolean {
-  if (monthOf(t.date) !== goal.month) return false;
+  if (monthOf(t.date) !== goal.month || !fromMyBudget(t)) return false;
   if (goal.scope === "category") return t.categoryId === goal.categoryId;
   if (goal.scope === "method") return t.method === goal.method;
   return true;

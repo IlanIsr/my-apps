@@ -15,6 +15,7 @@ export const methods = {
   cash: "מזומן",
   card: "כרטיס",
   cibus: "סיבוס",
+  other: "מישהו אחר",
 } as const satisfies MethodTexts;
 
 export const categoryNames = {
@@ -85,6 +86,7 @@ export const transactionModal = {
   badItems: "כל שורה צריכה שם וסכום.",
   toRepay: "להחזיר לחשבון",
   repaidOn: "הוחזר ב־{date}",
+  otherHint: "הוצאה שלך ששילם מישהו אחר: נספרת בסיכום, לא ביעדים ובתקציבים.",
 } as const satisfies TransactionModalTexts;
 
 export const categories = {
@@ -116,6 +118,10 @@ export const bilan = {
   methods: "אמצעי תשלום",
   last12: "12 החודשים האחרונים",
   editBudgets: "תקציבים",
+  exportTitle: "ייצוא הנתונים שלי",
+  exportHint:
+    "כל ההוצאות, הקבלות, היעדים והקטגוריות בקובץ JSON אחד, לניתוח ב־Claude או ב־ChatGPT.",
+  exportButton: "הורדה (‎.json)",
 } as const satisfies BilanTexts;
 
 export const importTexts = {

@@ -19,7 +19,7 @@ import {
   categoryLabel,
   GOAL_SCOPES,
   METHOD_ICON,
-  METHODS,
+  GOAL_METHODS,
   type Category,
   type Goal,
   type GoalScope,
@@ -165,7 +165,7 @@ export function GoalModal({
             <span className="text-xs font-medium text-muted">{t.method}</span>
             <Segmented
               aria-label={t.method}
-              options={METHODS.map((m) => ({
+              options={GOAL_METHODS.map((m) => ({
                 value: m,
                 label: `${METHOD_ICON[m]} ${messages.methods[m]}`,
               }))}
