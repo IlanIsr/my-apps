@@ -2,8 +2,10 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { WorkbenchView } from "@/app/components/WorkbenchView";
+import { getCurrentUserEmail } from "@repo/auth/user";
+
 import { requireOwner } from "@/lib/owner";
-import { getDocument, getSettings, listGlossary } from "@/lib/store";
+import { getDocument, getSettings, isAdmin, listGlossary } from "@/lib/store";
 import { isUuid } from "@/lib/validate";
 
 /** `/documents/[id]` — the workbench for one document. */
@@ -15,10 +17,11 @@ export default async function Page({
   const { id } = await params;
   const ownerId = await requireOwner();
   if (!isUuid(id)) notFound();
-  const [doc, glossary, settings] = await Promise.all([
+  const [doc, glossary, settings, admin] = await Promise.all([
     getDocument(ownerId, id),
     listGlossary(ownerId),
     getSettings(ownerId),
+    getCurrentUserEmail().then(isAdmin),
   ]);
   if (!doc) notFound();
   return (
@@ -29,6 +32,7 @@ export default async function Page({
         initial={doc}
         glossary={glossary}
         settings={settings}
+        isAdmin={admin}
       />
     </Suspense>
   );

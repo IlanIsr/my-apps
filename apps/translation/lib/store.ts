@@ -9,7 +9,13 @@ import "server-only";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { db } from "@/db/client";
-import { documents, glossaryEntries, pages, userSettings } from "@/db/schema";
+import {
+  admins,
+  documents,
+  glossaryEntries,
+  pages,
+  userSettings,
+} from "@/db/schema";
 
 import {
   DEFAULT_SETTINGS,
@@ -31,7 +37,8 @@ import {
   type Translation,
 } from "./model";
 
-export type StoreErrorCode = "not-found" | "too-many-pages";
+export type StoreErrorCode =
+  "not-found" | "too-many-pages" | "transcription-not-reviewed";
 
 export class StoreError extends Error {
   constructor(public readonly code: StoreErrorCode) {
@@ -72,6 +79,7 @@ function toPage(row: PageRow): Page {
     translation: row.translation ?? null,
     resolved: row.resolved,
     reviewed: row.reviewed,
+    transcriptionReviewed: row.transcriptionReviewed,
     error: row.error,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -156,6 +164,8 @@ function pageValues(
     hasImage: p.hasImage,
     transcription: p.transcription,
     translation: p.translation,
+    // A page that comes translated (the example) has passed step 1.
+    transcriptionReviewed: p.translation !== null,
   };
 }
 
@@ -288,7 +298,7 @@ async function patchPage(
   return toPage(row);
 }
 
-/** A new transcription invalidates the translation and the review. */
+/** A new transcription invalidates the translation and both reviews. */
 export function setTranscription(
   ownerId: string,
   pageId: string,
@@ -299,19 +309,22 @@ export function setTranscription(
     translation: null,
     resolved: {},
     reviewed: false,
+    transcriptionReviewed: false,
     error: null,
   });
 }
 
-/** A new translation starts a fresh review. */
+/** A new translation starts a fresh review (of the translation: the
+ * transcription's resolutions, `keep`, stay). */
 export function setTranslation(
   ownerId: string,
   pageId: string,
   translation: Translation,
+  keep: Record<string, Resolution>,
 ): Promise<Page> {
   return patchPage(ownerId, pageId, {
     translation,
-    resolved: {},
+    resolved: keep,
     reviewed: false,
     error: null,
   });
@@ -331,6 +344,7 @@ export function setReview(
   patch: {
     resolved?: Record<string, Resolution>;
     reviewed?: boolean;
+    transcriptionReviewed?: boolean;
     text?: string;
   },
 ): Promise<Page> {
@@ -338,6 +352,8 @@ export function setReview(
     const values: Partial<typeof pages.$inferInsert> = {};
     if (patch.resolved) values.resolved = patch.resolved;
     if (patch.reviewed !== undefined) values.reviewed = patch.reviewed;
+    if (patch.transcriptionReviewed !== undefined)
+      values.transcriptionReviewed = patch.transcriptionReviewed;
     if (patch.text !== undefined) {
       const [row] = await db()
         .select()
@@ -510,4 +526,17 @@ export async function saveSettings(
       set: { settings, updatedAt: new Date() },
     });
   return settings;
+}
+
+// ---------------------------------------------------------------------------
+// Admins
+
+/** May this email skip ahead in a document's steps? */
+export async function isAdmin(email: string | null): Promise<boolean> {
+  if (!email) return false;
+  const [row] = await db()
+    .select({ email: admins.email })
+    .from(admins)
+    .where(eq(admins.email, email.toLowerCase()));
+  return Boolean(row);
 }

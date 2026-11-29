@@ -14,7 +14,7 @@
  * - Claude's own notes: reading problems, terms to check, doubtful passages.
  */
 
-import type { GlossaryEntry, Page, Term } from "./model";
+import type { GlossaryEntry, Page, Resolution, Term } from "./model";
 
 export type Severity = "info" | "warn" | "bad";
 
@@ -35,6 +35,40 @@ export type Flag =
   | { kind: "cut-end"; sev: "info" };
 
 export type KeyedFlag = Flag & { key: string };
+
+/** A document is worked in two steps: 1 = check the transcription against
+ * the scan, 2 = translate and review the translation. */
+export type Step = 1 | 2;
+
+/** The flags about the transcription; every other kind is about the
+ * translation. */
+const TRANSCRIPTION_KINDS: ReadonlySet<string> = new Set<Flag["kind"]>([
+  "source-docx",
+  "source-pdf-text",
+  "source-pdf-discarded",
+  "reading",
+  "illegible",
+  "id-invalid",
+  "cut-start",
+  "cut-end",
+]);
+
+/** The step a flag is reviewed in. */
+export function flagStep(flag: Pick<Flag, "kind">): Step {
+  return TRANSCRIPTION_KINDS.has(flag.kind) ? 1 : 2;
+}
+
+/** The resolutions of the transcription's flags — a new translation keeps
+ * them (flag keys start with their kind). */
+export function transcriptionResolutions(
+  resolved: Record<string, Resolution>,
+): Record<string, Resolution> {
+  return Object.fromEntries(
+    Object.entries(resolved).filter(([key]) =>
+      TRANSCRIPTION_KINDS.has(key.split("|")[0] ?? ""),
+    ),
+  );
+}
 
 export type PageStatus =
   | "idle"
@@ -220,18 +254,26 @@ export function isOpen(page: Page, flag: KeyedFlag): boolean {
   );
 }
 
-/** The page's status, from its data (the running step wins when given). */
+/** The page's status in a step, from its data and that step's flags (the
+ * running step wins when given). In step 1, "reviewed" = transcription
+ * validated. */
 export function pageStatus(
   page: Page,
   flags: readonly KeyedFlag[],
+  step: Step,
   running?: "reading" | "translating",
 ): PageStatus {
   if (running) return running;
   if (page.error) return "error";
   if (!page.transcription) return "idle";
+  const open = flags.some((f) => isOpen(page, f));
+  if (step === 1) {
+    if (page.transcriptionReviewed) return "reviewed";
+    return open ? "check" : "read";
+  }
   if (!page.translation) return "read";
   if (page.reviewed) return "reviewed";
-  return flags.some((f) => isOpen(page, f)) ? "check" : "done";
+  return open ? "check" : "done";
 }
 
 // ---------------------------------------------------------------------------

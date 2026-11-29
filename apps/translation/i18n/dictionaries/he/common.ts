@@ -24,6 +24,7 @@ export const errors = {
   unknown: "שגיאה לא צפויה. נסו שוב.",
   "not-found": "לא נמצא (אולי נמחק בינתיים?).",
   "too-many-pages": "יותר מדי עמודים למסמך אחד (עד 60).",
+  "transcription-not-reviewed": "יש לאשר קודם את התמלול של עמוד זה (שלב 1).",
   "ai-not-configured":
     "Claude לא מוגדר בשרת הזה (המפתח ANTHROPIC_API_KEY חסר או שגוי).",
   "rate-limited": "הגעתם למגבלת השימוש ב-API. המתינו כמה דקות והמשיכו.",

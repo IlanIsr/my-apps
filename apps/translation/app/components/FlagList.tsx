@@ -66,6 +66,7 @@ export type FlagTexts = {
   allOccurrences: string;
   addToGlossary: string;
   keepHint: string;
+  keepHintSource: string;
   apply: string;
   validate: string;
   letClaude: string;
@@ -212,6 +213,7 @@ export type ReviewChange = {
 export function FlagList({
   page,
   flags,
+  actions,
   numbers,
   selected,
   action,
@@ -226,6 +228,9 @@ export function FlagList({
 }: {
   page: Page;
   flags: KeyedFlag[];
+  /** What an open flag offers: only "keep" for the transcription's flags
+   * (it is corrected in its own editor), all four for the translation's. */
+  actions: readonly EditAction[];
   /** Each flag's number, as shown on its highlights. */
   numbers: Record<string, number>;
   /** The flag being looked at (its actions are shown), or `null`. */
@@ -255,6 +260,7 @@ export function FlagList({
         <FlagItem
           key={flag.key}
           flag={flag}
+          actions={actions}
           n={numbers[flag.key] ?? 0}
           isSelected={selected === flag.key}
           action={selected === flag.key ? action : null}
@@ -275,6 +281,7 @@ export function FlagList({
 
 function FlagItem({
   flag,
+  actions,
   n,
   isSelected,
   action,
@@ -289,6 +296,7 @@ function FlagItem({
   getSelection,
 }: {
   flag: KeyedFlag;
+  actions: readonly EditAction[];
   n: number;
   isSelected: boolean;
   action: EditAction | null;
@@ -305,6 +313,9 @@ function FlagItem({
   const resolution = page.resolved[flag.key];
   const open = isOpen(page, flag);
   const translation = page.translation?.text ?? "";
+  /** Editing actions work on the translation, so they need one. */
+  const canAct =
+    open && (Boolean(page.translation) || actions.every((a) => a === "keep"));
 
   function unresolve(restore?: string) {
     const resolved = { ...page.resolved };
@@ -347,7 +358,7 @@ function FlagItem({
         </span>
       </Button>
 
-      {isSelected && (resolution || (open && page.translation)) && (
+      {isSelected && (resolution || canAct) && (
         <div className="flex flex-col gap-2 px-2.5 pb-2.5">
           {resolution && (
             <div className="flex flex-wrap items-center gap-2 text-muted">
@@ -371,9 +382,9 @@ function FlagItem({
             </div>
           )}
 
-          {open && page.translation && (
+          {canAct && (
             <div className="flex flex-wrap gap-1.5">
-              {(["replace", "add", "remove", "keep"] as const).map((a) => (
+              {actions.map((a) => (
                 <Button
                   key={a}
                   size="sm"
@@ -386,7 +397,7 @@ function FlagItem({
             </div>
           )}
 
-          {open && action && page.translation && (
+          {canAct && action && (
             <FlagEditor
               key={action}
               flag={flag}
@@ -630,7 +641,11 @@ function FlagEditor({
         </Checkbox>
       )}
 
-      {action === "keep" && <p className="text-sm text-muted">{t.keepHint}</p>}
+      {action === "keep" && (
+        <p className="text-sm text-muted">
+          {page.translation ? t.keepHint : t.keepHintSource}
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="primary" disabled={working} onClick={apply}>

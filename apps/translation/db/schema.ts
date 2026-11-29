@@ -73,6 +73,11 @@ export const pages = pgTable(
       .notNull()
       .default({}),
     reviewed: boolean("reviewed").notNull().default(false),
+    /** Step 1 done for this page: the transcription was checked (or the
+     * page was translated before the steps existed). */
+    transcriptionReviewed: boolean("transcription_reviewed")
+      .notNull()
+      .default(false),
     error: text("error"),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
@@ -108,4 +113,10 @@ export const userSettings = pgTable("user_settings", {
   ownerId: text("owner_id").primaryKey(),
   settings: jsonb("settings").$type<Settings>().notNull(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/** Users who may skip ahead in a document's steps (by lowercased email). */
+export const admins = pgTable("admins", {
+  email: text("email").primaryKey(),
+  createdAt: ts("created_at").notNull().defaultNow(),
 });

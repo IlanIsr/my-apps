@@ -25,6 +25,8 @@ export const errors = {
   unknown: "Erreur inattendue. Réessayez.",
   "not-found": "Introuvable (supprimé entre-temps ?).",
   "too-many-pages": "Trop de pages pour un seul document (60 au maximum).",
+  "transcription-not-reviewed":
+    "Validez d'abord la retranscription de cette page (étape 1).",
   "ai-not-configured":
     "Claude n'est pas configuré sur ce serveur (clé ANTHROPIC_API_KEY absente ou invalide).",
   "rate-limited":

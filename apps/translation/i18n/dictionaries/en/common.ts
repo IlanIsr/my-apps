@@ -24,6 +24,8 @@ export const errors = {
   unknown: "Unexpected error. Please try again.",
   "not-found": "Not found (deleted in the meantime?).",
   "too-many-pages": "Too many pages for one document (60 at most).",
+  "transcription-not-reviewed":
+    "Validate this page's transcription first (step 1).",
   "ai-not-configured":
     "Claude is not configured on this server (ANTHROPIC_API_KEY missing or invalid).",
   "rate-limited": "API usage limit reached. Wait a few minutes, then continue.",

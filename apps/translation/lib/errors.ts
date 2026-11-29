@@ -6,6 +6,8 @@ export type ErrorCode =
   | "unknown"
   | "not-found"
   | "too-many-pages"
+  /** Step 2 (translation) before step 1 (transcription) was validated. */
+  | "transcription-not-reviewed"
   | "ai-not-configured"
   | "rate-limited"
   | "overloaded"

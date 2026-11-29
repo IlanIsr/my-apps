@@ -102,6 +102,8 @@ export type Page = {
   resolved: Record<string, Resolution>;
   /** The reviewer marked the page as proofread. */
   reviewed: boolean;
+  /** Step 1 done: the reviewer checked the transcription. */
+  transcriptionReviewed: boolean;
   /** Last processing failure (error code), or `null`. */
   error: string | null;
   updatedAt: string;

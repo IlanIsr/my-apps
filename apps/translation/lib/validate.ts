@@ -257,6 +257,10 @@ export function reviewPatch(value: unknown) {
     resolved: o.resolved === undefined ? undefined : resolved(o.resolved),
     reviewed:
       o.reviewed === undefined ? undefined : bool(o.reviewed, "reviewed"),
+    transcriptionReviewed:
+      o.transcriptionReviewed === undefined
+        ? undefined
+        : bool(o.transcriptionReviewed, "transcriptionReviewed"),
     text: o.text === undefined ? undefined : translationText(o.text),
   };
 }

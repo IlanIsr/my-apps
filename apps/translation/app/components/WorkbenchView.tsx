@@ -1,10 +1,15 @@
 "use client";
 
 /**
- * `/documents/[id]` — the workbench. Runs the pipeline from the browser
- * (each page: transcription, then translation — two pages at a time, through
- * the API routes), holds the pages in state, auto-saves the reviewer's edits,
- * and exports. Route boundary: reads its texts.
+ * `/documents/[id]` — the workbench. Runs the pipeline from the browser (two
+ * pages at a time, through the API routes), holds the pages in state,
+ * auto-saves the reviewer's edits, and exports. Route boundary: reads its
+ * texts.
+ *
+ * A document is worked in two steps: 1 = transcription (each page read, then
+ * checked against its scan and validated), 2 = translation (translated, then
+ * proofread). Step 2 opens once every page's transcription is validated — an
+ * admin (`admins` table) may move between the steps freely.
  *
  * Pages are reviewed one at a time: previous / next buttons and the page
  * strip switch between them (the "to do" filter limits both to the pages
@@ -31,7 +36,14 @@ import {
 } from "@/app/actions";
 import { useLanguage, useTranslations } from "@/i18n";
 import * as api from "@/lib/api";
-import { computeFlags, isOpen, pageStatus, type KeyedFlag } from "@/lib/checks";
+import {
+  computeFlags,
+  flagStep,
+  isOpen,
+  pageStatus,
+  type KeyedFlag,
+  type Step,
+} from "@/lib/checks";
 import { FATAL_ERRORS, type ErrorCode } from "@/lib/errors";
 import {
   exportTranscription,
@@ -56,6 +68,7 @@ import type {
 import { deleteScans, getScan, putScan } from "@/lib/scan-store";
 
 import { Button } from "./Button";
+import type { CommentsMode } from "./CommentsPanel";
 import { fill } from "./common";
 import { DocSettingsFields } from "./DocSettingsFields";
 import { FileDrop } from "./FileDrop";
@@ -68,17 +81,24 @@ export type WorkbenchTexts = {
   back: string;
   settings: string;
   settingsTargetChanged: string;
+  steps: { label: string; 1: string; 2: string };
+  stepLocked: string;
+  stepAdmin: string;
+  toStep2: string;
   stats: {
     pages: string;
     read: string;
+    validated: string;
     translated: string;
     reviewed: string;
     open: string;
     bad: string;
     failed: string;
   };
-  run: string;
+  runRead: string;
+  runTranslate: string;
   continue: string;
+  allRead: string;
   allDone: string;
   running: string;
   stop: string;
@@ -132,10 +152,13 @@ export function WorkbenchView({
   initial,
   glossary: initialGlossary,
   settings,
+  isAdmin,
 }: {
   initial: FullDocument;
   glossary: GlossaryEntry[];
   settings: Settings;
+  /** May move between the steps without finishing them. */
+  isAdmin: boolean;
 }) {
   const messages = useTranslations();
   const t = messages.workbench;
@@ -155,6 +178,12 @@ export function WorkbenchView({
   const [notice, setNotice] = useState<string | null>(null);
   const [saveStates, setSaveStates] = useState<Record<string, SaveState>>({});
   const [filter, setFilter] = useState<"all" | "open">("all");
+  const [commentsMode, setCommentsMode] = useState<CommentsMode>("all");
+  const [chosenStep, setChosenStep] = useState<Step>(() =>
+    initial.pages.length && initial.pages.every((p) => p.transcriptionReviewed)
+      ? 2
+      : 1,
+  );
   const [currentId, setCurrentId] = useState<string | null>(
     initial.pages[0]?.id ?? null,
   );
@@ -208,29 +237,41 @@ export function WorkbenchView({
   // ---------------------------------------------------------------------
   // Derived
 
+  const step1Done =
+    pages.length > 0 && pages.every((p) => p.transcriptionReviewed);
+  const canStep2 = step1Done || isAdmin;
+  // Back to step 1 when it's no longer complete (a page added, a validation
+  // cancelled).
+  const step: Step = canStep2 ? chosenStep : 1;
+  const stepDone = (p: Page) =>
+    step === 1 ? p.transcriptionReviewed : p.reviewed;
+
+  /** Each page's flags in the current step. */
   const flags = useMemo(() => {
     const out: Record<string, KeyedFlag[]> = {};
-    for (const p of pages) out[p.id] = computeFlags(p, glossary);
+    for (const p of pages)
+      out[p.id] = computeFlags(p, glossary).filter((f) => flagStep(f) === step);
     return out;
-  }, [pages, glossary]);
+  }, [pages, glossary, step]);
 
   const statuses = useMemo(
     () =>
       Object.fromEntries(
         pages.map((p) => [
           p.id,
-          pageStatus(p, flags[p.id] ?? [], running[p.id]),
+          pageStatus(p, flags[p.id] ?? [], step, running[p.id]),
         ]),
       ),
-    [pages, flags, running],
+    [pages, flags, step, running],
   );
 
   const stats = useMemo(() => {
     let open = 0;
     let bad = 0;
     for (const p of pages) {
+      if (step === 1 ? p.transcriptionReviewed : p.reviewed) continue;
       for (const f of flags[p.id] ?? []) {
-        if (!isOpen(p, f) || p.reviewed) continue;
+        if (!isOpen(p, f)) continue;
         open += 1;
         if (f.sev === "bad") bad += 1;
       }
@@ -238,17 +279,22 @@ export function WorkbenchView({
     return {
       pages: pages.length,
       read: pages.filter((p) => p.transcription).length,
+      validated: pages.filter((p) => p.transcriptionReviewed).length,
       translated: pages.filter((p) => p.translation).length,
       reviewed: pages.filter((p) => p.reviewed).length,
       failed: pages.filter((p) => p.error).length,
       open,
       bad,
     };
-  }, [pages, flags]);
+  }, [pages, flags, step]);
 
-  const pending = pages.some(
-    (p) => !p.translation && (p.transcription || (p.hasImage && scans[p.id])),
-  );
+  /** Step 2 translates the validated pages (any read page for an admin). */
+  const translatable = (p: Page) =>
+    Boolean(p.transcription) && (p.transcriptionReviewed || isAdmin);
+  const pending =
+    step === 1
+      ? pages.some((p) => !p.transcription && p.hasImage && scans[p.id])
+      : pages.some((p) => !p.translation && translatable(p));
 
   // ---------------------------------------------------------------------
   // Page updates
@@ -334,7 +380,9 @@ export function WorkbenchView({
     }
   }
 
-  async function runAll(mode: "missing" | "retranslate") {
+  /** Step 1: reads the unread pages. Step 2: translates the pages not yet
+   * translated, or all of them again (`"retranslate"`). */
+  async function runAll(mode: "missing" | "retranslate", runStep: Step) {
     if (active) return;
     setActive(true);
     setStopping(false);
@@ -343,21 +391,19 @@ export function WorkbenchView({
     stopRef.current = false;
     fatalRef.current = false;
     try {
-      const unread = pagesRef.current.filter(
-        (p) => !p.transcription && p.hasImage && mode === "missing",
-      );
-      await pool(
-        unread,
-        2,
-        async (p) => void (await transcribeOne(p)),
-        () => stopRef.current,
-      );
-      if (!stopRef.current) {
-        const toTranslate = pagesRef.current.filter(
-          (p) => p.transcription && (mode === "retranslate" || !p.translation),
-        );
+      if (runStep === 1) {
         await pool(
-          toTranslate,
+          pagesRef.current.filter((p) => !p.transcription && p.hasImage),
+          2,
+          async (p) => void (await transcribeOne(p)),
+          () => stopRef.current,
+        );
+      } else {
+        await pool(
+          pagesRef.current.filter(
+            (p) =>
+              translatable(p) && (mode === "retranslate" || !p.translation),
+          ),
           2,
           async (p) => void (await translateOne(p)),
           () => stopRef.current,
@@ -370,35 +416,27 @@ export function WorkbenchView({
     }
   }
 
-  async function runOne(
-    page: Page,
-    options: { reread: boolean; blocks?: Block[] | null },
-  ) {
+  /** One page: read again (step 1) or translate again (step 2). */
+  async function runOne(page: Page) {
     if (active) return;
     setActive(true);
     setFatal(null);
     stopRef.current = false;
     fatalRef.current = false;
     try {
-      let current = pagesRef.current.find((p) => p.id === page.id) ?? page;
-      if (options.blocks) {
-        const saved = await saveTranscriptionAction(page.id, options.blocks);
-        if (!saved.ok) {
-          patchLocal(page.id, { error: saved.error });
-          return;
-        }
-        replacePage(saved.data);
-        current = saved.data;
-      }
-      if (!current.transcription || options.reread) {
-        if (!(await transcribeOne(current))) return;
-        current = pagesRef.current.find((p) => p.id === page.id) ?? current;
-      }
-      if (current.transcription && !stopRef.current)
-        await translateOne(current);
+      const current = pagesRef.current.find((p) => p.id === page.id) ?? page;
+      if (step === 1) await transcribeOne(current);
+      else if (current.transcription) await translateOne(current);
     } finally {
       setActive(false);
     }
+  }
+
+  /** A corrected transcription (drops the page's translation). */
+  async function onSaveTranscription(page: Page, blocks: Block[]) {
+    const saved = await saveTranscriptionAction(page.id, blocks);
+    if (saved.ok) replacePage(saved.data);
+    else setNotice(messages.errors[saved.error]);
   }
 
   function stop() {
@@ -422,7 +460,7 @@ export function WorkbenchView({
       if (autoRan.current) return;
       autoRan.current = true;
       router.replace(`/documents/${doc.id}`, { scroll: false });
-      void runAllRef.current("missing");
+      void runAllRef.current("missing", 1);
     }, 300);
     return () => clearTimeout(timer);
   }, [search, router, doc.id]);
@@ -451,7 +489,12 @@ export function WorkbenchView({
   const save = useCallback(
     async (
       id: string,
-      patch: { text?: string; resolved?: Page["resolved"]; reviewed?: boolean },
+      patch: {
+        text?: string;
+        resolved?: Page["resolved"];
+        reviewed?: boolean;
+        transcriptionReviewed?: boolean;
+      },
     ) => {
       setSaveStates((s) => ({ ...s, [id]: "saving" }));
       const result = await saveReviewAction(id, patch);
@@ -509,11 +552,13 @@ export function WorkbenchView({
     }
   }
 
+  /** Step 1: (un)validate the transcription; step 2: (un)mark proofread. */
   async function onToggleReviewed(page: Page) {
-    const reviewed = !page.reviewed;
-    patchLocal(page.id, { reviewed });
-    const result = await save(page.id, { reviewed });
-    if (!result.ok) patchLocal(page.id, { reviewed: !reviewed });
+    const field = step === 1 ? "transcriptionReviewed" : "reviewed";
+    const value = !page[field];
+    patchLocal(page.id, { [field]: value });
+    const result = await save(page.id, { [field]: value });
+    if (!result.ok) patchLocal(page.id, { [field]: !value });
   }
 
   async function onClaudeEdit(
@@ -613,11 +658,11 @@ export function WorkbenchView({
   // Render
 
   const needsWork = (p: Page) =>
-    !p.reviewed &&
+    !stepDone(p) &&
     Boolean(
       p.error ||
-        (flags[p.id] ?? []).some((f) => isOpen(p, f)) ||
-        !p.translation,
+      (flags[p.id] ?? []).some((f) => isOpen(p, f)) ||
+      (step === 1 ? !p.transcription : !p.translation),
     );
   const shown = (p: Page) => filter === "all" || needsWork(p);
   const visibleCount = pages.filter(shown).length;
@@ -650,11 +695,24 @@ export function WorkbenchView({
     ? stopping
       ? t.stopping
       : t.running
-    : pending
-      ? stats.read > 0
-        ? t.continue
-        : t.run
-      : t.allDone;
+    : step === 1
+      ? pending
+        ? stats.read > 0
+          ? t.continue
+          : t.runRead
+        : t.allRead
+      : pending
+        ? stats.translated > 0
+          ? t.continue
+          : t.runTranslate
+        : t.allDone;
+
+  function goToStep(next: Step) {
+    if (next === 2 && !canStep2) return;
+    setChosenStep(next);
+    setFilter("all");
+    setNotice(null);
+  }
 
   const stat = (value: string | number, label: string, alert = false) => (
     <span className="flex items-baseline gap-1.5">
@@ -704,14 +762,54 @@ export function WorkbenchView({
         </div>
       </details>
 
+      <nav aria-label={t.steps.label} className="flex flex-col gap-2">
+        <ol className="flex flex-wrap items-center gap-2">
+          {([1, 2] as const).map((s) => (
+            <li key={s} className="flex items-center gap-2">
+              {s === 2 && (
+                <span aria-hidden className="text-muted rtl:-scale-x-100">
+                  →
+                </span>
+              )}
+              <Button
+                variant={step === s ? "primary" : "outline"}
+                disabled={s === 2 && !canStep2}
+                aria-current={step === s ? "step" : undefined}
+                onClick={() => goToStep(s)}
+              >
+                <span className="font-mono">{s}</span> · {t.steps[s]}
+              </Button>
+            </li>
+          ))}
+        </ol>
+        {!step1Done && (
+          <p className="text-[13px] text-muted">
+            {isAdmin
+              ? t.stepAdmin
+              : fill(t.stepLocked, {
+                  n: stats.validated,
+                  total: stats.pages,
+                })}
+          </p>
+        )}
+      </nav>
+
       {/* Summary + actions, sticky under the header. */}
       <div className="sheet z-10 flex flex-col gap-3 px-4 py-3 lg:sticky lg:top-2">
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
           <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
             {stat(stats.pages, t.stats.pages)}
-            {stat(`${stats.read}/${stats.pages}`, t.stats.read)}
-            {stat(`${stats.translated}/${stats.pages}`, t.stats.translated)}
-            {stat(`${stats.reviewed}/${stats.pages}`, t.stats.reviewed)}
+            {step === 1 ? (
+              <>
+                {stat(`${stats.read}/${stats.pages}`, t.stats.read)}
+                {stat(`${stats.validated}/${stats.pages}`, t.stats.validated)}
+              </>
+            ) : (
+              <>
+                {stat(`${stats.translated}/${stats.pages}`, t.stats.translated)}
+                {stat(`${stats.reviewed}/${stats.pages}`, t.stats.reviewed)}
+              </>
+            )}
             {stat(stats.open, t.stats.open, stats.open > 0)}
             {stats.bad > 0 && stat(stats.bad, t.stats.bad, true)}
             {stats.failed > 0 && stat(stats.failed, t.stats.failed, true)}
@@ -722,13 +820,19 @@ export function WorkbenchView({
                 {stopping ? t.stopping : t.stop}
               </Button>
             ) : null}
-            <Button
-              variant="primary"
-              disabled={active || !pending}
-              onClick={() => void runAll("missing")}
-            >
-              {runLabel}
-            </Button>
+            {step === 1 && step1Done && !active ? (
+              <Button variant="primary" onClick={() => goToStep(2)}>
+                {t.toStep2}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                disabled={active || !pending}
+                onClick={() => void runAll("missing", step)}
+              >
+                {runLabel}
+              </Button>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -857,10 +961,11 @@ export function WorkbenchView({
 
       {current && (
         <PageCard
-          key={current.id}
+          key={`${current.id}-${step}`}
           page={current}
           index={currentIndex}
           total={pages.length}
+          step={step}
           flags={flags[current.id] ?? []}
           status={statuses[current.id] ?? "idle"}
           scanUrl={scans[current.id] ?? null}
@@ -877,13 +982,13 @@ export function WorkbenchView({
           saveState={saveStates[current.id] ?? "idle"}
           canRun={!active}
           canUseClaude={!active}
+          commentsMode={commentsMode}
+          onCommentsModeChange={setCommentsMode}
           onTextChange={(text) => onTextChange(current, text)}
           onReviewChange={(change) => void onReviewChange(current, change)}
           onClaudeEdit={(input) => onClaudeEdit(current, input)}
-          onRun={({ reread }) => void runOne(current, { reread })}
-          onRetranslate={(blocks) =>
-            void runOne(current, { reread: false, blocks })
-          }
+          onRun={() => void runOne(current)}
+          onSaveTranscription={(blocks) => onSaveTranscription(current, blocks)}
           onToggleReviewed={() => void onToggleReviewed(current)}
           onMove={(delta) => void onMove(current, delta)}
           onRemove={() => void onRemove(current)}
@@ -927,13 +1032,15 @@ export function WorkbenchView({
         >
           + {t.addPages}
         </Button>
-        <Button
-          variant="outline"
-          disabled={active || !stats.read}
-          onClick={() => setModal("retranslate")}
-        >
-          {t.retranslateAll}
-        </Button>
+        {step === 2 && (
+          <Button
+            variant="outline"
+            disabled={active || !stats.read}
+            onClick={() => setModal("retranslate")}
+          >
+            {t.retranslateAll}
+          </Button>
+        )}
         <span className="flex-1" />
         <Button
           variant="danger"
@@ -975,7 +1082,7 @@ export function WorkbenchView({
               variant="primary"
               onClick={() => {
                 setModal(null);
-                void runAll("retranslate");
+                void runAll("retranslate", 2);
               }}
             >
               {t.confirm}

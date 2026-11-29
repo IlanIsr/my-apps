@@ -8,7 +8,7 @@
 import "server-only";
 
 import * as claude from "./claude";
-import { normalizeHebrew } from "./checks";
+import { normalizeHebrew, transcriptionResolutions } from "./checks";
 import { bodyText, type NoteLang, type Page } from "./model";
 import * as prompts from "./prompts";
 import { errorCode } from "./result";
@@ -60,11 +60,15 @@ export async function translatePage(input: {
   ownerId: string;
   pageId: string;
   noteLang: NoteLang;
+  /** An admin may translate a page whose transcription isn't validated. */
+  skipSteps: boolean;
 }): Promise<Page> {
   const ctx = await store.getPageContext(input.ownerId, input.pageId);
   if (!ctx) throw new store.StoreError("not-found");
   const page = ctx.page.transcription;
   if (!page) throw new store.StoreError("not-found");
+  if (!ctx.page.transcriptionReviewed && !input.skipSteps)
+    throw new store.StoreError("transcription-not-reviewed");
   const { document } = ctx;
   return recordingErrors(input.ownerId, input.pageId, async () => {
     const prev = ctx.previous?.transcription;
@@ -97,10 +101,12 @@ export async function translatePage(input: {
       }),
       quality: document.quality,
     });
-    return store.setTranslation(input.ownerId, input.pageId, {
-      ...reply,
-      lang: document.target,
-    });
+    return store.setTranslation(
+      input.ownerId,
+      input.pageId,
+      { ...reply, lang: document.target },
+      transcriptionResolutions(ctx.page.resolved),
+    );
   });
 }
 
