@@ -20,6 +20,13 @@ export const receipts = {
   setBudget: "Fixer un budget",
   friend: "Ami",
   showFriends: "Afficher les tickets d'amis ({n})",
+  sort: "Trier",
+  sorts: {
+    newest: "Plus récents",
+    oldest: "Plus anciens",
+    priceDesc: "Plus chers",
+    priceAsc: "Moins chers",
+  },
 } as const satisfies ReceiptsTexts;
 
 export const receipt = {

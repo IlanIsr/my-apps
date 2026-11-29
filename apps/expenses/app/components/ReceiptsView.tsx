@@ -2,7 +2,8 @@
 
 /**
  * The receipt list, newest first, grouped by month (with each month's total),
- * filterable by store, under this month's groceries spending (against its
+ * filterable by store, sortable within each month (date, or total either
+ * way), under this month's groceries spending (against its
  * budget, with the month-end projection). Each row says whether the computed
  * sum matches the total printed on the receipt. A friend's receipt (prices
  * only, not an expense) is hidden unless asked for, marked, and left out of
@@ -47,7 +48,24 @@ export type ReceiptsTexts = {
   friend: string;
   /** `{n}` friends' receipts. */
   showFriends: string;
+  sort: string;
+  sorts: Record<Sort, string>;
 };
+
+const SORTS = ["newest", "oldest", "priceDesc", "priceAsc"] as const;
+type Sort = (typeof SORTS)[number];
+
+/** Within a month: by date (the list comes newest first), or by total. */
+function compare(sort: Sort) {
+  return (a: ReceiptSummary, b: ReceiptSummary) =>
+    sort === "priceDesc"
+      ? b.total - a.total
+      : sort === "priceAsc"
+        ? a.total - b.total
+        : sort === "oldest"
+          ? a.date.localeCompare(b.date)
+          : 0;
+}
 
 /** This month's spending in Groceries. */
 export type GroceriesMonth = {
@@ -91,13 +109,16 @@ export function ReceiptsView({
   const tag = LOCALE_TAG[useLanguage().locale];
   const [storeId, setStoreId] = useState("all");
   const [showFriends, setShowFriends] = useState(false);
+  const [sort, setSort] = useState<Sort>("newest");
   const friends = receipts.filter((r) => r.fromFriend).length;
 
-  const shown = receipts.filter(
-    (r) =>
-      (storeId === "all" || r.storeId === storeId) &&
-      (showFriends || !r.fromFriend),
-  );
+  const shown = receipts
+    .filter(
+      (r) =>
+        (storeId === "all" || r.storeId === storeId) &&
+        (showFriends || !r.fromFriend),
+    )
+    .sort(compare(sort));
   const months = new Map<string, ReceiptSummary[]>();
   for (const r of shown) {
     const key = r.date.slice(0, 7);
@@ -179,6 +200,13 @@ export function ReceiptsView({
                 ]}
               />
             )}
+            <Select
+              aria-label={t.sort}
+              className="w-56"
+              value={sort}
+              onChange={(value) => setSort(value as Sort)}
+              options={SORTS.map((s) => ({ key: s, label: t.sorts[s] }))}
+            />
             {friends > 0 && (
               <Checkbox
                 checked={showFriends}
@@ -190,60 +218,68 @@ export function ReceiptsView({
             )}
           </div>
           <div className="flex flex-col gap-6">
-            {[...months].map(([month, list]) => (
-              <section key={month}>
-                <div className="mb-2 flex items-baseline justify-between">
-                  <h2 className="text-lg capitalize">
-                    {new Date(`${month}-15T12:00:00`).toLocaleDateString(tag, {
-                      month: "long",
-                      year: "numeric",
-                    })}
-                  </h2>
-                  <span className="num text-sm text-muted">
-                    {formatMoney(
-                      list.reduce(
-                        (s, r) => s + (r.fromFriend ? 0 : r.total),
-                        0,
-                      ),
-                      tag,
-                    )}
-                  </span>
-                </div>
-                <ul className="card divide-y divide-line">
-                  {list.map((r) => (
-                    <li key={r.id}>
-                      <Link
-                        href={`/receipts/${r.id}`}
-                        className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-sunken"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block font-medium">
-                            {r.storeName}
-                          </span>
-                          <span className="text-xs text-muted">
-                            {formatDay(r.date, tag)} ·{" "}
-                            {fill(t.lineCount, { n: r.lineCount })}
-                          </span>
-                        </span>
-                        {r.fromFriend && (
-                          <span className="rounded-full bg-sunken px-2 py-0.5 text-xs text-muted">
-                            👥 {t.friend}
-                          </span>
-                        )}
-                        <CheckBadge receipt={r} t={t} />
-                        <span
-                          className={`num font-semibold ${
-                            r.fromFriend ? "text-muted" : ""
-                          }`}
+            {[...months]
+              // Months newest first, oldest first when sorted that way.
+              .sort(([a], [b]) =>
+                sort === "oldest" ? a.localeCompare(b) : b.localeCompare(a),
+              )
+              .map(([month, list]) => (
+                <section key={month}>
+                  <div className="mb-2 flex items-baseline justify-between">
+                    <h2 className="text-lg capitalize">
+                      {new Date(`${month}-15T12:00:00`).toLocaleDateString(
+                        tag,
+                        {
+                          month: "long",
+                          year: "numeric",
+                        },
+                      )}
+                    </h2>
+                    <span className="num text-sm text-muted">
+                      {formatMoney(
+                        list.reduce(
+                          (s, r) => s + (r.fromFriend ? 0 : r.total),
+                          0,
+                        ),
+                        tag,
+                      )}
+                    </span>
+                  </div>
+                  <ul className="card divide-y divide-line">
+                    {list.map((r) => (
+                      <li key={r.id}>
+                        <Link
+                          href={`/receipts/${r.id}`}
+                          className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 hover:bg-sunken"
                         >
-                          {formatMoney(r.total, tag)}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+                          <span className="min-w-0 flex-1">
+                            <span className="block font-medium">
+                              {r.storeName}
+                            </span>
+                            <span className="text-xs text-muted">
+                              {formatDay(r.date, tag)} ·{" "}
+                              {fill(t.lineCount, { n: r.lineCount })}
+                            </span>
+                          </span>
+                          {r.fromFriend && (
+                            <span className="rounded-full bg-sunken px-2 py-0.5 text-xs text-muted">
+                              👥 {t.friend}
+                            </span>
+                          )}
+                          <CheckBadge receipt={r} t={t} />
+                          <span
+                            className={`num font-semibold ${
+                              r.fromFriend ? "text-muted" : ""
+                            }`}
+                          >
+                            {formatMoney(r.total, tag)}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
           </div>
         </>
       )}
