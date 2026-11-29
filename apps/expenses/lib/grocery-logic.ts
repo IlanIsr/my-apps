@@ -77,7 +77,15 @@ export type Product = {
   /** What one piece holds, milli-units of `contentUnit` (1.5 L = 1500). */
   contentMilli: number | null;
   contentUnit: ContentUnit | null;
+  /** `storeId → name` printed there (the barcode is the only unique key). */
+  storeNames: Record<string, string>;
 };
+
+/** A product's name at a store (as printed there), else its own name. */
+export const productName = (
+  product: Pick<Product, "name" | "storeNames">,
+  storeId?: string | null,
+) => (storeId && product.storeNames[storeId]) || product.name;
 
 export type ProductInput = Pick<
   Product,

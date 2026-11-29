@@ -12,6 +12,7 @@ import { useMemo, useState } from "react";
 
 import { clearShoppingAction, setShoppingItemAction } from "@/app/actions";
 import {
+  productName,
   formatMoney,
   latestPrices,
   parseQuantity,
@@ -268,7 +269,12 @@ export function ShoppingView({
                             key={l.productId}
                             className="flex justify-between"
                           >
-                            <span>{productById.get(l.productId)?.name}</span>
+                            <span>
+                              {(() => {
+                                const p = productById.get(l.productId);
+                                return p && productName(p, store.id);
+                              })()}
+                            </span>
                             <span className="num">
                               {formatMoney(l.cost, tag)}
                             </span>

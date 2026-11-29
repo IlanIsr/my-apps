@@ -71,6 +71,13 @@
       "when": 1793736151858,
       "tag": "0009_misty_butterfly",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795990118797,
+      "tag": "0010_glorious_rick_jones",
+      "breakpoints": true
     }
   ]
 }

@@ -46,6 +46,12 @@ export const receipt = {
   subtotal: "Sous-total",
   rounding: "Arrondi (espèces)",
   friend: "Ticket d'un ami",
+  sort: "Ordre des articles",
+  lineSorts: {
+    receipt: "Ticket",
+    priceDesc: "Plus chers",
+    priceAsc: "Moins chers",
+  },
 } as const satisfies ReceiptTexts;
 
 export const receiptForm = {

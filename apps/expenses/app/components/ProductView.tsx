@@ -187,6 +187,14 @@ export function ProductView({
                     </span>
                     <span className="text-xs text-muted">
                       {formatDay(p.date, tag)}
+                      {/* As printed at that store, when it differs. */}
+                      {product.storeNames[p.storeId] &&
+                        product.storeNames[p.storeId] !== product.name && (
+                          <span dir="auto">
+                            {" "}
+                            · {product.storeNames[p.storeId]}
+                          </span>
+                        )}
                     </span>
                   </span>
                   {p === best ? (

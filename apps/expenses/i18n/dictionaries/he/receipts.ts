@@ -46,6 +46,12 @@ export const receipt = {
   subtotal: "סכום ביניים",
   rounding: "עיגול (מזומן)",
   friend: "קבלה של חבר",
+  sort: "סדר הפריטים",
+  lineSorts: {
+    receipt: "כמו בקבלה",
+    priceDesc: "היקרים ביותר",
+    priceAsc: "הזולים ביותר",
+  },
 } as const satisfies ReceiptTexts;
 
 export const receiptForm = {

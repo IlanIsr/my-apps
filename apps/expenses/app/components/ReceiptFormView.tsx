@@ -32,6 +32,7 @@ import {
   type Method,
 } from "@/lib/expense-logic";
 import {
+  productName,
   centsToInput,
   attachDeposits,
   combineLines,
@@ -262,8 +263,9 @@ export function ReceiptFormView({
     [products],
   );
   const productOptions = useMemo(
-    () => products.map((p) => ({ key: p.id, label: p.name })),
-    [products],
+    // Named as printed at this store when known.
+    () => products.map((p) => ({ key: p.id, label: productName(p, storeId) })),
+    [products, storeId],
   );
 
   /** Any change to a line unticks it: it needs checking again. */
@@ -282,7 +284,7 @@ export function ReceiptFormView({
   const fromProduct = (row: Row, product: Product): Partial<Row> => {
     const last = storeId ? lastPrices[product.id]?.[storeId] : undefined;
     return {
-      label: row.label.trim() ? row.label : product.name,
+      label: row.label.trim() ? row.label : productName(product, storeId),
       barcode: product.barcode ?? row.barcode,
       unit: product.unit,
       price:

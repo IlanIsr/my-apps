@@ -12,6 +12,7 @@ import { db } from "@/db/client";
 import {
   productDistinctPairs,
   products,
+  productStoreNames,
   receiptItems,
   receipts,
   shoppingItems,
@@ -46,7 +47,10 @@ import {
 
 export { StoreError, type StoreErrorCode } from "./store-error";
 
-const toProduct = (row: typeof products.$inferSelect): Product => ({
+const toProduct = (
+  row: typeof products.$inferSelect,
+  storeNames: Record<string, string> = {},
+): Product => ({
   id: row.id,
   name: row.name,
   barcode: row.barcode,
@@ -54,6 +58,7 @@ const toProduct = (row: typeof products.$inferSelect): Product => ({
   aisle: row.aisle,
   contentMilli: row.contentMilli,
   contentUnit: row.contentUnit,
+  storeNames,
 });
 
 /** `round(quantity × unit price) − discount + deposit`, as in `lineTotal`. */
@@ -96,12 +101,25 @@ async function resolveStore(ownerId: string, name: string): Promise<string> {
 // Products
 
 export async function listProducts(ownerId: string): Promise<Product[]> {
-  const rows = await db()
-    .select()
-    .from(products)
-    .where(eq(products.ownerId, ownerId))
-    .orderBy(asc(products.name));
-  return rows.map(toProduct);
+  const [rows, names] = await Promise.all([
+    db()
+      .select()
+      .from(products)
+      .where(eq(products.ownerId, ownerId))
+      .orderBy(asc(products.name)),
+    db()
+      .select()
+      .from(productStoreNames)
+      .where(eq(productStoreNames.ownerId, ownerId)),
+  ]);
+  const byProduct = new Map<string, Record<string, string>>();
+  for (const n of names) {
+    byProduct.set(n.productId, {
+      ...byProduct.get(n.productId),
+      [n.storeId]: n.name,
+    });
+  }
+  return rows.map((row) => toProduct(row, byProduct.get(row.id)));
 }
 
 /**
@@ -149,7 +167,14 @@ export async function updateProduct(
     .where(and(eq(products.ownerId, ownerId), eq(products.id, id)))
     .returning();
   if (!row) throw new StoreError("not-found");
-  return toProduct(row);
+  const names = await db()
+    .select()
+    .from(productStoreNames)
+    .where(eq(productStoreNames.productId, id));
+  return toProduct(
+    row,
+    Object.fromEntries(names.map((n) => [n.storeId, n.name])),
+  );
 }
 
 /** The pairs declared "not the same product", as `pairKey`s. */
@@ -180,7 +205,8 @@ export async function markDistinct(ownerId: string, a: string, b: string) {
 }
 
 /**
- * Merges `drop` into `keep`: every receipt line and the shopping list move to
+ * Merges `drop` into `keep`: every receipt line, store name and the shopping
+ * list move to
  * `keep`, which takes the chosen name / barcode (and `drop`'s shelf / content
  * where it has none); `drop` is deleted. One transaction.
  */
@@ -224,6 +250,13 @@ export async function mergeProducts(
       on conflict (owner_id, product_id) do update
       set quantity_milli = greatest(${shoppingItems.quantityMilli}, excluded.quantity_milli)
     `),
+    // Its names at each store: `keep`'s own win where both have one.
+    db().execute(sql`
+      insert into ${productStoreNames} (owner_id, product_id, store_id, name)
+      select owner_id, ${keep}, store_id, name from ${productStoreNames}
+      where product_id = ${drop}
+      on conflict (product_id, store_id) do nothing
+    `),
     db().delete(products).where(eq(products.id, drop)),
     db()
       .update(products)
@@ -239,18 +272,25 @@ export async function mergeProducts(
 }
 
 /**
- * The product id of each line: by barcode when it has one, else by name;
- * created when nothing matches. A known product keeps its own name.
+ * The product id of each line: by barcode when it has one (the only unique
+ * key), else by its name **at this store** (the same name elsewhere may be
+ * another product); created when nothing matches. A known product keeps its
+ * own name — the label is saved as its name at the store (`saveReceipt`).
  */
 async function resolveProducts(
   ownerId: string,
+  storeId: string,
   lines: LineInput[],
 ): Promise<string[]> {
   const all = await listProducts(ownerId);
   const byBarcode = new Map(
     all.filter((p) => p.barcode).map((p) => [p.barcode!, p.id]),
   );
-  const byName = new Map(all.map((p) => [normalizeName(p.name), p.id]));
+  const byName = new Map(
+    all
+      .filter((p) => p.storeNames[storeId])
+      .map((p) => [normalizeName(p.storeNames[storeId]!), p.id]),
+  );
 
   const ids: string[] = [];
   for (const line of lines) {
@@ -384,7 +424,7 @@ export async function saveReceipt(
     if (!own) throw new StoreError("not-found");
   }
   const storeId = await resolveStore(ownerId, input.storeName);
-  const productIds = await resolveProducts(ownerId, input.lines);
+  const productIds = await resolveProducts(ownerId, storeId, input.lines);
   await assertOwnCategory(ownerId, input.categoryId);
   const categoryId = input.categoryId ?? (await groceriesCategoryId(ownerId));
   // Paid by card from a cash budget: that cash goes back to the account.
@@ -432,6 +472,23 @@ export async function saveReceipt(
     deposit: line.deposit,
   }));
 
+  // Each line's label = its product's name at this store (latest wins).
+  const names = [
+    ...new Map(
+      items.map((item) => [
+        item.productId,
+        { ownerId, productId: item.productId, storeId, name: item.label },
+      ]),
+    ).values(),
+  ];
+  const saveNames = db()
+    .insert(productStoreNames)
+    .values(names)
+    .onConflictDoUpdate({
+      target: [productStoreNames.productId, productStoreNames.storeId],
+      set: { name: sql`excluded.name` },
+    });
+
   const head = id
     ? db()
         .update(receipts)
@@ -449,6 +506,7 @@ export async function saveReceipt(
       head,
       clear,
       db().insert(receiptItems).values(items),
+      saveNames,
       syncExpense,
     ]);
   } else {

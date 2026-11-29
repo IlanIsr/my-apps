@@ -2,7 +2,7 @@
 
 /**
  * One receipt, laid out like the paper one: lines, sum, printed total and the
- * difference. Edit / delete from here.
+ * difference. The lines can be sorted by price. Edit / delete from here.
  */
 
 import Link from "next/link";
@@ -28,6 +28,7 @@ import { LOCALE_TAG, useLanguage, useTranslations } from "@/i18n";
 import { Button } from "./Button";
 import { ErrorLine, LinkButton, PageHeader, fill } from "./common";
 import { CheckBadge } from "./ReceiptsView";
+import { Segmented } from "./Segmented";
 
 export type ReceiptTexts = {
   back: string;
@@ -49,20 +50,38 @@ export type ReceiptTexts = {
   rounding: string;
   /** A friend's receipt: prices only, not an expense. */
   friend: string;
+  sort: string;
+  lineSorts: Record<LineSort, string>;
 };
 
-/** A receipt's lines: label, total, quantity × price, discount, deposit. */
+export const LINE_SORTS = ["receipt", "priceDesc", "priceAsc"] as const;
+export type LineSort = (typeof LINE_SORTS)[number];
+
+/**
+ * A receipt's lines: label, total, quantity × price, discount, deposit — in
+ * the receipt's order, or by line total.
+ */
 export function ReceiptLines({
   lines,
+  sort = "receipt",
   t,
 }: {
   lines: ReceiptLine[];
+  sort?: LineSort;
   t: { discount: string; deposit: string };
 }) {
   const tag = LOCALE_TAG[useLanguage().locale];
+  const shown =
+    sort === "receipt"
+      ? lines
+      : [...lines].sort((a, b) =>
+          sort === "priceDesc"
+            ? lineTotal(b) - lineTotal(a)
+            : lineTotal(a) - lineTotal(b),
+        );
   return (
     <ul className="flex flex-col gap-2">
-      {lines.map((line, i) => {
+      {shown.map((line, i) => {
         return (
           <li key={i} className="text-sm">
             <div className="flex justify-between gap-3">
@@ -98,6 +117,7 @@ export function ReceiptView({ receipt }: { receipt: Receipt }) {
   const t = messages.receipt;
   const tag = LOCALE_TAG[useLanguage().locale];
   const router = useRouter();
+  const [sort, setSort] = useState<LineSort>("receipt");
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -136,7 +156,20 @@ export function ReceiptView({ receipt }: { receipt: Receipt }) {
       </PageHeader>
 
       <div className="card mx-auto max-w-md p-5">
-        <ReceiptLines lines={receipt.lines} t={t} />
+        {receipt.lines.length > 1 && (
+          <div className="mb-4">
+            <Segmented
+              aria-label={t.sort}
+              options={LINE_SORTS.map((s) => ({
+                value: s,
+                label: t.lineSorts[s],
+              }))}
+              value={sort}
+              onChange={setSort}
+            />
+          </div>
+        )}
+        <ReceiptLines lines={receipt.lines} sort={sort} t={t} />
         <div className="mt-4 border-t border-dashed border-line-strong pt-3">
           {total !== sum && (
             <>

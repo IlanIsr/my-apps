@@ -125,6 +125,30 @@ export const receiptItems = pgTable(
   ],
 );
 
+/**
+ * What a product is called at one store (the label printed on its latest
+ * receipt there). A product's only unique key is its barcode: the same item
+ * is printed differently from one store to the next, so a line without a
+ * barcode is matched by its name **at that store** only.
+ */
+export const productStoreNames = pgTable(
+  "product_store_names",
+  {
+    ownerId: text("owner_id").notNull(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    storeId: uuid("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.productId, t.storeId] }),
+    index("product_store_names_owner_idx").on(t.ownerId, t.storeId),
+  ],
+);
+
 /** The current shopping list (one row per product). */
 export const shoppingItems = pgTable(
   "shopping_items",

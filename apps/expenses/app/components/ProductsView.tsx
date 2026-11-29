@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import {
+  productName,
   AISLE_ICON,
   AISLES,
   cheapest,
@@ -101,7 +102,12 @@ export function ProductsView({
     if (storeId !== "all" && !prices.get(p.id)?.has(storeId)) return false;
     if (aisle !== "all" && p.aisle !== aisle) return false;
     if (!q) return true;
-    return normalizeName(p.name).includes(q) || p.barcode?.includes(q.trim());
+    // Any of its names (its own, or as printed at a store).
+    return (
+      [p.name, ...Object.values(p.storeNames)].some((n) =>
+        normalizeName(n).includes(q),
+      ) || p.barcode?.includes(q.trim())
+    );
   });
   // Price per L / kg, cheapest first; unknown ones last.
   const measureOf = (p: Product) => {
@@ -210,7 +216,7 @@ export function ProductsView({
                         {AISLE_ICON[p.aisle]}
                       </span>
                     )}
-                    {p.name}
+                    {productName(p, storeId === "all" ? null : storeId)}
                   </span>
                   <span className="text-xs text-muted">
                     {point &&
