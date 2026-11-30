@@ -12,6 +12,7 @@ import {
   itemsAmount,
   litersAmount,
   METHODS,
+  fromAccount,
   type Method,
   type TransactionInput,
 } from "./expense-logic";
@@ -202,8 +203,8 @@ export function transactionInput(value: unknown): TransactionInput {
     merchant: optionalText(input.merchant, "merchant", EXPENSE_LIMITS.merchant),
     method: paidWith,
     note: optionalMultiline(input.note, "note", EXPENSE_LIMITS.note),
-    // Cash back to the account: only a card payment can owe it.
-    toRepay: input.toRepay === true && paidWith === "card",
+    // Cash back to the account: only a card / bank payment can owe it.
+    toRepay: input.toRepay === true && fromAccount(paidWith),
   };
 }
 
@@ -253,6 +254,7 @@ export function importRows(value: unknown) {
       amount: int(row.amount, "amount", 1, LIMITS.cents),
       merchant: text(row.merchant, "merchant", EXPENSE_LIMITS.merchant),
       categoryId: optionalId(row.categoryId, "categoryId"),
+      method: oneOf(row.method, ["card", "bank"] as const, "method"),
       importKey: text(row.importKey, "importKey", 200),
     };
   });

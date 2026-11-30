@@ -89,7 +89,7 @@ export function buildExport(
       notes: [
         "All amounts are in the currency above (decimal, e.g. 12.9 = 12.90).",
         "Dates are YYYY-MM-DD, months YYYY-MM.",
-        `paidWith: cash, card, cibus (meal card) or other = the user's own expense, paid by someone else — it counts in what the user consumes, but not against their goals / budgets.`,
+        `paidWith: cash, card, bank (transfer / direct debit), cibus (meal card) or other = the user's own expense, paid by someone else — it counts in what the user consumes, but not against their goals / budgets.`,
         "monthly: totals per month; paidByMe excludes what someone else paid.",
         "expenses: every expense. A grocery receipt's total is one expense (receiptId), its detail is in receipts.",
         "toPutBackOnAccount: paid by card although that category's budget was taken out in cash — the same cash goes back to the bank account (putBackOn = when).",

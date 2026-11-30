@@ -6,21 +6,27 @@
 import { normalizeName } from "./grocery-logic";
 
 /**
- * How an expense was paid. `other` = mine, but paid by someone else: it counts
- * in the Bilan (what I consume) but never against my goals / budgets.
+ * How an expense was paid. `bank` = a transfer / direct debit from the bank
+ * account. `other` = mine, but paid by someone else: it counts in the Bilan
+ * (what I consume) but never against my goals / budgets.
  */
-export const METHODS = ["cash", "card", "cibus", "other"] as const;
+export const METHODS = ["cash", "card", "bank", "cibus", "other"] as const;
 export type Method = (typeof METHODS)[number];
 
 export const METHOD_ICON: Record<Method, string> = {
   cash: "💵",
   card: "💳",
+  bank: "🏦",
   cibus: "🍽️",
   other: "🤝",
 };
 
 /** The methods a goal can cap (an expense paid by someone else never counts). */
 export const GOAL_METHODS = METHODS.filter((m) => m !== "other");
+
+/** Paid from the bank account (card or transfer): can owe cash back. */
+export const fromAccount = (method: Method) =>
+  method === "card" || method === "bank";
 
 /** Whether an expense comes out of my own money (goals, budgets). */
 export const fromMyBudget = (t: Pick<Transaction, "method">) =>
@@ -35,11 +41,27 @@ export const DEFAULT_CATEGORIES = [
   { key: "groceries", icon: "🛒", envelope: true },
   { key: "restaurant", icon: "🍽️", envelope: true },
   { key: "transport", icon: "🚌", envelope: true },
+  { key: "fuel", icon: "⛽", envelope: false },
   { key: "housing", icon: "🏠", envelope: false },
+  { key: "home", icon: "🛋️", envelope: false },
+  { key: "government", icon: "🏛️", envelope: false },
+  { key: "insurance", icon: "🛡️", envelope: false },
+  { key: "telecom", icon: "📱", envelope: false },
   { key: "health", icon: "💊", envelope: false },
+  { key: "beauty", icon: "💇", envelope: false },
   { key: "clothing", icon: "👕", envelope: false },
+  { key: "electronics", icon: "🔌", envelope: false },
+  { key: "children", icon: "🧸", envelope: false },
+  { key: "education", icon: "🎓", envelope: false },
+  { key: "books", icon: "📚", envelope: false },
   { key: "leisure", icon: "🎉", envelope: false },
+  { key: "sport", icon: "⚽", envelope: false },
+  { key: "travel", icon: "✈️", envelope: false },
   { key: "subscriptions", icon: "🔁", envelope: false },
+  { key: "gifts", icon: "🎁", envelope: false },
+  { key: "donations", icon: "🤲", envelope: false },
+  { key: "pets", icon: "🐾", envelope: false },
+  { key: "bank", icon: "🏦", envelope: false },
   { key: "other", icon: "📦", envelope: false },
 ] as const;
 export type DefaultCategoryKey = (typeof DEFAULT_CATEGORIES)[number]["key"];
@@ -137,7 +159,7 @@ export function autoRepay(
   method: Method,
   category: Pick<Category, "cashEnvelope"> | null | undefined,
 ): boolean {
-  return method === "card" && Boolean(category?.cashEnvelope);
+  return fromAccount(method) && Boolean(category?.cashEnvelope);
 }
 
 /** The expenses whose cash hasn't gone back to the account yet, oldest first. */
@@ -204,6 +226,7 @@ export function summarize(transactions: Transaction[]): MonthSummary {
   const byMethod: Record<Method, number> = {
     cash: 0,
     card: 0,
+    bank: 0,
     cibus: 0,
     other: 0,
   };
@@ -273,6 +296,8 @@ export type ImportRow = {
   date: string;
   amount: number;
   merchant: string;
+  /** The statement's own category for the line, if it has one. */
+  category?: string;
 };
 
 /**
@@ -323,13 +348,18 @@ export function parseStatementAmount(value: unknown): number | null {
   return Number.isFinite(n) ? Math.round(Math.abs(n) * 100) : null;
 }
 
-/** Header names (lowercased, partial) that usually mean each column. */
+/**
+ * Header names (lowercased, partial) that usually mean each column. A bank
+ * account statement has no "amount" column but a debit one (חובה) — its
+ * credit lines (income) have no debit and are skipped.
+ */
 export const COLUMN_HINTS = {
   date: ["תאריך עסקה", "תאריך", "date"],
   merchant: [
     "שם בית העסק",
     "בית עסק",
     "שם בית עסק",
+    "תיאור",
     "merchant",
     "description",
     "libellé",
@@ -339,23 +369,98 @@ export const COLUMN_HINTS = {
     "סכום חיוב",
     "סכום לחיוב",
     "סכום",
+    "חובה",
     "amount",
     "montant",
     "debit",
     "débit",
   ],
+  category: ["קטגוריה", "category", "catégorie"],
 } as const;
 
+/** An exact header match wins over a partial one (`תאריך` vs `תאריך ערך`). */
 export function guessColumn(
   headers: string[],
   field: keyof typeof COLUMN_HINTS,
 ): number {
   const lower = headers.map((h) => h.toLowerCase().trim());
   for (const hint of COLUMN_HINTS[field]) {
+    const exact = lower.indexOf(hint);
+    if (exact !== -1) return exact;
     const i = lower.findIndex((h) => h.includes(hint));
     if (i !== -1) return i;
   }
   return -1;
+}
+
+/** A bank account statement (debit / credit / balance), not a card one. */
+export function isBankStatement(headers: string[]): boolean {
+  return headers.some((h) => /^(חובה|זכות|יתרה)$/.test(h.trim()));
+}
+
+/**
+ * A bank line paying a card's monthly bill: its expenses come in with the
+ * card statement, so importing it too would count them twice.
+ */
+const CARD_BILL_HINTS = [
+  "מקס איט",
+  "max it",
+  "ישראכרט",
+  "isracard",
+  "ויזה כאל",
+  "כאל-",
+  "אמריקן אקספרס",
+  "לאומי קארד",
+  "דיינרס",
+  "כרטיסי אשראי",
+];
+export function isCardBill(merchant: string): boolean {
+  const text = merchant.toLowerCase();
+  return CARD_BILL_HINTS.some((h) => text.includes(h));
+}
+
+/**
+ * The default category a statement line most likely belongs to: from the
+ * card company's own category (Max's קטגוריה column), else from words in the
+ * description (bank lines). First match wins, so the order matters.
+ */
+const STATEMENT_CATEGORY_HINTS: [DefaultCategoryKey, string[]][] = [
+  ["insurance", ["ביטוח", "חיים/בריאות", "insurance", "assurance"]],
+  ["fuel", ["דלק", "אנרגיה", "fuel", "carburant"]],
+  ["transport", ["תחבורה", "רכב", "חניה", "חניון", "transport"]],
+  ["groceries", ["מזון", "סופרמרקט", "grocer", "aliment"]],
+  ["restaurant", ["מסעדות", "קפה", "ברים", "restaurant"]],
+  ["health", ["רפואה", "מרקחת", "בריאות", "health", "santé"]],
+  ["clothing", ["אופנה", "ביגוד", "הנעלה", "fashion", "vêtement"]],
+  ["electronics", ["מחשבים", "אלקטרוניקה", "electronic"]],
+  ["housing", ["שכר דירה", "שכירות", "rent", "loyer"]],
+  ["home", ["עיצוב הבית", "ריהוט", "home", "maison"]],
+  ["government", ["עירייה", "עירית", "ממשלה", "מיסים", "government", "impôt"]],
+  ["telecom", ["תקשורת", "סלולר", "telecom"]],
+  ["books", ["ספרים", "דפוס", "עיתונ", "book", "livre"]],
+  ["beauty", ["קוסמטיקה", "טיפוח", "beauty", "beauté"]],
+  ["education", ["חינוך", "לימוד", "education"]],
+  ["children", ["ילדים", "צעצועים", "children", "enfant"]],
+  ["travel", ["תיירות", "טיסות", "מלונות", "נופש", "travel", "voyage"]],
+  ["sport", ["ספורט", "sport"]],
+  ["leisure", ["פנאי", "בילוי", "תרבות", "leisure", "loisir"]],
+  ["pets", ["חיות", "pet"]],
+  ["gifts", ["מתנות", "gift", "cadeau"]],
+  ["donations", ["תרומות", "donation"]],
+  ["bank", ["עמלת", "עמלה", "הלוואה", "הלואה", "bank fee", "frais bancaire"]],
+  ["other", ["שונות"]],
+];
+export function statementCategory(
+  ...texts: string[]
+): DefaultCategoryKey | null {
+  for (const raw of texts) {
+    const text = raw.toLowerCase();
+    if (!text.trim()) continue;
+    for (const [key, hints] of STATEMENT_CATEGORY_HINTS) {
+      if (hints.some((h) => text.includes(h))) return key;
+    }
+  }
+  return null;
 }
 
 /** The existing transaction an imported line probably duplicates. */

@@ -1,12 +1,14 @@
 "use client";
 
 /**
- * Importing a card statement (CSV or Excel), parsed in the browser: pick the
- * date / merchant / amount columns (guessed from the headers), review each
- * line — its category comes from what that merchant was filed under before;
- * lines matching an expense already entered (same day, same amount — e.g. a
- * receipt) or already imported are unticked — then import. Lines come in as
- * card payments.
+ * Importing a card or bank account statement (CSV or Excel), parsed in the
+ * browser: pick the date / merchant / amount (/ category) columns, guessed
+ * from the headers, review each line — its category comes from what that
+ * merchant was filed under before, else from the statement's own category or
+ * description; lines matching an expense already entered (same day, same
+ * amount — e.g. a receipt), already imported, or paying the card's bill from
+ * the bank account are unticked — then import. Lines come in as card
+ * payments, or bank ones for a bank statement (debit / credit columns).
  */
 
 import { useRouter } from "next/navigation";
@@ -19,10 +21,14 @@ import {
   findMatch,
   guessColumn,
   importKeys,
+  isBankStatement,
+  isCardBill,
   merchantKey,
+  METHOD_ICON,
   parseCsv,
   parseStatementAmount,
   parseStatementDate,
+  statementCategory,
   type Category,
   type CategoryRules,
   type ImportRow,
@@ -45,6 +51,7 @@ export type ImportTexts = {
   date: string;
   merchant: string;
   amount: string;
+  category: string;
   none: string;
   /** `{n}` lines read, `{skipped}` unreadable. */
   summary: string;
@@ -52,6 +59,9 @@ export type ImportTexts = {
   /** `{what}` = the matching expense. */
   matches: string;
   uncategorized: string;
+  paidWith: string;
+  /** A bank line paying the card's bill. */
+  cardBill: string;
   /** `{n}`. */
   importButton: string;
   /** `{n}`. */
@@ -82,7 +92,13 @@ export function ImportView({
 
   const [cells, setCells] = useState<unknown[][] | null>(null);
   const [headerRow, setHeaderRow] = useState(0);
-  const [cols, setCols] = useState({ date: -1, merchant: -1, amount: -1 });
+  const [cols, setCols] = useState({
+    date: -1,
+    merchant: -1,
+    amount: -1,
+    category: -1,
+  });
+  const [method, setMethod] = useState<"card" | "bank">("card");
   const [overrides, setOverrides] = useState<
     Record<string, Partial<Pick<Line, "include" | "categoryId">>>
   >({});
@@ -112,7 +128,9 @@ export function ImportView({
         date: guessColumn(headers, "date"),
         merchant: guessColumn(headers, "merchant"),
         amount: guessColumn(headers, "amount"),
+        category: guessColumn(headers, "category"),
       });
+      setMethod(isBankStatement(headers) ? "bank" : "card");
     } catch (e) {
       console.error(e);
       setCells(null);
@@ -133,39 +151,53 @@ export function ImportView({
     for (const row of cells.slice(headerRow + 1)) {
       const date = parseStatementDate(row[cols.date]);
       const amount = parseStatementAmount(row[cols.amount]);
-      const merchant =
-        cols.merchant >= 0 ? String(row[cols.merchant] ?? "").trim() : "";
+      const cell = (i: number) => (i >= 0 ? String(row[i] ?? "").trim() : "");
+      const merchant = cell(cols.merchant);
       if (!date || !amount) {
         skipped++;
         continue;
       }
-      parsed.push({ date, amount, merchant: (merchant || "?").slice(0, 80) });
+      parsed.push({
+        date,
+        amount,
+        merchant: (merchant || "?").slice(0, 80),
+        category: cell(cols.category),
+      });
     }
     const keys = importKeys(parsed);
     const imported = new Set(transactions.map((x) => x.importKey));
     const manual = transactions.filter((x) => !x.importKey);
+    const byKey = new Map(
+      categories.filter((c) => c.key && !c.archived).map((c) => [c.key, c.id]),
+    );
     return {
       skipped,
       lines: parsed.map((row, i): Line => {
         const key = keys[i]!;
         const match = findMatch(row, manual);
         const already = imported.has(key);
+        const cardBill = isCardBill(row.merchant);
+        const suggested = statementCategory(row.category ?? "", row.merchant);
         return {
           ...row,
           key,
-          include: !already && !match,
-          categoryId: rules[merchantKey(row.merchant)] ?? null,
+          include: !already && !match && !cardBill,
+          categoryId:
+            rules[merchantKey(row.merchant)] ??
+            (suggested ? (byKey.get(suggested) ?? null) : null),
           note: already
             ? t.alreadyImported
-            : match
-              ? fill(t.matches, {
-                  what: `${match.merchant ?? ""} ${formatMoney(match.amount, tag)}`,
-                })
-              : null,
+            : cardBill
+              ? t.cardBill
+              : match
+                ? fill(t.matches, {
+                    what: `${match.merchant ?? ""} ${formatMoney(match.amount, tag)}`,
+                  })
+                : null,
         };
       }),
     };
-  }, [cells, headerRow, cols, transactions, rules, t, tag]);
+  }, [cells, headerRow, cols, transactions, categories, rules, t, tag]);
 
   const final = lines.map((l) => ({ ...l, ...overrides[l.key] }));
   const chosen = final.filter((l) => l.include);
@@ -179,6 +211,7 @@ export function ImportView({
         amount: l.amount,
         merchant: l.merchant,
         categoryId: l.categoryId,
+        method,
         importKey: l.key,
       })),
     );
@@ -231,16 +264,33 @@ export function ImportView({
 
       {cells && (
         <>
-          <section className="card mt-6 grid gap-3 p-4 sm:grid-cols-3">
-            <h2 className="text-lg sm:col-span-3">{t.columns}</h2>
-            {(["date", "merchant", "amount"] as const).map((field) => (
-              <div key={field} className="flex flex-col gap-1">
-                <span className="text-xs font-medium text-muted">
-                  {t[field]}
-                </span>
-                {columnSelect(field)}
-              </div>
-            ))}
+          <section className="card mt-6 grid gap-3 p-4 sm:grid-cols-5">
+            <h2 className="text-lg sm:col-span-5">{t.columns}</h2>
+            {(["date", "merchant", "amount", "category"] as const).map(
+              (field) => (
+                <div key={field} className="flex flex-col gap-1">
+                  <span className="text-xs font-medium text-muted">
+                    {t[field]}
+                  </span>
+                  {columnSelect(field)}
+                </div>
+              ),
+            )}
+            <div className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-muted">
+                {t.paidWith}
+              </span>
+              <Select
+                aria-label={t.paidWith}
+                className="w-full"
+                value={method}
+                onChange={(v) => setMethod(v === "bank" ? "bank" : "card")}
+                options={(["card", "bank"] as const).map((m) => ({
+                  key: m,
+                  label: `${METHOD_ICON[m]} ${messages.methods[m]}`,
+                }))}
+              />
+            </div>
           </section>
 
           <p className="mt-4 mb-2 text-sm text-muted">

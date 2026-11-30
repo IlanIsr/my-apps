@@ -27,6 +27,7 @@ import {
 import {
   autoRepay,
   categoryLabel,
+  fromAccount,
   itemsAmount,
   litersAmount,
   merchantKey,
@@ -169,7 +170,7 @@ export function TransactionModal({
     transaction ? transaction.toRepay : null,
   );
   const toRepay =
-    method === "card" &&
+    fromAccount(method) &&
     (repayPicked ??
       autoRepay(
         method,
@@ -510,7 +511,7 @@ export function TransactionModal({
           </>
         )}
 
-        {method === "card" && (
+        {fromAccount(method) && (
           <div className="flex flex-col gap-1">
             <Checkbox
               checked={toRepay}

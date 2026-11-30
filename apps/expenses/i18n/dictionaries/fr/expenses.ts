@@ -14,6 +14,7 @@ import type { TransactionsTexts } from "@/app/components/TransactionsView";
 export const methods = {
   cash: "Espèces",
   card: "Carte",
+  bank: "Virement / prélèvement",
   cibus: "Cibus",
   other: "Un autre",
 } as const satisfies MethodTexts;
@@ -27,6 +28,22 @@ export const categoryNames = {
   clothing: "Vêtements",
   leisure: "Loisirs",
   subscriptions: "Abonnements",
+  fuel: "Carburant",
+  home: "Maison & bricolage",
+  government: "Mairie & État",
+  insurance: "Assurances",
+  telecom: "Téléphone & internet",
+  beauty: "Beauté & coiffeur",
+  electronics: "Électronique",
+  children: "Enfants",
+  education: "Éducation",
+  books: "Livres & presse",
+  sport: "Sport",
+  travel: "Voyages",
+  gifts: "Cadeaux",
+  donations: "Dons",
+  pets: "Animaux",
+  bank: "Banque & frais",
   other: "Divers",
 } as const satisfies CategoryNameTexts;
 
@@ -129,15 +146,19 @@ export const bilan = {
 export const importTexts = {
   title: "Importer un relevé",
   description:
-    "Exporte le relevé de ta carte en CSV ou Excel depuis le site de la banque, puis choisis le fichier. Rien n'est envoyé avant que tu valides ; les lignes déjà importées ou déjà saisies sont décochées.",
+    "Exporte le relevé de ta carte ou de ton compte en banque en CSV ou Excel, puis choisis le fichier. Rien n'est envoyé avant que tu valides ; les lignes déjà importées ou déjà saisies sont décochées, comme les paiements de la carte sur le relevé de banque.",
   pickFile: "Choisir un fichier",
   unreadable: "Fichier illisible. Essaie l'export CSV ou Excel (.xlsx).",
   columns: "Colonnes",
   date: "Date",
   merchant: "Commerçant",
   amount: "Montant",
+  category: "Catégorie",
   none: "—",
-  summary: "{n} lignes lues ({skipped} ignorées).",
+  summary:
+    "{n} lignes lues ({skipped} ignorées : entrées d'argent ou illisibles).",
+  paidWith: "Payé par",
+  cardBill: "paiement de la carte, déjà compté avec son relevé",
   alreadyImported: "déjà importée",
   matches: "déjà saisie ? ({what})",
   uncategorized: "Sans catégorie",

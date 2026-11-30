@@ -309,7 +309,7 @@ export async function deleteTransaction(ownerId: string, id: string) {
 }
 
 /**
- * Card-statement lines. Lines already imported (same `importKey`) are skipped.
+ * Card / bank statement lines. Lines already imported (same `importKey`) are skipped.
  * Returns how many were added.
  */
 export async function importTransactions(
@@ -319,6 +319,7 @@ export async function importTransactions(
     amount: number;
     merchant: string;
     categoryId: string | null;
+    method: "card" | "bank";
     importKey: string;
   }[],
 ): Promise<number> {
@@ -331,9 +332,11 @@ export async function importTransactions(
     .values(
       rows.map((r) => ({
         ownerId,
-        method: "card" as const,
         ...r,
-        toRepay: autoRepay("card", r.categoryId ? own.get(r.categoryId) : null),
+        toRepay: autoRepay(
+          r.method,
+          r.categoryId ? own.get(r.categoryId) : null,
+        ),
       })),
     )
     .onConflictDoNothing()
