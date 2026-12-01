@@ -1,19 +1,22 @@
-import { v1Dictionary } from "@/i18n/v1";
-import { v1Session } from "@/lib/v1/session";
-import { listAccountsWithCards } from "@/server/accounts";
-import { activeCategories, ensureDefaultCategories } from "@/server/categories";
-
-import { categoryLabel } from "../_components/CategoriesView";
+import { listAccountsWithCards, listPaymentMethods } from "@/server/accounts";
 
 import { GeneralView } from "../_components/GeneralView";
+import { categoryOptions, settingsContext } from "../_components/load";
 
 export default async function GeneralSettingsPage() {
-  const { db, ctx, prefs, locale } = await v1Session();
-  const t = v1Dictionary(locale);
-  await ensureDefaultCategories(db, ctx);
-  const [tree, cats] = await Promise.all([listAccountsWithCards(db, ctx), activeCategories(db, ctx)]);
-  const categories = cats.map((x) => ({ id: x.id, label: categoryLabel(x, t.categories.names) }));
+  const s = await settingsContext();
+  const [tree, methods, categories] = await Promise.all([listAccountsWithCards(s.db, s.ctx), listPaymentMethods(s.db, s.ctx), categoryOptions(s, "expense")]);
   const accounts = tree.filter((a) => !a.account.archivedAt).map((a) => ({ id: a.account.id, name: a.account.name }));
-  const cards = tree.flatMap((a) => a.cards.filter((c) => !c.card.archivedAt).map((c) => ({ id: c.card.id, name: c.card.name })));
-  return <GeneralView initial={prefs} accounts={accounts} cards={cards} categories={categories} t={t.general} c={t.common} />;
+  const cards = tree.flatMap((a) => a.cards.filter((x) => !x.card.archivedAt).map((x) => ({ id: x.card.id, label: `${x.card.name} ••${x.card.last4}` })));
+  return (
+    <GeneralView
+      initial={s.prefs}
+      accounts={accounts}
+      cards={cards}
+      methods={methods.filter((m) => !m.archivedAt).map((m) => ({ id: m.id, name: m.name }))}
+      categories={categories}
+      t={s.t.general}
+      {...s.chrome}
+    />
+  );
 }

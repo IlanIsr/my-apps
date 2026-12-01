@@ -3,62 +3,84 @@
 /**
  * Privacy mode (design PrivacyMode, spec §30): visible / standard / strict.
  *
- * The level is a user preference rendered by the server on `<html
- * data-privacy>` (so nothing flashes at load) and held here for the client.
- * Figures go through `Amount` / `Percent` / `Sensitive`, which render **no
- * digits** when masked (not even hidden ones): the mask is a fixed-width
- * shape, so neither the value nor its length leaks to the screen, a copy or
- * a screen reader. This is visual protection, not authorisation.
+ * The eye toggles masking at the user's eye level (standard or strict); the
+ * current state is remembered in the preferences and rendered by the server
+ * on `<html data-privacy>`, so nothing flashes at load. Figures go through
+ * `Amount` / `Percent` / `Sensitive`, which render **no digits** when masked
+ * (not even hidden ones): the mask is a fixed-width shape, so neither the
+ * value nor its length reaches the screen, a copy or a screen reader. This
+ * is visual protection, not authorisation.
  */
 
 import { createContext, useCallback, useContext, useMemo, useState, useTransition } from "react";
 
-import type { Agorot } from "@/domain/money";
 import { type Locale, type MoneyOptions, formatMoney, formatPercent } from "@/domain/format";
+import type { Agorot } from "@/domain/money";
+import { PRIVACY_ATTR, type PrivacyLevel } from "@/domain/preferences";
 
-export type PrivacyLevel = "visible" | "standard" | "strict";
+export type { PrivacyLevel };
+export { PRIVACY_ATTR };
 
 /** `<html data-privacy>` values used by the design stylesheet. */
-export const PRIVACY_ATTR: Record<PrivacyLevel, string> = { visible: "off", standard: "on", strict: "strict" };
 
 interface PrivacyState {
   level: PrivacyLevel;
+  eyeLevel: "standard" | "strict";
   locale: Locale;
-  /** Display preference: agorot in lists (KPIs pass `whole` explicitly). */
-  showDecimals: boolean;
+  decimals: "auto" | "always";
+  /** Eye icon: visible ↔ eye level. */
+  toggle: () => void;
   setLevel: (level: PrivacyLevel) => void;
-  pending: boolean;
+  setEyeLevel: (level: "standard" | "strict") => void;
 }
 
 const PrivacyContext = createContext<PrivacyState | null>(null);
 
 export function PrivacyProvider({
   initial,
+  initialEyeLevel,
   locale,
-  showDecimals,
+  decimals,
   persist,
   children,
 }: {
   initial: PrivacyLevel;
+  initialEyeLevel: "standard" | "strict";
   locale: Locale;
-  showDecimals: boolean;
-  /** Server action saving the level in the user's preferences. */
-  persist: (level: PrivacyLevel) => Promise<unknown>;
+  decimals: "auto" | "always";
+  /** Server action saving the active level and/or the eye level. */
+  persist: (patch: { active?: PrivacyLevel; eyeLevel?: "standard" | "strict" }) => Promise<unknown>;
   children: React.ReactNode;
 }) {
   const [level, setState] = useState(initial);
-  const [pending, start] = useTransition();
+  const [eyeLevel, setEye] = useState(initialEyeLevel);
+  const [, start] = useTransition();
   const setLevel = useCallback(
     (next: PrivacyLevel) => {
       setState(next);
       document.documentElement.dataset.privacy = PRIVACY_ATTR[next];
-      start(async () => {
-        await persist(next);
-      });
+      start(async () => void (await persist({ active: next })));
     },
     [persist],
   );
-  const value = useMemo(() => ({ level, locale, showDecimals, setLevel, pending }), [level, locale, showDecimals, setLevel, pending]);
+  const setEyeLevel = useCallback(
+    (next: "standard" | "strict") => {
+      setEye(next);
+      if (level === "visible") {
+        start(async () => void (await persist({ eyeLevel: next })));
+        return;
+      }
+      setState(next);
+      document.documentElement.dataset.privacy = PRIVACY_ATTR[next];
+      start(async () => void (await persist({ eyeLevel: next, active: next })));
+    },
+    [level, persist],
+  );
+  const toggle = useCallback(() => setLevel(level === "visible" ? eyeLevel : "visible"), [level, eyeLevel, setLevel]);
+  const value = useMemo(
+    () => ({ level, eyeLevel, locale, decimals, toggle, setLevel, setEyeLevel }),
+    [level, eyeLevel, locale, decimals, toggle, setLevel, setEyeLevel],
+  );
   return <PrivacyContext.Provider value={value}>{children}</PrivacyContext.Provider>;
 }
 
@@ -80,7 +102,8 @@ type Direction = "in" | "out" | "neutral";
 /**
  * A monetary figure. `value === null` = unknown (shown as the word, never 0).
  * `direction` is money direction only (incoming in blue with +); the nature
- * of the operation is labelled elsewhere.
+ * of the operation is labelled elsewhere. `whole` = rounded to the shekel
+ * (KPIs, charts) unless the user asked for 2 decimals everywhere.
  */
 export function Amount({
   value,
@@ -99,11 +122,11 @@ export function Amount({
   sign?: MoneyOptions["sign"];
   className?: string;
 }) {
-  const { level, locale, showDecimals } = usePrivacy();
+  const { level, locale, decimals } = usePrivacy();
   if (value === null) return <span className={`ex-amt ex-amt--unknown ${className}`}>{t.unknown}</span>;
   if (level !== "visible") return <span className={`ex-amt ex-amt--masked ${className}`} role="img" aria-label={t.masked} />;
   const signed = direction === "in" ? "always" : sign;
-  const text = formatMoney(value, locale, { whole: whole ?? !showDecimals, sign: signed });
+  const text = formatMoney(value, locale, { whole: decimals === "always" ? false : !!whole, sign: signed });
   const cls = [
     "ex-amt",
     direction === "in" ? "ex-amt--in" : "",

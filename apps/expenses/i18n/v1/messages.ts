@@ -6,8 +6,10 @@
 
 import type { AccountsTexts } from "@/app/(v1)/settings/_components/AccountsView";
 import type { CategoriesTexts } from "@/app/(v1)/settings/_components/CategoriesView";
+import type { CategoryEditorTexts } from "@/app/(v1)/settings/_components/CategoryEditor";
 import type { CommonTexts } from "@/app/(v1)/settings/_components/common";
 import type { GeneralTexts } from "@/app/(v1)/settings/_components/GeneralView";
+import type { MerchantEditorTexts } from "@/app/(v1)/settings/_components/MerchantEditor";
 import type { MerchantsTexts } from "@/app/(v1)/settings/_components/MerchantsView";
 import type { SettingsNavTexts } from "@/app/(v1)/settings/_components/SettingsNav";
 import type { ShellTexts } from "@/app/(v1)/_ui/Shell";
@@ -18,6 +20,8 @@ export interface V1Messages {
   settingsNav: SettingsNavTexts;
   general: GeneralTexts;
   categories: CategoriesTexts;
+  categoryEditor: CategoryEditorTexts;
   merchants: MerchantsTexts;
+  merchantEditor: MerchantEditorTexts;
   accounts: AccountsTexts;
 }

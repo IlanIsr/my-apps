@@ -8,7 +8,8 @@ import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { accounts, cardConfigVersions, cards, transactions } from "@/db/fin";
+import { accounts, cardConfigVersions, cards, paymentMethods, transactions, userPreferences } from "@/db/fin";
+import { nameKey } from "@/domain/references";
 import { type EffectiveFrom, effectiveMonthFor, planVersionChange, versionAt } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, monthOf } from "@/domain/dates";
 
@@ -28,7 +29,15 @@ function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
 const label = z.string().trim().min(1).max(60);
 
 export const accountInput = z
-  .object({ name: label, type: z.enum(["bank", "joint", "cash", "savings", "cibus", "other"]) })
+  .object({
+    name: label,
+    type: z.enum(["bank", "joint", "cash", "savings", "cibus", "other"]),
+    institution: z.string().trim().max(60).nullable().default(null),
+    /** Four digits at most: never a full account number. */
+    numberLast4: z.string().regex(/^\d{4}$/).nullable().default(null),
+    /** Counted in liquidity and projections; savings accounts default to no. */
+    liquid: z.boolean().optional(),
+  })
   .strict();
 
 async function ownedAccount(db: Executor, ctx: Ctx, id: string): Promise<AccountRow> {
@@ -46,14 +55,28 @@ async function ownedCard(db: Executor, ctx: Ctx, id: string): Promise<CardRow> {
 export async function createAccount(db: FinDb, ctx: Ctx, raw: z.input<typeof accountInput>): Promise<AccountRow> {
   const input = parse(accountInput, raw);
   return inTransaction(db, async (tx) => {
-    const [row] = await tx.insert(accounts).values({ ownerId: ctx.ownerId, ...input }).returning();
+    const [row] = await tx
+      .insert(accounts)
+      .values({ ownerId: ctx.ownerId, ...input, liquid: input.liquid ?? input.type !== "savings" })
+      .returning();
     await audit(tx, ctx, { entity: "account", entityId: row!.id, action: "create", after: row });
     return row!;
   });
 }
 
 export async function updateAccount(db: FinDb, ctx: Ctx, id: string, raw: Partial<z.input<typeof accountInput>>): Promise<AccountRow> {
-  const input = parse(accountInput.partial(), raw);
+  const input = parse(
+    z
+      .object({
+        name: label.optional(),
+        type: z.enum(["bank", "joint", "cash", "savings", "cibus", "other"]).optional(),
+        institution: z.string().trim().max(60).nullable().optional(),
+        numberLast4: z.string().regex(/^\d{4}$/).nullable().optional(),
+        liquid: z.boolean().optional(),
+      })
+      .strict(),
+    raw,
+  );
   return inTransaction(db, async (tx) => {
     const before = await ownedAccount(tx, ctx, id);
     const [row] = await tx.update(accounts).set(input).where(and(eq(accounts.ownerId, ctx.ownerId), eq(accounts.id, id))).returning();
@@ -81,13 +104,14 @@ export async function setAccountArchived(db: FinDb, ctx: Ctx, id: string, archiv
       .set({ archivedAt: archived ? new Date() : null })
       .where(and(eq(accounts.ownerId, ctx.ownerId), eq(accounts.id, id)))
       .returning();
+    if (archived) await clearDefaultIf(tx, ctx, (d) => d.accountId === id, { accountId: null });
     await audit(tx, ctx, { entity: "account", entityId: id, action: archived ? "archive" : "unarchive", before, after: row });
     return row!;
   });
 }
 
 const debitConfig = z
-  .object({ debitType: z.enum(["immediate", "deferred"]), debitDay: z.int().min(1).max(31).nullable().default(null) })
+  .object({ debitType: z.enum(["immediate", "deferred"]), debitDay: z.int().min(1).max(28).nullable().default(null) })
   .strict()
   .refine((c) => (c.debitType === "deferred") === (c.debitDay !== null), { message: "a deferred card has a debit day, an immediate one none", path: ["debitDay"] });
 
@@ -101,7 +125,7 @@ export const cardInput = z
   .object({
     accountId: uuid,
     name: label,
-    last4: z.string().regex(/^\d{4}$/).nullable().default(null),
+    last4: z.string().regex(/^\d{4}$/),
     config: debitConfig,
     effectiveFrom: effectiveFrom.default({ mode: "current" }),
   })
@@ -144,7 +168,7 @@ export async function updateCard(
   db: FinDb,
   ctx: Ctx,
   id: string,
-  raw: { name?: string; last4?: string | null; accountId?: string },
+  raw: { name?: string; last4?: string; accountId?: string },
 ): Promise<CardRow> {
   const input = parse(cardInput.pick({ name: true, last4: true, accountId: true }).partial(), raw);
   return inTransaction(db, async (tx) => {
@@ -166,6 +190,10 @@ export async function updateCard(
 export async function setCardArchived(db: FinDb, ctx: Ctx, id: string, archived: boolean): Promise<CardRow> {
   return inTransaction(db, async (tx) => {
     const before = await ownedCard(tx, ctx, id);
+    if (archived) await clearDefaultIf(tx, ctx, (d) => d.payment === `card:${id}`, { payment: "cash" });
+    else if ((await ownedAccount(tx, ctx, before.accountId)).archivedAt) {
+      throw new ServiceError("forbidden-state", "reactivate the account first");
+    }
     const [row] = await tx
       .update(cards)
       .set({ archivedAt: archived ? new Date() : null })
@@ -248,4 +276,61 @@ export async function listAccountsWithCards(db: Executor, ctx: Ctx) {
       .filter((c) => c.accountId === account.id)
       .map((card) => ({ card, versions: vs.filter((v) => v.cardId === card.id).sort((a, b) => (a.effectiveMonth < b.effectiveMonth ? -1 : 1)) })),
   }));
+}
+
+type Defaults = { payment: string; accountId: string | null };
+
+/** When an archived account / card / method was the entry default, fall back (prototype: to cash / none). */
+async function clearDefaultIf(tx: Executor, ctx: Ctx, test: (d: Defaults) => boolean, patch: Partial<Defaults>) {
+  const [row] = await tx.select().from(userPreferences).where(eq(userPreferences.ownerId, ctx.ownerId));
+  if (!row) return;
+  const prefs = row.prefs as { transactionDefaults?: Defaults };
+  if (!prefs.transactionDefaults || !test(prefs.transactionDefaults)) return;
+  const next = { ...prefs, transactionDefaults: { ...prefs.transactionDefaults, ...patch } };
+  await tx.update(userPreferences).set({ prefs: next }).where(eq(userPreferences.ownerId, ctx.ownerId));
+}
+
+// ── other payment methods (Bit, PayBox…) ─────────────────────────────────────
+
+export type PaymentMethodRow = typeof paymentMethods.$inferSelect;
+
+export const paymentMethodInput = z
+  .object({
+    name: label.refine((n) => !/\d{5,}/.test(n), "no-full-number"),
+    accountId: uuid,
+  })
+  .strict();
+
+/** Adds a payment method debited immediately from one account. Cards, cash and Cibus are built in. */
+export async function createPaymentMethod(db: FinDb, ctx: Ctx, raw: z.input<typeof paymentMethodInput>): Promise<PaymentMethodRow> {
+  const input = parse(paymentMethodInput, raw);
+  return inTransaction(db, async (tx) => {
+    const account = await ownedAccount(tx, ctx, input.accountId);
+    if (account.archivedAt) throw new ServiceError("forbidden-state", "archived account");
+    const [row] = await tx
+      .insert(paymentMethods)
+      .values({ ownerId: ctx.ownerId, name: input.name, nameKey: nameKey(input.name), accountId: input.accountId })
+      .returning();
+    await audit(tx, ctx, { entity: "payment_method", entityId: row!.id, action: "create", after: row });
+    return row!;
+  });
+}
+
+export async function setPaymentMethodArchived(db: FinDb, ctx: Ctx, id: string, archived: boolean): Promise<PaymentMethodRow> {
+  return inTransaction(db, async (tx) => {
+    const [before] = await tx.select().from(paymentMethods).where(and(eq(paymentMethods.ownerId, ctx.ownerId), eq(paymentMethods.id, id)));
+    if (!before) throw new ServiceError("not-found", "payment method");
+    const [row] = await tx
+      .update(paymentMethods)
+      .set({ archivedAt: archived ? new Date() : null })
+      .where(and(eq(paymentMethods.ownerId, ctx.ownerId), eq(paymentMethods.id, id)))
+      .returning();
+    if (archived) await clearDefaultIf(tx, ctx, (d) => d.payment === `pm:${id}`, { payment: "cash" });
+    await audit(tx, ctx, { entity: "payment_method", entityId: id, action: archived ? "archive" : "unarchive", before, after: row });
+    return row!;
+  });
+}
+
+export async function listPaymentMethods(db: Executor, ctx: Ctx): Promise<PaymentMethodRow[]> {
+  return db.select().from(paymentMethods).where(eq(paymentMethods.ownerId, ctx.ownerId)).orderBy(asc(paymentMethods.name));
 }

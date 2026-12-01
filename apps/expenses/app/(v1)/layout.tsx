@@ -16,7 +16,7 @@ import { AuthProvider } from "@repo/auth/provider";
 import { DIR, v1Dictionary } from "@/i18n/v1";
 import { v1Session } from "@/lib/v1/session";
 
-import { PRIVACY_ATTR } from "./_ui/privacy";
+import { PRIVACY_ATTR, startPrivacy } from "@/domain/preferences";
 import { V1Providers } from "./_ui/Providers";
 import { Shell } from "./_ui/Shell";
 
@@ -31,8 +31,7 @@ export const metadata: Metadata = { title: `${ENV_TITLE_PREFIX}Expenses` };
 export default async function V1RootLayout({ children }: { children: React.ReactNode }) {
   const { prefs, locale } = await v1Session();
   const t = v1Dictionary(locale);
-  const saved = prefs.privacy.level;
-  const initial = prefs.privacy.hideAtLaunch && saved === "visible" ? "standard" : saved;
+  const initial = startPrivacy(prefs.privacy);
   return (
     <html
       lang={locale}
@@ -44,8 +43,8 @@ export default async function V1RootLayout({ children }: { children: React.React
     >
       <body>
         <AuthProvider>
-          <V1Providers locale={locale} privacy={saved} initialLevel={initial} hideAtLaunch={prefs.privacy.hideAtLaunch} showDecimals={prefs.display.showDecimals}>
-            <Shell t={t.shell} reviewCount={0} quickAdd={null}>
+          <V1Providers locale={locale} initialLevel={initial} eyeLevel={prefs.privacy.eyeLevel} decimals={prefs.display.decimals}>
+            <Shell t={t.shell} reviewCount={0} quickAdd={null} shortcuts={prefs.shortcuts.enabled}>
               {children}
             </Shell>
           </V1Providers>

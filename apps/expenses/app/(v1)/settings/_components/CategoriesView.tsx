@@ -1,29 +1,44 @@
 "use client";
 
 /**
- * Settings › Catégories: two-level tree per kind (expenses / income),
- * create, edit (name, icon, parent, defaults), archive, reorder, merge with
- * an impact preview. Defaults apply to new transactions only.
+ * Settings › Catégories et sous-catégories (design SPAGES.cats, set-refs.js):
+ * expenses / income, two levels, usage, reorder, edit, add a sub-category,
+ * merge (full impact preview + explicit confirmation), archive / reactivate.
  */
 
-import { ArrowDown, ArrowUp, Archive, ArchiveRestore, Merge, Pencil, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
-
-import { SimpleModal } from "@repo/ui/modal";
-
 import {
-  archiveCategoryAction,
-  createCategoryAction,
-  mergeCategoriesAction,
-  previewCategoryMergeAction,
-  reorderCategoriesAction,
-  updateCategoryAction,
-} from "../../actions";
-import { Button, Checkbox, Field, Segmented, Select, TextInput } from "../../_ui/controls";
-import { Alert, Badge, ConfirmDialog, EmptyState, useAction } from "../../_ui/feedback";
-import { CATEGORY_ICONS, CategoryIcon } from "../../_ui/icons";
-import { Amount } from "../../_ui/privacy";
-import { type CommonTexts, PageHead } from "./common";
+  Archive,
+  ArchiveRestore,
+  ArrowDown,
+  ArrowUp,
+  CornerDownRight,
+  EyeOff,
+  History,
+  Lock,
+  Merge,
+  Pencil,
+  Plus,
+  ReceiptText,
+  Repeat,
+  Split,
+  Store,
+} from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+
+import { formatMonth } from "@/domain/format";
+
+import { archiveCategoryAction, mergeCategoriesAction, previewCategoryMergeAction, reorderCategoriesAction } from "../../actions";
+import { Button, Checkbox, Field, Segmented, Select, TextInput, Toggle } from "../../_ui/controls";
+import { Badge, ConfirmDialog, useAction } from "../../_ui/feedback";
+import { CategoryIcon } from "../../_ui/icons";
+import { Amount, usePrivacy } from "../../_ui/privacy";
+import { useToast } from "../../_ui/Toast";
+import type { CommonTexts } from "./common";
+import { categoryLabel } from "./labels";
+import type { ChangeKind } from "./registry";
+import type { SettingsNavTexts } from "./SettingsNav";
+import { type ChangeKindTexts, StHead } from "./StHead";
 
 export interface CategoryItem {
   id: string;
@@ -34,303 +49,396 @@ export interface CategoryItem {
   icon: string;
   position: number;
   fixedVariable: "fixed" | "variable" | null;
-  recurringDefault: boolean | null;
+  recurringDefault: boolean;
   archived: boolean;
   mergedIntoId: string | null;
+  transactions: number;
+  total: number;
 }
 
 export interface CategoriesTexts {
-  title: string;
-  description: string;
+  newCategory: string;
+  addSub: string;
   expenses: string;
   income: string;
   kind: string;
   showArchived: string;
-  add: string;
   empty: string;
-  form: {
-    createTitle: string;
-    editTitle: string;
-    name: string;
-    icon: string;
-    parent: string;
-    noParent: string;
-    fixedVariable: string;
-    none: string;
-    fixed: string;
-    variable: string;
-    recurring: string;
-    defaultsHelp: string;
-  };
+  footnote: string;
+  fixed: string;
+  variable: string;
+  recurring: string;
+  archivedBadge: string;
+  mergedInto: string;
+  noTransactions: string;
+  transactions: string;
+  subCount: string;
   moveUp: string;
   moveDown: string;
-  sub: string;
-  merge: {
+  reactivate: string;
+  reactivateParentFirst: string;
+  archiveDialog: { title: string; entry: string; entryHidden: string; entryHiddenSubs: string; tx: string; txKept: string; history: string; unchanged: string; done: string; confirm: string };
+  mergeDialog: {
     title: string;
+    intro: string;
     target: string;
-    description: string;
-    allocations: string;
-    total: string;
-    children: string;
-    merchantDefaults: string;
-    revalidate: string;
+    choose: string;
+    targetHelpTop: string;
+    targetHelpSub: string;
+    impact: string;
+    element: string;
+    count: string;
+    effect: string;
+    txRow: string;
+    moved: string;
+    linesRow: string;
+    linesShared: string;
+    merchantsRow: string;
+    subsRow: string;
+    subMoved: string;
+    subJoined: string;
+    closedRow: string;
+    closedNone: string;
+    reason: string;
+    reasonPlaceholder: string;
+    check: string;
     confirm: string;
+    done: string;
   };
   names: Record<string, string>;
 }
 
-export function categoryLabel(c: Pick<CategoryItem, "name" | "defaultKey">, names: Record<string, string>): string {
-  return c.name ?? (c.defaultKey ? (names[c.defaultKey] ?? c.defaultKey) : "—");
-}
-
-type FormState = {
-  id: string | null;
-  kind: "expense" | "income";
-  name: string;
-  icon: string;
-  parentId: string;
-  fixedVariable: "" | "fixed" | "variable";
-  recurringDefault: boolean;
-};
-
-export function CategoriesView({ items, t, c }: { items: CategoryItem[]; t: CategoriesTexts; c: CommonTexts }) {
+export function CategoriesView({
+  items,
+  t,
+  c,
+  nav,
+  kinds,
+}: {
+  items: CategoryItem[];
+  t: CategoriesTexts;
+  c: CommonTexts;
+  nav: SettingsNavTexts;
+  kinds: Record<ChangeKind, ChangeKindTexts>;
+}) {
   const [kind, setKind] = useState<"expense" | "income">("expense");
   const [showArchived, setShowArchived] = useState(false);
-  const [form, setForm] = useState<FormState | null>(null);
-  const [merging, setMerging] = useState<{ sourceId: string; targetId: string } | null>(null);
+  const [archiving, setArchiving] = useState<CategoryItem | null>(null);
+  const [merge, setMerge] = useState<{ source: CategoryItem; targetId: string; reason: string; ok: boolean } | null>(null);
   const [preview, setPreview] = useState<Awaited<ReturnType<typeof previewCategoryMergeAction>> | null>(null);
   const { pending, error, setError, start } = useAction();
+  const toast = useToast();
+  const { locale } = usePrivacy();
 
-  const label = (x: CategoryItem) => categoryLabel(x, t.names);
-  const visible = items.filter((x) => x.kind === kind && !x.mergedIntoId && (showArchived || !x.archived));
-  const tops = visible.filter((x) => !x.parentId).sort((a, b) => a.position - b.position);
-  const childrenOf = (id: string) => visible.filter((x) => x.parentId === id).sort((a, b) => a.position - b.position);
-  const ordered = useMemo(
-    () => items.filter((x) => !x.mergedIntoId).sort((a, b) => a.position - b.position),
-    [items],
-  );
+  const label = (x: Pick<CategoryItem, "name" | "defaultKey">) => categoryLabel(x, t.names);
+  const byId = new Map(items.map((x) => [x.id, x]));
+  const live = items.filter((x) => !x.mergedIntoId || showArchived);
+  const tops = (k: string) => live.filter((x) => x.kind === k && !x.parentId).sort((a, b) => a.position - b.position);
+  const kids = (id: string) => live.filter((x) => x.parentId === id).sort((a, b) => a.position - b.position);
+  const visibleTops = tops(kind).filter((x) => showArchived || !x.archived);
+  const archivedCount = items.filter((x) => x.kind === kind && x.archived).length;
+  const activeCount = (k: string) => items.filter((x) => x.kind === k && !x.parentId && !x.archived).length;
+  const path = (x: CategoryItem) => (x.parentId ? `${label(byId.get(x.parentId)!)} › ${label(x)}` : label(x));
 
-  function openCreate() {
-    setError(null);
-    setForm({ id: null, kind, name: "", icon: "circle", parentId: "", fixedVariable: "", recurringDefault: false });
-  }
-  function openEdit(x: CategoryItem) {
-    setError(null);
-    setForm({
-      id: x.id,
-      kind: x.kind,
-      name: label(x),
-      icon: x.icon,
-      parentId: x.parentId ?? "",
-      fixedVariable: x.fixedVariable ?? "",
-      recurringDefault: x.recurringDefault ?? false,
-    });
-  }
-  function submit() {
-    if (!form) return;
-    start(async () => {
-      const common = {
-        name: form.name,
-        icon: form.icon,
-        parentId: form.parentId || null,
-        fixedVariable: form.fixedVariable || null,
-        recurringDefault: form.recurringDefault,
-      };
-      const r = form.id ? await updateCategoryAction(form.id, common) : await createCategoryAction({ ...common, kind: form.kind });
-      if (!r.ok) return setError(c.errors[r.error]);
-      setForm(null);
-    });
-  }
   function move(x: CategoryItem, dir: -1 | 1) {
-    const siblings = ordered.filter((y) => y.kind === x.kind && y.parentId === x.parentId);
+    const siblings = (x.parentId ? kids(x.parentId) : tops(x.kind)).filter((y) => !y.archived);
     const i = siblings.findIndex((y) => y.id === x.id);
     const j = i + dir;
     if (j < 0 || j >= siblings.length) return;
-    const ids = ordered.map((y) => y.id);
-    const a = ids.indexOf(siblings[i]!.id);
-    const b = ids.indexOf(siblings[j]!.id);
-    [ids[a], ids[b]] = [ids[b]!, ids[a]!];
+    const ordered = items.filter((y) => !y.mergedIntoId).sort((a, b) => a.position - b.position).map((y) => y.id);
+    const a = ordered.indexOf(siblings[i]!.id);
+    const b = ordered.indexOf(siblings[j]!.id);
+    [ordered[a], ordered[b]] = [ordered[b]!, ordered[a]!];
     start(async () => {
-      const r = await reorderCategoriesAction(ids);
-      if (!r.ok) setError(c.errors[r.error]);
+      const r = await reorderCategoriesAction(ordered);
+      if (!r.ok) toast(c.errors[r.error]);
     });
   }
-  function archive(x: CategoryItem) {
-    start(async () => {
-      const r = await archiveCategoryAction(x.id, !x.archived);
-      if (!r.ok) setError(c.errors[r.error]);
-    });
-  }
-  function startMerge(x: CategoryItem) {
+
+  function openMerge(x: CategoryItem) {
     setError(null);
     setPreview(null);
-    const target = items.find((y) => y.kind === x.kind && y.id !== x.id && !y.mergedIntoId && !y.archived && y.parentId !== x.id);
-    setMerging({ sourceId: x.id, targetId: target?.id ?? "" });
-    if (target) start(async () => setPreview(await previewCategoryMergeAction(x.id, target.id)));
+    setMerge({ source: x, targetId: "", reason: "", ok: false });
   }
-  function changeTarget(targetId: string) {
-    if (!merging) return;
-    setMerging({ ...merging, targetId });
+  function pickTarget(targetId: string) {
+    if (!merge) return;
+    setMerge({ ...merge, targetId, ok: false });
     setPreview(null);
-    start(async () => setPreview(await previewCategoryMergeAction(merging.sourceId, targetId)));
+    if (targetId) start(async () => setPreview(await previewCategoryMergeAction(merge.source.id, targetId)));
   }
 
-  const parentOptions = form
-    ? [
-        { key: "", label: t.form.noParent },
-        ...items
-          .filter((x) => x.kind === form.kind && !x.parentId && x.id !== form.id && !x.mergedIntoId && !x.archived)
-          .map((x) => ({ key: x.id, label: label(x) })),
-      ]
-    : [];
-  const source = merging ? items.find((x) => x.id === merging.sourceId) : null;
-
-  function row(x: CategoryItem, depth: number) {
+  const row = (x: CategoryItem, i: number, siblings: CategoryItem[]) => {
+    const parent = x.parentId ? byId.get(x.parentId) : null;
+    const into = x.mergedIntoId ? byId.get(x.mergedIntoId) : null;
+    const subs = !x.parentId ? kids(x.id).filter((k) => !k.archived).length : 0;
     return (
-      <li key={x.id} className="flex items-center gap-2 border-b border-[var(--border)] py-2" style={{ paddingInlineStart: depth * 28 }}>
-        <CategoryIcon name={x.icon} />
-        <span className={`flex-1 ${x.archived ? "ex-subtle" : ""}`}>
-          {label(x)}
-          {x.fixedVariable ? <span className="ex-subtle caption"> · {x.fixedVariable === "fixed" ? t.form.fixed : t.form.variable}</span> : null}
-        </span>
-        {x.archived ? <Badge tone="outline">{c.archived}</Badge> : null}
-        <Button variant="ghost" size="sm" iconOnly label={t.moveUp} icon={<ArrowUp className="ex-ic ex-ic--sm" />} onClick={() => move(x, -1)} disabled={pending} />
-        <Button variant="ghost" size="sm" iconOnly label={t.moveDown} icon={<ArrowDown className="ex-ic ex-ic--sm" />} onClick={() => move(x, 1)} disabled={pending} />
-        <Button variant="ghost" size="sm" iconOnly label={c.edit} icon={<Pencil className="ex-ic ex-ic--sm" />} onClick={() => openEdit(x)} />
-        <Button variant="ghost" size="sm" iconOnly label={c.merge} icon={<Merge className="ex-ic ex-ic--sm" />} onClick={() => startMerge(x)} />
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          label={x.archived ? c.unarchive : c.archive}
-          icon={x.archived ? <ArchiveRestore className="ex-ic ex-ic--sm" /> : <Archive className="ex-ic ex-ic--sm" />}
-          onClick={() => archive(x)}
-          disabled={pending}
-        />
-      </li>
+      <div key={x.id} className={`st-trow ${x.parentId ? "st-trow--sub" : ""} ${x.archived ? "st-trow--arch" : ""}`} data-cat={x.id}>
+        {x.parentId ? (
+          <CornerDownRight className="ex-ic ex-ic--sm" aria-hidden />
+        ) : (
+          <span className="cm-avatar cm-avatar--sm">
+            <CategoryIcon name={x.icon} className="ex-ic ex-ic--sm" />
+          </span>
+        )}
+        <div className="st-trow__n">
+          <div className="ex-row" style={{ gap: 6, flexWrap: "wrap" }}>
+            <b style={{ fontWeight: x.parentId ? 400 : 500 }}>{label(x)}</b>
+            {x.archived ? <Badge tone="outline" icon={<Archive className="ex-ic ex-ic--sm" />}>{into ? t.mergedInto.replace("{name}", path(into)) : t.archivedBadge}</Badge> : null}
+            {x.fixedVariable ? <Badge tone="neutral">{x.fixedVariable === "fixed" ? t.fixed : t.variable}</Badge> : null}
+            {x.recurringDefault ? <Badge tone="info" icon={<Repeat className="ex-ic ex-ic--sm" />}>{t.recurring}</Badge> : null}
+          </div>
+          <div className="st-meta">
+            {x.transactions ? (
+              <>
+                {t.transactions.replace("{n}", String(x.transactions))} · <Amount value={x.total} t={c.figures} whole />
+              </>
+            ) : (
+              t.noTransactions
+            )}
+            {!x.parentId ? ` · ${t.subCount.replace("{n}", String(subs))}` : null}
+          </div>
+        </div>
+        <div className="st-trow__tools">
+          {x.archived ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<ArchiveRestore className="ex-ic ex-ic--sm" />}
+              disabled={!!parent?.archived || pending}
+              onClick={() =>
+                start(async () => {
+                  const r = await archiveCategoryAction(x.id, false);
+                  toast(r.ok ? c.reactivate : c.errors[r.error]);
+                })
+              }
+            >
+              {parent?.archived ? t.reactivateParentFirst : t.reactivate}
+            </Button>
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" iconOnly label={t.moveUp} icon={<ArrowUp className="ex-ic ex-ic--sm" />} disabled={i === 0 || pending} onClick={() => move(x, -1)} />
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                label={t.moveDown}
+                icon={<ArrowDown className="ex-ic ex-ic--sm" />}
+                disabled={i === siblings.length - 1 || pending}
+                onClick={() => move(x, 1)}
+              />
+              <Link className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" href={`/settings/categories/${x.id}`} aria-label={c.edit} title={c.edit}>
+                <Pencil className="ex-ic ex-ic--sm" aria-hidden />
+              </Link>
+              {!x.parentId ? (
+                <Link className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" href={`/settings/categories/new?parent=${x.id}`} aria-label={t.addSub} title={t.addSub}>
+                  <Plus className="ex-ic ex-ic--sm" aria-hidden />
+                </Link>
+              ) : null}
+              <Button variant="ghost" size="sm" iconOnly label={c.merge} icon={<Merge className="ex-ic ex-ic--sm" />} onClick={() => openMerge(x)} />
+              <Button variant="ghost" size="sm" iconOnly label={c.archive} icon={<Archive className="ex-ic ex-ic--sm" />} onClick={() => setArchiving(x)} />
+            </>
+          )}
+        </div>
+      </div>
     );
-  }
+  };
+
+  const src = merge?.source;
+  const targets = src
+    ? items.filter((y) => y.id !== src.id && !y.archived && !y.mergedIntoId && y.kind === src.kind && !!y.parentId === !!src.parentId)
+    : [];
+  const pv = preview?.ok ? preview.data : null;
+  const mt = t.mergeDialog;
 
   return (
     <div>
-      <PageHead title={t.title} description={t.description} kind="reference" t={c} />
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Segmented aria-label={t.kind} value={kind} onChange={setKind} options={[{ value: "expense", label: t.expenses }, { value: "income", label: t.income }]} />
-        <Checkbox checked={showArchived} onChange={setShowArchived}>
-          {t.showArchived}
-        </Checkbox>
-        <span className="flex-1" />
-        <Button variant="primary" icon={<Plus className="ex-ic ex-ic--sm" />} onClick={openCreate}>
-          {t.add}
-        </Button>
-      </div>
-      {error && !form && !merging ? <Alert severity="danger">{error}</Alert> : null}
-      {tops.length === 0 ? (
-        <EmptyState icon={<Plus className="ex-ic ex-ic--lg" />} title={t.empty} />
-      ) : (
-        <ul className="ex-card ex-card__body">{tops.flatMap((x) => [row(x, 0), ...childrenOf(x.id).map((y) => row(y, 1))])}</ul>
-      )}
-
-      <SimpleModal
-        isOpen={!!form}
-        onClose={() => setForm(null)}
-        title={form?.id ? t.form.editTitle : t.form.createTitle}
-        isDismissable={!pending}
-        footer={
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setForm(null)} disabled={pending}>
-              {c.cancel}
-            </Button>
-            <Button variant="primary" onClick={submit} disabled={pending || !form?.name.trim()}>
-              {c.save}
-            </Button>
-          </div>
+      <StHead
+        page="categories"
+        nav={nav}
+        kinds={kinds}
+        actions={
+          <Link className="ex-btn ex-btn--primary ex-btn--sm" href={`/settings/categories/new?kind=${kind}`}>
+            <Plus className="ex-ic ex-ic--sm" aria-hidden />
+            {t.newCategory}
+          </Link>
         }
-      >
-        {form ? (
-          <div className="ex-stack">
-            <Field label={t.form.name}>
-              <TextInput value={form.name} onChange={(v) => setForm({ ...form, name: v })} maxLength={40} autoFocus />
-            </Field>
-            <Field label={t.form.icon}>
-              <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t.form.icon}>
-                {Object.keys(CATEGORY_ICONS).map((name) => (
-                  <Button
-                    key={name}
-                    variant={form.icon === name ? "primary" : "ghost"}
-                    size="sm"
-                    iconOnly
-                    label={name}
-                    icon={<CategoryIcon name={name} className="ex-ic ex-ic--sm" />}
-                    onClick={() => setForm({ ...form, icon: name })}
-                  />
-                ))}
-              </div>
-            </Field>
-            <Field label={t.form.parent} optional={c.optional}>
-              <Select aria-label={t.form.parent} value={form.parentId} onChange={(v) => setForm({ ...form, parentId: v })} options={parentOptions} />
-            </Field>
-            <Field label={t.form.fixedVariable} optional={c.optional} help={t.form.defaultsHelp}>
-              <Select
-                aria-label={t.form.fixedVariable}
-                value={form.fixedVariable}
-                onChange={(v) => setForm({ ...form, fixedVariable: v as FormState["fixedVariable"] })}
-                options={[
-                  { key: "", label: t.form.none },
-                  { key: "fixed", label: t.form.fixed },
-                  { key: "variable", label: t.form.variable },
-                ]}
-              />
-            </Field>
-            <Checkbox checked={form.recurringDefault} onChange={(v) => setForm({ ...form, recurringDefault: v })}>
-              {t.form.recurring}
-            </Checkbox>
-            {error ? <Alert severity="danger">{error}</Alert> : null}
+      />
+      <div className="ex-row" style={{ gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+        <Segmented
+          aria-label={t.kind}
+          value={kind}
+          onChange={setKind}
+          options={[
+            { value: "expense", label: `${t.expenses} · ${activeCount("expense")}` },
+            { value: "income", label: `${t.income} · ${activeCount("income")}` },
+          ]}
+        />
+        <span style={{ flex: 1 }} />
+        <Toggle checked={showArchived} onChange={setShowArchived}>
+          {t.showArchived.replace("{n}", String(archivedCount))}
+        </Toggle>
+      </div>
+      <div className="ex-card st-tree" style={{ overflow: "hidden" }}>
+        {visibleTops.length === 0 ? (
+          <div className="ex-empty">
+            <div className="ex-empty__title">{t.empty}</div>
           </div>
-        ) : null}
-      </SimpleModal>
+        ) : (
+          visibleTops.flatMap((x, i) => {
+            const subs = kids(x.id).filter((k) => showArchived || !k.archived);
+            return [row(x, i, visibleTops), ...subs.map((k, j) => row(k, j, subs))];
+          })
+        )}
+      </div>
+      <div className="ex-subtle" style={{ fontSize: 12, marginTop: 8 }}>
+        {t.footnote}
+      </div>
 
       <ConfirmDialog
-        isOpen={!!merging}
-        onClose={() => setMerging(null)}
-        title={t.merge.title}
+        isOpen={!!archiving}
+        onClose={() => setArchiving(null)}
+        title={archiving ? t.archiveDialog.title.replace("{name}", path(archiving)) : ""}
         cancelLabel={c.cancel}
-        confirmLabel={t.merge.confirm}
-        danger
-        confirmDisabled={!preview?.ok}
-        error={error ?? (preview && !preview.ok ? c.errors[preview.error] : null)}
-        description={source ? t.merge.description.replace("{name}", label(source)) : null}
+        confirmLabel={t.archiveDialog.confirm}
         impact={
-          preview?.ok
+          archiving
             ? [
-                { label: t.merge.allocations, to: preview.data.allocations },
-                { label: t.merge.total, to: <Amount value={preview.data.allocatedTotal} t={c.figures} /> },
-                { label: t.merge.children, to: preview.data.children },
-                { label: t.merge.merchantDefaults, to: preview.data.merchantDefaults },
-                ...(preview.data.months.length > 0
-                  ? [{ label: t.merge.revalidate, note: <Badge tone="warning">{preview.data.months.join(", ")}</Badge> }]
-                  : []),
+                {
+                  label: (
+                    <>
+                      <EyeOff className="ex-ic ex-ic--sm" aria-hidden /> {t.archiveDialog.entry}
+                    </>
+                  ),
+                  to: archiving.parentId ? t.archiveDialog.entryHidden : t.archiveDialog.entryHiddenSubs.replace("{n}", String(kids(archiving.id).filter((k) => !k.archived).length)),
+                },
+                {
+                  label: (
+                    <>
+                      <ReceiptText className="ex-ic ex-ic--sm" aria-hidden /> {t.archiveDialog.tx}
+                    </>
+                  ),
+                  to: t.archiveDialog.txKept.replace("{n}", String(archiving.transactions)),
+                },
+                {
+                  label: (
+                    <>
+                      <History className="ex-ic ex-ic--sm" aria-hidden /> {t.archiveDialog.history}
+                    </>
+                  ),
+                  to: t.archiveDialog.unchanged,
+                },
               ]
             : []
         }
         onConfirm={async () => {
-          if (!merging || !preview?.ok) return;
-          const r = await mergeCategoriesAction(merging.sourceId, merging.targetId, preview.data);
+          if (!archiving) return;
+          const r = await archiveCategoryAction(archiving.id, true);
+          if (!r.ok) return toast(c.errors[r.error]);
+          toast(t.archiveDialog.done.replace("{name}", label(archiving)));
+          setArchiving(null);
+          setShowArchived(true);
+        }}
+      />
+
+      <ConfirmDialog
+        isOpen={!!merge}
+        onClose={() => setMerge(null)}
+        title={src ? mt.title.replace("{name}", path(src)) : ""}
+        cancelLabel={c.cancel}
+        confirmLabel={mt.confirm}
+        danger
+        confirmDisabled={!pv || !merge?.ok}
+        error={error ?? (preview && !preview.ok ? c.errors[preview.error] : null)}
+        description={src ? mt.intro.replace("{name}", path(src)) : null}
+        onConfirm={async () => {
+          if (!merge || !pv) return;
+          const r = await mergeCategoriesAction(merge.source.id, merge.targetId, pv, merge.reason);
           if (!r.ok) return setError(c.errors[r.error]);
-          setMerging(null);
+          toast(mt.done.replace("{n}", String(pv.transactions)));
+          setMerge(null);
         }}
       >
-        {merging && source ? (
-          <Field label={t.merge.target}>
-            <Select
-              aria-label={t.merge.target}
-              value={merging.targetId}
-              onChange={changeTarget}
-              options={items
-                .filter((y) => y.kind === source.kind && y.id !== source.id && !y.mergedIntoId && !y.archived && y.parentId !== source.id)
-                .map((y) => ({ key: y.id, label: label(y) }))}
-            />
-          </Field>
+        {merge && src ? (
+          <div className="ex-stack">
+            <Field label={mt.target} help={src.parentId ? mt.targetHelpSub : mt.targetHelpTop}>
+              <Select aria-label={mt.target} value={merge.targetId} onChange={pickTarget} options={[{ key: "", label: mt.choose }, ...targets.map((y) => ({ key: y.id, label: path(y) }))]} />
+            </Field>
+            {pv ? (
+              <>
+                <div className="title-sm">{mt.impact}</div>
+                <div className="ov-tablewrap">
+                  <table className="ex-table cm-table">
+                    <thead>
+                      <tr>
+                        <th />
+                        <th>{mt.element}</th>
+                        <th className="ex-num">{mt.count}</th>
+                        <th>{mt.effect}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>
+                          <ReceiptText className="ex-ic ex-ic--sm" aria-hidden />
+                        </td>
+                        <td>{mt.txRow}</td>
+                        <td className="ex-num">{pv.transactions}</td>
+                        <td className="ex-subtle" style={{ fontSize: 12 }}>
+                          <Amount value={pv.allocatedTotal} t={c.figures} /> {mt.moved} {pv.months.map((m) => formatMonth(m, locale)).join(", ")}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <Split className="ex-ic ex-ic--sm" aria-hidden />
+                        </td>
+                        <td>{mt.linesRow}</td>
+                        <td className="ex-num">{pv.allocations}</td>
+                        <td className="ex-subtle" style={{ fontSize: 12 }}>
+                          {pv.sharedTransactions ? mt.linesShared.replace("{n}", String(pv.sharedTransactions)) : ""}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td>
+                          <Store className="ex-ic ex-ic--sm" aria-hidden />
+                        </td>
+                        <td>{mt.merchantsRow}</td>
+                        <td className="ex-num">{pv.merchantDefaults}</td>
+                        <td />
+                      </tr>
+                      {!src.parentId ? (
+                        <tr>
+                          <td>
+                            <CornerDownRight className="ex-ic ex-ic--sm" aria-hidden />
+                          </td>
+                          <td>{mt.subsRow}</td>
+                          <td className="ex-num">{pv.children.length}</td>
+                          <td className="ex-subtle" style={{ fontSize: 12 }}>
+                            {pv.children.map((k) => `${label(byId.get(k.id)!)} ${k.into ? mt.subJoined : mt.subMoved}`).join(", ")}
+                          </td>
+                        </tr>
+                      ) : null}
+                      <tr>
+                        <td>
+                          <Lock className="ex-ic ex-ic--sm" aria-hidden />
+                        </td>
+                        <td>{mt.closedRow}</td>
+                        <td className="ex-num">0</td>
+                        <td className="ex-subtle" style={{ fontSize: 12 }}>
+                          {mt.closedNone}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <Field label={mt.reason} optional={c.optional}>
+                  <TextInput value={merge.reason} onChange={(v) => setMerge({ ...merge, reason: v })} placeholder={mt.reasonPlaceholder} maxLength={200} />
+                </Field>
+                <Checkbox checked={merge.ok} onChange={(v) => setMerge({ ...merge, ok: v })}>
+                  {mt.check.replace("{n}", String(pv.transactions))}
+                </Checkbox>
+              </>
+            ) : null}
+          </div>
         ) : null}
       </ConfirmDialog>
     </div>

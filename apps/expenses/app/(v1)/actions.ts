@@ -6,26 +6,34 @@
  * `{ ok, data | error }`.
  */
 
+import { type ActionResult, runAction } from "@/lib/v1/action";
 import * as accounts from "@/server/accounts";
 import * as categories from "@/server/categories";
 import * as merchants from "@/server/merchants";
 import * as preferences from "@/server/preferences";
-import { type ActionResult, runAction } from "@/lib/v1/action";
 
 type Prefs = preferences.Preferences;
 
 // ── preferences ──────────────────────────────────────────────────────────────
 
-export async function savePreferencesAction(patch: Parameters<typeof preferences.updatePreferences>[2]): Promise<ActionResult<Prefs>> {
-  return runAction(({ db, ctx }) => preferences.updatePreferences(db, ctx, patch));
+export async function savePreferencesAction(patch: preferences.DeepPartial<Prefs>): Promise<ActionResult<Prefs>> {
+  return runAction(({ db, ctx }) => preferences.updatePreferences(db, ctx, patch), { revalidate: "/settings" });
 }
 
-export async function setPrivacyLevelAction(level: Prefs["privacy"]["level"]): Promise<ActionResult<Prefs>> {
-  return runAction(({ db, ctx }) => preferences.updatePreferences(db, ctx, { privacy: { level } }), { revalidate: "/settings" });
+/** The eye: current masking state and / or the eye level. */
+export async function setPrivacyAction(patch: { active?: Prefs["privacy"]["active"]; eyeLevel?: Prefs["privacy"]["eyeLevel"] }) {
+  return runAction(({ db, ctx }) => preferences.updatePreferences(db, ctx, { privacy: patch }), { readOnly: true });
 }
 
 export async function setSectionCollapsedAction(section: string, collapsed: boolean): Promise<ActionResult<Prefs>> {
   return runAction(({ db, ctx }) => preferences.updatePreferences(db, ctx, { sections: { collapsed: { [section]: collapsed } } }), { readOnly: true });
+}
+
+/** Resets whole preference sections (general reset, collapsed-section reset). */
+export async function resetPreferencesAction(keys: (keyof Prefs)[]): Promise<ActionResult<Prefs>> {
+  return runAction(({ db, ctx }) =>
+    preferences.replacePreferenceSections(db, ctx, Object.fromEntries(keys.map((k) => [k, preferences.DEFAULT_PREFERENCES[k]]))),
+  );
 }
 
 // ── categories ───────────────────────────────────────────────────────────────
@@ -45,26 +53,22 @@ export async function reorderCategoriesAction(ids: string[]) {
 export async function previewCategoryMergeAction(sourceId: string, targetId: string) {
   return runAction(({ db, ctx }) => categories.previewCategoryMerge(db, ctx, sourceId, targetId), { readOnly: true });
 }
-export async function mergeCategoriesAction(sourceId: string, targetId: string, expected: { allocations: number; allocatedTotal: number }) {
-  return runAction(({ db, ctx }) => categories.mergeCategories(db, ctx, sourceId, targetId, expected));
+export async function mergeCategoriesAction(
+  sourceId: string,
+  targetId: string,
+  expected: { allocations: number; allocatedTotal: number },
+  reason: string,
+) {
+  return runAction(({ db, ctx }) => categories.mergeCategories(db, { ...ctx, reason: reason.trim().slice(0, 200) || undefined }, sourceId, targetId, expected));
 }
 
 // ── merchants and stores ─────────────────────────────────────────────────────
 
-export async function createMerchantAction(input: Parameters<typeof merchants.createMerchant>[2]) {
-  return runAction(({ db, ctx }) => merchants.createMerchant(db, ctx, input));
-}
-export async function updateMerchantAction(id: string, input: Parameters<typeof merchants.updateMerchant>[3]) {
-  return runAction(({ db, ctx }) => merchants.updateMerchant(db, ctx, id, input));
+export async function saveMerchantAction(id: string | null, input: Parameters<typeof merchants.saveMerchant>[3]) {
+  return runAction(({ db, ctx }) => merchants.saveMerchant(db, ctx, id, input));
 }
 export async function archiveMerchantAction(id: string, archived: boolean) {
   return runAction(({ db, ctx }) => merchants.setMerchantArchived(db, ctx, id, archived));
-}
-export async function addAliasAction(merchantId: string, alias: string) {
-  return runAction(({ db, ctx }) => merchants.addMerchantAlias(db, ctx, merchantId, alias));
-}
-export async function removeAliasAction(aliasId: string) {
-  return runAction(({ db, ctx }) => merchants.removeMerchantAlias(db, ctx, aliasId));
 }
 export async function previewMerchantMergeAction(sourceId: string, targetId: string) {
   return runAction(({ db, ctx }) => merchants.previewMerchantMerge(db, ctx, sourceId, targetId), { readOnly: true });
@@ -90,8 +94,11 @@ export async function moveStoreAction(storeId: string, merchantId: string, expec
 export async function mergeStoresAction(sourceId: string, targetId: string, expected: merchants.StoreImpact) {
   return runAction(({ db, ctx }) => merchants.mergeStores(db, ctx, sourceId, targetId, expected));
 }
+export async function dismissDuplicateAction(entity: "merchant" | "store", a: string, b: string) {
+  return runAction(({ db, ctx }) => merchants.dismissDuplicate(db, ctx, entity, a, b));
+}
 
-// ── accounts and cards ───────────────────────────────────────────────────────
+// ── accounts, cards, payment methods ─────────────────────────────────────────
 
 export async function createAccountAction(input: Parameters<typeof accounts.createAccount>[2]) {
   return runAction(({ db, ctx }) => accounts.createAccount(db, ctx, input));
@@ -117,4 +124,10 @@ export async function changeCardConfigAction(
   from: Parameters<typeof accounts.changeCardConfig>[4],
 ) {
   return runAction(({ db, ctx, today }) => accounts.changeCardConfig(db, ctx, cardId, config, from, today));
+}
+export async function createPaymentMethodAction(input: Parameters<typeof accounts.createPaymentMethod>[2]) {
+  return runAction(({ db, ctx }) => accounts.createPaymentMethod(db, ctx, input));
+}
+export async function archivePaymentMethodAction(id: string, archived: boolean) {
+  return runAction(({ db, ctx }) => accounts.setPaymentMethodArchived(db, ctx, id, archived));
 }

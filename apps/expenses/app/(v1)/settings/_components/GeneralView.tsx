@@ -1,73 +1,123 @@
 "use client";
 
 /**
- * Settings › Général: language, display, privacy, default values, register
- * defaults, collapsible sections, shortcuts, data freshness thresholds.
- * One form with a sticky save / cancel bar and an unsaved-change warning.
+ * Settings › Préférences générales (design SPAGES.gen, set-general.js):
+ * language, appearance, privacy, entry defaults, register defaults,
+ * collapsible sections, keyboard shortcuts, data freshness. Each change is
+ * saved at once (configuration: no data changes) with a confirmation toast;
+ * « Tout réinitialiser » restores the design defaults after confirmation.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { ChevronsUpDown, EyeOff, Keyboard, Languages, List, Palette, PencilLine, RotateCcw, Timer } from "lucide-react";
+import { useState, useTransition } from "react";
 
-import { DEFAULT_PREFERENCES, type Preferences } from "@/domain/preferences";
+import type { DeepPartial, Preferences } from "@/domain/preferences";
 
-import { savePreferencesAction } from "../../actions";
-import { Button, Checkbox, Field, Segmented, Select, TextInput, Toggle } from "../../_ui/controls";
-import { Alert, useAction } from "../../_ui/feedback";
-import { type CommonTexts, PageHead } from "./common";
+import { resetPreferencesAction, savePreferencesAction } from "../../actions";
+import { Button, Chips, Field, Segmented, Select, TextInput, Toggle } from "../../_ui/controls";
+import { ConfirmDialog } from "../../_ui/feedback";
+import { usePrivacy } from "../../_ui/privacy";
+import { Section } from "../../_ui/Section";
+import { useToast } from "../../_ui/Toast";
+import type { CommonTexts } from "./common";
+import type { ChangeKind } from "./registry";
+import type { SettingsNavTexts } from "./SettingsNav";
+import { type ChangeKindTexts, StHead } from "./StHead";
 
 export interface GeneralTexts {
-  title: string;
-  description: string;
-  language: { title: string; label: string };
-  display: {
+  sub: string;
+  resetAll: string;
+  resetDialog: { title: string; body: string; confirm: string };
+  saved: string;
+  lang: { title: string; label: string; help: string };
+  look: {
     title: string;
     theme: string;
-    system: string;
-    light: string;
-    dark: string;
+    themeHelp: string;
+    themes: Record<Preferences["theme"], string>;
     density: string;
-    comfortable: string;
-    compact: string;
-    showDecimals: string;
+    densityHelp: string;
+    densities: Record<Preferences["display"]["density"], string>;
+    decimals: string;
+    decimalsHelp: string;
+    decimalModes: Record<Preferences["display"]["decimals"], string>;
   };
-  resetSection: string;
-  resetAll: string;
-  privacy: { title: string; level: string; visible: string; standard: string; strict: string; hideAtLaunch: string; note: string };
-  defaults: {
+  privacy: {
+    title: string;
+    eyeLevel: string;
+    standard: string;
+    strict: string;
+    standardHelp: string;
+    strictHelp: string;
+    start: string;
+    starts: Record<Preferences["privacy"]["start"], string>;
+    startHelp: string;
+    summary: string;
+  };
+  entry: {
     title: string;
     kind: string;
-    category: string;
-    method: string;
-    account: string;
-    card: string;
-    none: string;
     kinds: Record<Preferences["transactionDefaults"]["kind"], string>;
-    methods: Record<Preferences["transactionDefaults"]["method"], string>;
+    payment: string;
+    paymentHelp: string;
+    cash: string;
+    cibus: string;
+    category: string;
+    noCategory: string;
+    date: string;
+    today: string;
+    account: string;
+    accountHelp: string;
+    noAccount: string;
   };
   register: {
     title: string;
-    sort: string;
     group: string;
-    showIncoming: string;
-    showNonBudgetary: string;
-    perspective: string;
-    transactionDate: string;
-    settlementDate: string;
-    sorts: Record<Preferences["register"]["sort"], string>;
     groups: Record<Preferences["register"]["group"], string>;
+    sort: string;
+    sorts: Record<Preferences["register"]["sort"], string>;
+    perspective: string;
+    perspectives: Record<Preferences["register"]["perspective"], string>;
+    perspectiveHelp: string;
   };
-  sections: { title: string; collapseAllOnMobile: string };
-  shortcuts: { title: string; enabled: string; quickAdd: string; privacy: string; help: string };
-  freshness: {
+  sections: {
     title: string;
-    help: string;
-    balanceAttention: string;
-    balanceUnreliable: string;
-    priceRecent: string;
-    priceVerify: string;
-    days: string;
-    order: string;
+    mode: string;
+    modes: Record<Preferences["sections"]["mode"], string>;
+    remembered: string;
     reset: string;
+    resetDone: string;
+  };
+  keys: {
+    title: string;
+    enable: string;
+    enableHelp: string;
+    on: string;
+    off: string;
+    key: string;
+    action: string;
+    actions: { quickAdd: string; search: string; privacy: string; goTransactions: string };
+    then: string;
+  };
+  fresh: {
+    title: string;
+    summary: string;
+    balances: string;
+    prices: string;
+    balWarn: string;
+    balWarnHelp: string;
+    balOld: string;
+    balOldHelp: string;
+    priceRecent: string;
+    priceRecentHelp: string;
+    priceVerify: string;
+    priceVerifyHelp: string;
+    days: string;
+    range: string;
+    orderBal: string;
+    orderPrice: string;
+    note: string;
+    resetDone: string;
   };
 }
 
@@ -77,320 +127,383 @@ const LANGUAGES = [
   { value: "he", label: "עברית" },
 ] as const;
 
+type FreshKey = keyof Preferences["freshness"];
+const draftOf = (f: Preferences["freshness"]): Record<FreshKey, string> => ({
+  balanceAttentionDays: String(f.balanceAttentionDays),
+  balanceUnreliableDays: String(f.balanceUnreliableDays),
+  priceRecentDays: String(f.priceRecentDays),
+  priceVerifyDays: String(f.priceVerifyDays),
+});
+
 export function GeneralView({
   initial,
-  accounts,
   cards,
+  methods,
+  accounts,
   categories,
   t,
   c,
+  nav,
+  kinds,
 }: {
   initial: Preferences;
+  cards: { id: string; label: string }[];
+  methods: { id: string; name: string }[];
   accounts: { id: string; name: string }[];
-  cards: { id: string; name: string }[];
   categories: { id: string; label: string }[];
   t: GeneralTexts;
   c: CommonTexts;
+  nav: SettingsNavTexts;
+  kinds: Record<ChangeKind, ChangeKindTexts>;
 }) {
   const [p, setP] = useState(initial);
-  const [saved, setSaved] = useState(initial);
-  const { pending, error, setError, start } = useAction();
-  const dirty = useMemo(() => JSON.stringify(p) !== JSON.stringify(saved), [p, saved]);
+  const [freshDraft, setFreshDraft] = useState(() => draftOf(initial.freshness));
+  const [freshErr, setFreshErr] = useState<Partial<Record<FreshKey, string>>>({});
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [, start] = useTransition();
+  const toast = useToast();
+  const privacy = usePrivacy();
 
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
-
-  const f = p.freshness;
-  const freshnessError =
-    f.balanceAttentionDays >= f.balanceUnreliableDays || f.priceRecentDays >= f.priceVerifyDays ? t.freshness.order : null;
-
-  const set = <K extends keyof Preferences>(k: K, v: Preferences[K]) => setP((cur) => ({ ...cur, [k]: v }));
-  const reset = (...keys: (keyof Preferences)[]) =>
-    setP((cur) => ({ ...cur, ...Object.fromEntries(keys.map((k) => [k, DEFAULT_PREFERENCES[k]])) }));
-  const resetLink = (keys: (keyof Preferences)[]) => (
-    <Button variant="link" onClick={() => reset(...keys)}>
-      {t.resetSection}
-    </Button>
-  );
-  const days = (v: string) => Math.max(1, Math.min(3650, Number.parseInt(v || "0", 10) || 0));
-
-  function save() {
-    setError(null);
+  /** Saves one change at once; language and theme reload the page, which the server renders. */
+  function save(patch: DeepPartial<Preferences>, message = t.saved) {
+    const reload = patch.locale !== undefined || patch.theme !== undefined;
     start(async () => {
-      const r = await savePreferencesAction(p);
-      if (!r.ok) return setError(c.errors[r.error]);
-      const reload = r.data.locale !== saved.locale || r.data.theme !== saved.theme;
-      setSaved(r.data);
+      const r = await savePreferencesAction(patch);
+      if (!r.ok) return toast(c.errors[r.error]);
       setP(r.data);
       if (reload) window.location.reload();
+      else toast(message);
     });
   }
 
+  function onFresh(k: FreshKey, raw: string) {
+    setFreshDraft({ ...freshDraft, [k]: raw });
+    const v = raw.trim();
+    const n = Number(v);
+    if (!/^\d+$/.test(v) || n < 1 || n > 365) return setFreshErr({ [k]: t.fresh.range });
+    const f = { ...p.freshness, [k]: n };
+    if (f.balanceAttentionDays >= f.balanceUnreliableDays) {
+      return setFreshErr({ [k]: t.fresh.orderBal.replace("{a}", String(f.balanceAttentionDays)).replace("{b}", String(f.balanceUnreliableDays)) });
+    }
+    if (f.priceRecentDays >= f.priceVerifyDays) {
+      return setFreshErr({ [k]: t.fresh.orderPrice.replace("{a}", String(f.priceRecentDays)).replace("{b}", String(f.priceVerifyDays)) });
+    }
+    setFreshErr({});
+    save({ freshness: f });
+  }
+
+  function reset(keys: (keyof Preferences)[], message: string, reload = false) {
+    start(async () => {
+      const r = await resetPreferencesAction(keys);
+      if (!r.ok) return toast(c.errors[r.error]);
+      setP(r.data);
+      setFreshDraft(draftOf(r.data.freshness));
+      setFreshErr({});
+      if (reload) window.location.reload();
+      else toast(message);
+    });
+  }
+
+  const d = p.transactionDefaults;
+  const payments = [
+    { key: "cash", label: t.entry.cash },
+    ...cards.map((x) => ({ key: `card:${x.id}`, label: x.label })),
+    { key: "cibus", label: t.entry.cibus },
+    ...methods.map((x) => ({ key: `pm:${x.id}`, label: x.name })),
+  ];
+  const paymentLabel = payments.find((x) => x.key === d.payment)?.label ?? t.entry.cash;
+  const remembered = Object.keys(p.sections.collapsed).length;
+  const fresh = (k: FreshKey, label: string, help: string) => (
+    <Field label={label} error={freshErr[k] ?? null} help={help}>
+      <div className="ex-row" style={{ gap: 8 }}>
+        <div style={{ width: 90 }}>
+          <TextInput value={freshDraft[k]} onChange={(v) => onFresh(k, v)} inputMode="numeric" dir="ltr" invalid={!!freshErr[k]} aria-label={label} />
+        </div>
+        <span className="ex-subtle">{t.fresh.days}</span>
+      </div>
+    </Field>
+  );
+
   return (
     <div>
-      <PageHead title={t.title} description={t.description} kind="configuration" t={c} />
-      <div className="ex-stack" style={{ gap: "var(--space-5)" }}>
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <h2 className="ex-card__title">{t.language.title}</h2>
-          </div>
-          <div className="ex-card__body">
-            <Segmented aria-label={t.language.label} value={p.locale} onChange={(v) => set("locale", v)} options={[...LANGUAGES]} />
-          </div>
-        </section>
+      <StHead
+        page="general"
+        nav={nav}
+        kinds={kinds}
+        sub={t.sub}
+        actions={
+          <Button variant="ghost" size="sm" icon={<RotateCcw className="ex-ic ex-ic--sm" />} onClick={() => setConfirmReset(true)}>
+            {t.resetAll}
+          </Button>
+        }
+      />
+      <div className="ex-stack" style={{ gap: "var(--space-3)" }}>
+        <Section id="set:g-lang" title={t.lang.title} icon={Languages}>
+          <Field label={t.lang.label} help={t.lang.help}>
+            <Segmented aria-label={t.lang.label} value={p.locale} onChange={(v) => save({ locale: v })} options={[...LANGUAGES]} />
+          </Field>
+        </Section>
 
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <h2 className="ex-card__title">{t.display.title}</h2>
-          </div>
-          <div className="ex-card__body ex-stack">
-            <Field label={t.display.theme}>
+        <Section id="set:g-look" title={t.look.title} icon={Palette} summary={`${t.look.themes[p.theme]} · ${t.look.densities[p.display.density].toLowerCase()}`}>
+          <div className="st-grid">
+            <Field label={t.look.theme} help={t.look.themeHelp}>
               <Segmented
-                aria-label={t.display.theme}
+                aria-label={t.look.theme}
                 value={p.theme}
-                onChange={(v) => set("theme", v)}
-                options={[
-                  { value: "system", label: t.display.system },
-                  { value: "light", label: t.display.light },
-                  { value: "dark", label: t.display.dark },
-                ]}
+                onChange={(v) => save({ theme: v })}
+                options={(["light", "dark", "system"] as const).map((v) => ({ value: v, label: t.look.themes[v] }))}
               />
             </Field>
-            <Field label={t.display.density}>
+            <Field label={t.look.density} help={t.look.densityHelp}>
               <Segmented
-                aria-label={t.display.density}
+                aria-label={t.look.density}
                 value={p.display.density}
-                onChange={(v) => set("display", { ...p.display, density: v })}
-                options={[
-                  { value: "comfortable", label: t.display.comfortable },
-                  { value: "compact", label: t.display.compact },
-                ]}
+                onChange={(v) => {
+                  document.documentElement.dataset.density = v;
+                  save({ display: { density: v } });
+                }}
+                options={(["comfortable", "compact"] as const).map((v) => ({ value: v, label: t.look.densities[v] }))}
               />
             </Field>
-            <Toggle checked={p.display.showDecimals} onChange={(v) => set("display", { ...p.display, showDecimals: v })}>
-              {t.display.showDecimals}
-            </Toggle>
-            <div>
-              {resetLink(["theme", "display"])}
-            </div>
-          </div>
-        </section>
-
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <h2 className="ex-card__title">{t.privacy.title}</h2>
-          </div>
-          <div className="ex-card__body ex-stack">
-            <Field label={t.privacy.level}>
-              <Select
-                aria-label={t.privacy.level}
-                value={p.privacy.level}
-                onChange={(v) => set("privacy", { ...p.privacy, level: v as Preferences["privacy"]["level"] })}
-                options={[
-                  { key: "visible", label: t.privacy.visible },
-                  { key: "standard", label: t.privacy.standard },
-                  { key: "strict", label: t.privacy.strict },
-                ]}
-              />
-            </Field>
-            <Toggle checked={p.privacy.hideAtLaunch} onChange={(v) => set("privacy", { ...p.privacy, hideAtLaunch: v })}>
-              {t.privacy.hideAtLaunch}
-            </Toggle>
-            <Alert severity="info">{t.privacy.note}</Alert>
-            <div>
-              {resetLink(["privacy"])}
-            </div>
-          </div>
-        </section>
-
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <h2 className="ex-card__title">{t.defaults.title}</h2>
-          </div>
-          <div className="ex-card__body grid gap-3 sm:grid-cols-3">
-            <Field label={t.defaults.kind}>
-              <Select
-                aria-label={t.defaults.kind}
-                value={p.transactionDefaults.kind}
-                onChange={(v) => set("transactionDefaults", { ...p.transactionDefaults, kind: v as Preferences["transactionDefaults"]["kind"] })}
-                options={(Object.keys(t.defaults.kinds) as (keyof typeof t.defaults.kinds)[]).map((k) => ({ key: k, label: t.defaults.kinds[k] }))}
-              />
-            </Field>
-            <Field label={t.defaults.category} optional={c.optional}>
-              <Select
-                aria-label={t.defaults.category}
-                value={p.transactionDefaults.categoryId ?? ""}
-                onChange={(v) => set("transactionDefaults", { ...p.transactionDefaults, categoryId: v || null })}
-                options={[{ key: "", label: t.defaults.none }, ...categories.map((x) => ({ key: x.id, label: x.label }))]}
-              />
-            </Field>
-            <Field label={t.defaults.method}>
-              <Select
-                aria-label={t.defaults.method}
-                value={p.transactionDefaults.method}
-                onChange={(v) => set("transactionDefaults", { ...p.transactionDefaults, method: v as Preferences["transactionDefaults"]["method"] })}
-                options={(Object.keys(t.defaults.methods) as (keyof typeof t.defaults.methods)[]).map((k) => ({ key: k, label: t.defaults.methods[k] }))}
-              />
-            </Field>
-            <Field label={t.defaults.account} optional={c.optional}>
-              <Select
-                aria-label={t.defaults.account}
-                value={p.transactionDefaults.accountId ?? ""}
-                onChange={(v) => set("transactionDefaults", { ...p.transactionDefaults, accountId: v || null })}
-                options={[{ key: "", label: t.defaults.none }, ...accounts.map((a) => ({ key: a.id, label: a.name }))]}
-              />
-            </Field>
-            <Field label={t.defaults.card} optional={c.optional}>
-              <Select
-                aria-label={t.defaults.card}
-                value={p.transactionDefaults.cardId ?? ""}
-                onChange={(v) => set("transactionDefaults", { ...p.transactionDefaults, cardId: v || null })}
-                options={[{ key: "", label: t.defaults.none }, ...cards.map((x) => ({ key: x.id, label: x.name }))]}
-              />
-            </Field>
-            <div className="sm:col-span-3">
-              {resetLink(["transactionDefaults"])}
-            </div>
-          </div>
-        </section>
-
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <h2 className="ex-card__title">{t.register.title}</h2>
-          </div>
-          <div className="ex-card__body ex-stack">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={t.register.sort}>
-                <Select
-                  aria-label={t.register.sort}
-                  value={p.register.sort}
-                  onChange={(v) => set("register", { ...p.register, sort: v as Preferences["register"]["sort"] })}
-                  options={(Object.keys(t.register.sorts) as (keyof typeof t.register.sorts)[]).map((k) => ({ key: k, label: t.register.sorts[k] }))}
-                />
-              </Field>
-              <Field label={t.register.group}>
-                <Select
-                  aria-label={t.register.group}
-                  value={p.register.group}
-                  onChange={(v) => set("register", { ...p.register, group: v as Preferences["register"]["group"] })}
-                  options={(Object.keys(t.register.groups) as (keyof typeof t.register.groups)[]).map((k) => ({ key: k, label: t.register.groups[k] }))}
-                />
-              </Field>
-            </div>
-            <Checkbox checked={p.register.showIncoming} onChange={(v) => set("register", { ...p.register, showIncoming: v })}>
-              {t.register.showIncoming}
-            </Checkbox>
-            <Checkbox checked={p.register.showNonBudgetary} onChange={(v) => set("register", { ...p.register, showNonBudgetary: v })}>
-              {t.register.showNonBudgetary}
-            </Checkbox>
-            <Field label={t.register.perspective}>
+            <Field label={t.look.decimals} help={t.look.decimalsHelp}>
               <Segmented
-                aria-label={t.register.perspective}
-                value={p.register.perspective}
-                onChange={(v) => set("register", { ...p.register, perspective: v })}
+                aria-label={t.look.decimals}
+                value={p.display.decimals}
+                onChange={(v) => save({ display: { decimals: v } })}
+                options={(["auto", "always"] as const).map((v) => ({ value: v, label: t.look.decimalModes[v] }))}
+              />
+            </Field>
+          </div>
+        </Section>
+
+        <Section
+          id="set:g-priv"
+          title={t.privacy.title}
+          icon={EyeOff}
+          summary={t.privacy.summary
+            .replace("{level}", p.privacy.eyeLevel === "strict" ? t.privacy.strict : t.privacy.standard)
+            .replace("{start}", t.privacy.starts[p.privacy.start].toLowerCase())}
+        >
+          <div className="ex-stack">
+            <Field label={t.privacy.eyeLevel} help={p.privacy.eyeLevel === "strict" ? t.privacy.strictHelp : t.privacy.standardHelp}>
+              <Segmented
+                aria-label={t.privacy.eyeLevel}
+                value={p.privacy.eyeLevel}
+                onChange={(v) => {
+                  privacy.setEyeLevel(v);
+                  setP({ ...p, privacy: { ...p.privacy, eyeLevel: v } });
+                  toast(t.saved);
+                }}
                 options={[
-                  { value: "transaction", label: t.register.transactionDate },
-                  { value: "settlement", label: t.register.settlementDate },
+                  { value: "standard", label: t.privacy.standard },
+                  { value: "strict", label: t.privacy.strict },
                 ]}
               />
             </Field>
-            <div>
-              {resetLink(["register"])}
-            </div>
+            <Field label={t.privacy.start} help={t.privacy.startHelp}>
+              <Segmented
+                aria-label={t.privacy.start}
+                value={p.privacy.start}
+                onChange={(v) => save({ privacy: { start: v } })}
+                options={(["last", "hidden", "visible"] as const).map((v) => ({ value: v, label: t.privacy.starts[v] }))}
+              />
+            </Field>
           </div>
-        </section>
+        </Section>
 
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <h2 className="ex-card__title">{t.sections.title}</h2>
+        <Section id="set:g-def" title={t.entry.title} icon={PencilLine} summary={`${paymentLabel} · ${t.entry.kinds[d.kind].toLowerCase()}`}>
+          <div className="ex-stack">
+            <Field label={t.entry.kind}>
+              <Segmented
+                aria-label={t.entry.kind}
+                value={d.kind}
+                onChange={(v) => save({ transactionDefaults: { kind: v } })}
+                options={(["expense", "income", "transfer"] as const).map((v) => ({ value: v, label: t.entry.kinds[v] }))}
+              />
+            </Field>
+            <Field label={t.entry.payment} help={t.entry.paymentHelp}>
+              <Chips
+                aria-label={t.entry.payment}
+                value={d.payment}
+                onChange={(v) => save({ transactionDefaults: { payment: v } })}
+                options={payments.map((x) => ({ value: x.key, label: x.label }))}
+              />
+            </Field>
+            <Field label={t.entry.category}>
+              <div style={{ maxWidth: 320 }}>
+                <Select
+                  aria-label={t.entry.category}
+                  value={d.categoryId ?? ""}
+                  onChange={(v) => save({ transactionDefaults: { categoryId: v || null } })}
+                  options={[{ key: "", label: t.entry.noCategory }, ...categories.map((x) => ({ key: x.id, label: x.label }))]}
+                />
+              </div>
+            </Field>
+            <Field label={t.entry.date}>
+              <div className="ex-input" style={{ maxWidth: 320, background: "var(--surface-sunken)", display: "flex", alignItems: "center" }}>
+                {t.entry.today}
+              </div>
+            </Field>
+            <Field label={t.entry.account} help={t.entry.accountHelp}>
+              <div style={{ maxWidth: 320 }}>
+                <Select
+                  aria-label={t.entry.account}
+                  value={d.accountId ?? ""}
+                  onChange={(v) => save({ transactionDefaults: { accountId: v || null } })}
+                  options={[{ key: "", label: t.entry.noAccount }, ...accounts.map((x) => ({ key: x.id, label: x.name }))]}
+                />
+              </div>
+            </Field>
           </div>
-          <div className="ex-card__body ex-stack">
-            <Toggle checked={p.sections.collapseAllOnMobile} onChange={(v) => set("sections", { ...p.sections, collapseAllOnMobile: v })}>
-              {t.sections.collapseAllOnMobile}
-            </Toggle>
-            <div>
-              {resetLink(["sections"])}
-            </div>
-          </div>
-        </section>
+        </Section>
 
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <h2 className="ex-card__title">{t.shortcuts.title}</h2>
-          </div>
-          <div className="ex-card__body ex-stack">
-            <Toggle checked={p.shortcuts.enabled} onChange={(v) => set("shortcuts", { ...p.shortcuts, enabled: v })}>
-              {t.shortcuts.enabled}
-            </Toggle>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={t.shortcuts.quickAdd}>
-                <TextInput
-                  value={p.shortcuts.quickAdd}
-                  maxLength={1}
-                  dir="ltr"
-                  onChange={(v) => set("shortcuts", { ...p.shortcuts, quickAdd: v.toLowerCase().replace(/[^a-z]/g, "") || p.shortcuts.quickAdd })}
+        <Section
+          id="set:g-reg"
+          title={t.register.title}
+          icon={List}
+          summary={`${t.register.groups[p.register.group].toLowerCase()} · ${t.register.perspectives[p.register.perspective].toLowerCase()}`}
+        >
+          <div className="st-grid">
+            <Field label={t.register.group}>
+              <Select
+                aria-label={t.register.group}
+                value={p.register.group}
+                onChange={(v) => save({ register: { group: v as Preferences["register"]["group"] } })}
+                options={(Object.keys(t.register.groups) as Preferences["register"]["group"][]).map((k) => ({ key: k, label: t.register.groups[k] }))}
+              />
+            </Field>
+            <Field label={t.register.sort}>
+              <Select
+                aria-label={t.register.sort}
+                value={p.register.sort}
+                onChange={(v) => save({ register: { sort: v as Preferences["register"]["sort"] } })}
+                options={(Object.keys(t.register.sorts) as Preferences["register"]["sort"][]).map((k) => ({ key: k, label: t.register.sorts[k] }))}
+              />
+            </Field>
+            <div className="cm-wide">
+              <Field label={t.register.perspective} help={t.register.perspectiveHelp}>
+                <Segmented
+                  aria-label={t.register.perspective}
+                  value={p.register.perspective}
+                  onChange={(v) => save({ register: { perspective: v } })}
+                  options={(["transaction", "settlement"] as const).map((v) => ({ value: v, label: t.register.perspectives[v] }))}
                 />
               </Field>
-              <Field label={t.shortcuts.privacy}>
-                <TextInput
-                  value={p.shortcuts.privacy}
-                  maxLength={1}
-                  dir="ltr"
-                  onChange={(v) => set("shortcuts", { ...p.shortcuts, privacy: v.toLowerCase().replace(/[^a-z]/g, "") || p.shortcuts.privacy })}
-                />
-              </Field>
-            </div>
-            <p className="ex-help">{t.shortcuts.help}</p>
-            <div>
-              {resetLink(["shortcuts"])}
             </div>
           </div>
-        </section>
+        </Section>
 
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <h2 className="ex-card__title">{t.freshness.title}</h2>
-          </div>
-          <div className="ex-card__body ex-stack">
-            <p className="ex-help">{t.freshness.help}</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {(
-                [
-                  ["balanceAttentionDays", t.freshness.balanceAttention],
-                  ["balanceUnreliableDays", t.freshness.balanceUnreliable],
-                  ["priceRecentDays", t.freshness.priceRecent],
-                  ["priceVerifyDays", t.freshness.priceVerify],
-                ] as const
-              ).map(([k, label]) => (
-                <Field key={k} label={`${label} (${t.freshness.days})`}>
-                  <TextInput value={String(f[k])} inputMode="numeric" dir="ltr" onChange={(v) => set("freshness", { ...f, [k]: days(v) })} invalid={!!freshnessError} />
-                </Field>
-              ))}
-            </div>
-            {freshnessError ? <span className="ex-error" role="alert">{freshnessError}</span> : null}
-            <div>
-              {resetLink(["freshness"])}
+        <Section id="set:g-coll" title={t.sections.title} icon={ChevronsUpDown} summary={t.sections.modes[p.sections.mode]}>
+          <div className="ex-stack">
+            <Field label={t.sections.mode}>
+              <Segmented
+                aria-label={t.sections.mode}
+                value={p.sections.mode}
+                onChange={(v) => save({ sections: { mode: v } })}
+                options={(["remember", "mobile"] as const).map((v) => ({ value: v, label: t.sections.modes[v] }))}
+              />
+            </Field>
+            <div className="ex-row" style={{ gap: 8 }}>
+              <span className="ex-subtle" style={{ flex: 1, fontSize: 13 }}>
+                {t.sections.remembered.replace("{n}", String(remembered))}
+              </span>
+              <Button variant="secondary" size="sm" disabled={remembered === 0} onClick={() => reset(["sections"], t.sections.resetDone)}>
+                {t.sections.reset}
+              </Button>
             </div>
           </div>
-        </section>
+        </Section>
+
+        <Section id="set:g-keys" title={t.keys.title} icon={Keyboard} summary={p.shortcuts.enabled ? t.keys.on : t.keys.off} defaultClosed>
+          <div className="ex-stack">
+            <Toggle checked={p.shortcuts.enabled} onChange={(v) => save({ shortcuts: { enabled: v } }, v ? t.keys.on : t.keys.off)}>
+              <span>
+                {t.keys.enable}
+                <span className="ex-help" style={{ display: "block" }}>
+                  {t.keys.enableHelp}
+                </span>
+              </span>
+            </Toggle>
+            <div className="ov-tablewrap">
+              <table className="ex-table cm-table">
+                <thead>
+                  <tr>
+                    <th>{t.keys.key}</th>
+                    <th>{t.keys.action}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(
+                    [
+                      [["n"], t.keys.actions.quickAdd],
+                      [["/"], t.keys.actions.search],
+                      [["h"], t.keys.actions.privacy],
+                      [["g", "t"], t.keys.actions.goTransactions],
+                    ] as const
+                  ).map(([keys, label]) => (
+                    <tr key={label}>
+                      <td>
+                        {keys.map((k, i) => (
+                          <span key={k}>
+                            {i > 0 ? ` ${t.keys.then} ` : null}
+                            <kbd className="st-kbd">{k}</kbd>
+                          </span>
+                        ))}
+                      </td>
+                      <td>{label}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </Section>
+
+        <Section
+          id="set:g-fresh"
+          title={t.fresh.title}
+          icon={Timer}
+          summary={t.fresh.summary
+            .replace("{bw}", String(p.freshness.balanceAttentionDays))
+            .replace("{bo}", String(p.freshness.balanceUnreliableDays))
+            .replace("{pr}", String(p.freshness.priceRecentDays))
+            .replace("{pv}", String(p.freshness.priceVerifyDays))}
+        >
+          <div className="ex-stack">
+            <div className="title-sm">{t.fresh.balances}</div>
+            <div className="st-grid">
+              {fresh("balanceAttentionDays", t.fresh.balWarn, t.fresh.balWarnHelp)}
+              {fresh("balanceUnreliableDays", t.fresh.balOld, t.fresh.balOldHelp)}
+            </div>
+            <div className="title-sm">{t.fresh.prices}</div>
+            <div className="st-grid">
+              {fresh("priceRecentDays", t.fresh.priceRecent, t.fresh.priceRecentHelp)}
+              {fresh("priceVerifyDays", t.fresh.priceVerify, t.fresh.priceVerifyHelp)}
+            </div>
+            <div className="ex-row" style={{ gap: 8 }}>
+              <span className="ex-help" style={{ flex: 1 }}>
+                {t.fresh.note}
+              </span>
+              <Button variant="ghost" size="sm" onClick={() => reset(["freshness"], t.fresh.resetDone)}>
+                {c.defaults}
+              </Button>
+            </div>
+          </div>
+        </Section>
       </div>
 
-      <div className="sticky bottom-0 z-10 mt-6 flex items-center justify-end gap-2 border-t border-[var(--border)] bg-[var(--surface)] p-3 max-[719px]:bottom-[calc(var(--fab)+var(--space-2))]">
-        {error ? <span className="ex-error me-auto" role="alert">{error}</span> : dirty ? <span className="ex-muted body-sm me-auto">{c.unsaved}</span> : null}
-        <Button variant="link" onClick={() => setP({ ...DEFAULT_PREFERENCES, locale: p.locale })} disabled={pending}>
-          {t.resetAll}
-        </Button>
-        <Button variant="ghost" onClick={() => setP(saved)} disabled={!dirty || pending}>
-          {c.cancel}
-        </Button>
-        <Button variant="primary" onClick={save} disabled={!dirty || pending || !!freshnessError}>
-          {c.save}
-        </Button>
-      </div>
+      <ConfirmDialog
+        isOpen={confirmReset}
+        onClose={() => setConfirmReset(false)}
+        title={t.resetDialog.title}
+        description={t.resetDialog.body}
+        cancelLabel={c.cancel}
+        confirmLabel={t.resetDialog.confirm}
+        onConfirm={() => {
+          setConfirmReset(false);
+          reset(["locale", "theme", "display", "privacy", "transactionDefaults", "register", "sections", "shortcuts", "freshness"], t.saved, true);
+        }}
+      />
     </div>
   );
 }

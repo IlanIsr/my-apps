@@ -113,6 +113,13 @@
       "when": 1796139883913,
       "tag": "0015_fin_references_more",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796164222384,
+      "tag": "0016_fin_settings",
+      "breakpoints": true
     }
   ]
 }

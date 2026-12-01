@@ -1,25 +1,31 @@
-import { v1Dictionary } from "@/i18n/v1";
-import { v1Session } from "@/lib/v1/session";
-import { activeCategories, ensureDefaultCategories } from "@/server/categories";
-import { listMerchantsWithStores } from "@/server/merchants";
+import { listDuplicateSuggestions, listMerchantsWithStores } from "@/server/merchants";
 
-import { categoryLabel } from "../_components/CategoriesView";
+import { categoryOptions, settingsContext } from "../_components/load";
 import { type MerchantItem, MerchantsView } from "../_components/MerchantsView";
 
 export default async function MerchantsSettingsPage() {
-  const { db, ctx, locale } = await v1Session();
-  const t = v1Dictionary(locale);
-  await ensureDefaultCategories(db, ctx);
-  const [tree, cats] = await Promise.all([listMerchantsWithStores(db, ctx), activeCategories(db, ctx)]);
-  const items: MerchantItem[] = tree.map(({ merchant, stores, aliases }) => ({
-    id: merchant.id,
-    name: merchant.name,
-    defaultCategoryId: merchant.defaultCategoryId,
-    archived: merchant.archivedAt !== null,
-    merged: merchant.mergedIntoId !== null,
-    aliases: aliases.map((a) => ({ id: a.id, alias: a.alias })),
-    stores: stores.map((s) => ({ id: s.id, name: s.name, kind: s.kind, address: s.address, archived: s.archivedAt !== null, merged: s.mergedIntoId !== null })),
+  const s = await settingsContext();
+  const [tree, dups, cats] = await Promise.all([listMerchantsWithStores(s.db, s.ctx), listDuplicateSuggestions(s.db, s.ctx), categoryOptions(s, "expense")]);
+  const catLabel = new Map(cats.map((x) => [x.id, x.label]));
+  const items: MerchantItem[] = tree.map(({ merchant: m, transactions, stores, aliases }) => ({
+    id: m.id,
+    name: m.name,
+    kind: m.kind,
+    online: m.online,
+    categoryLabel: m.defaultCategoryId ? (catLabel.get(m.defaultCategoryId) ?? null) : null,
+    archived: m.archivedAt !== null,
+    mergedIntoId: m.mergedIntoId,
+    transactions,
+    aliases: aliases.map((a) => a.alias),
+    stores: stores.map(({ store: x, transactions: n }) => ({
+      id: x.id,
+      name: x.name,
+      kind: x.kind,
+      address: x.address,
+      archived: x.archivedAt !== null,
+      mergedIntoId: x.mergedIntoId,
+      transactions: n,
+    })),
   }));
-  const categories = cats.filter((x) => x.kind === "expense").map((x) => ({ id: x.id, label: categoryLabel(x, t.categories.names) }));
-  return <MerchantsView items={items} categories={categories} t={t.merchants} c={t.common} />;
+  return <MerchantsView items={items} duplicates={dups} t={s.t.merchants} {...s.chrome} />;
 }

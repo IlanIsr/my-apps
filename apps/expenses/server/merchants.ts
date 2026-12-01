@@ -9,10 +9,11 @@
  */
 import "server-only";
 
-import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { categories, merchantAliases, merchants, stores, transactions } from "@/db/fin";
+import { MERCHANT_KINDS, categories, dismissedDuplicates, merchantAliases, merchants, stores, transactions } from "@/db/fin";
+import { type DuplicateSuggestion, merchantDuplicates, pairKey } from "@/domain/duplicates";
 import { nameKey } from "@/domain/references";
 
 import { type Ctx, type Executor, type FinDb, ServiceError, audit, inTransaction } from "./core";
@@ -60,7 +61,12 @@ async function assertCategory(db: Executor, ctx: Ctx, id: string | null | undefi
 // ── merchants ────────────────────────────────────────────────────────────────
 
 export const merchantInput = z
-  .object({ name: label, defaultCategoryId: uuid.nullable().default(null) })
+  .object({
+    name: label,
+    kind: z.enum(MERCHANT_KINDS).default("other"),
+    online: z.boolean().default(false),
+    defaultCategoryId: uuid.nullable().default(null),
+  })
   .strict();
 
 export async function createMerchant(db: FinDb, ctx: Ctx, raw: z.input<typeof merchantInput>): Promise<MerchantRow> {
@@ -69,7 +75,14 @@ export async function createMerchant(db: FinDb, ctx: Ctx, raw: z.input<typeof me
     await assertCategory(tx, ctx, input.defaultCategoryId);
     const [row] = await tx
       .insert(merchants)
-      .values({ ownerId: ctx.ownerId, name: input.name, nameKey: keyOf(input.name), defaultCategoryId: input.defaultCategoryId })
+      .values({
+        ownerId: ctx.ownerId,
+        name: input.name,
+        nameKey: keyOf(input.name),
+        kind: input.kind,
+        online: input.online,
+        defaultCategoryId: input.defaultCategoryId,
+      })
       .returning();
     await audit(tx, ctx, { entity: "merchant", entityId: row!.id, action: "create", after: row });
     return row!;
@@ -92,17 +105,40 @@ export async function updateMerchant(
       .set({ ...input, ...(input.name ? { nameKey: keyOf(input.name) } : {}) })
       .where(and(eq(merchants.ownerId, ctx.ownerId), eq(merchants.id, id)))
       .returning();
+    // a renamed merchant keeps its old name as an alias, so statements keep matching
+    if (input.name && keyOf(input.name) !== before.nameKey) {
+      await tx
+        .insert(merchantAliases)
+        .values({ ownerId: ctx.ownerId, merchantId: id, alias: before.name, aliasKey: before.nameKey, source: "user" })
+        .onConflictDoNothing();
+    }
     await audit(tx, ctx, { entity: "merchant", entityId: id, action: "update", before, after: row });
     return row!;
   });
 }
 
+/**
+ * Archives a merchant with its active stores (restored with it on
+ * reactivation). Reactivating a merged merchant keeps the moved data in the
+ * target.
+ */
 export async function setMerchantArchived(db: FinDb, ctx: Ctx, id: string, archived: boolean): Promise<MerchantRow> {
   return inTransaction(db, async (tx) => {
     const before = await ownedMerchant(tx, ctx, id);
+    if (archived) {
+      await tx
+        .update(stores)
+        .set({ archivedAt: new Date(), archivedWithMerchant: true })
+        .where(and(eq(stores.ownerId, ctx.ownerId), eq(stores.merchantId, id), isNull(stores.archivedAt)));
+    } else {
+      await tx
+        .update(stores)
+        .set({ archivedAt: null, archivedWithMerchant: false })
+        .where(and(eq(stores.ownerId, ctx.ownerId), eq(stores.merchantId, id), eq(stores.archivedWithMerchant, true), isNull(stores.mergedIntoId)));
+    }
     const [row] = await tx
       .update(merchants)
-      .set({ archivedAt: archived ? new Date() : null })
+      .set(archived ? { archivedAt: new Date() } : { archivedAt: null, mergedIntoId: null })
       .where(and(eq(merchants.ownerId, ctx.ownerId), eq(merchants.id, id)))
       .returning();
     await audit(tx, ctx, { entity: "merchant", entityId: id, action: archived ? "archive" : "unarchive", before, after: row });
@@ -219,11 +255,18 @@ export async function mergeMerchants(
     const source = await ownedMerchant(tx, ctx, sourceId);
     const targetBefore = await merchantImpact(tx, ctx, targetId);
 
-    // stores first: the composite FK cascades the merchant onto their transactions
-    await tx
-      .update(stores)
-      .set({ merchantId: targetId })
-      .where(and(eq(stores.ownerId, ctx.ownerId), eq(stores.merchantId, sourceId)));
+    // stores first: the composite FK cascades the merchant onto their transactions; a store whose
+    // name the target already uses is renamed "name (source)" so both stay distinct
+    const targetStores = await tx.select().from(stores).where(and(eq(stores.ownerId, ctx.ownerId), eq(stores.merchantId, targetId)));
+    const sourceStores = await tx.select().from(stores).where(and(eq(stores.ownerId, ctx.ownerId), eq(stores.merchantId, sourceId)));
+    for (const st of sourceStores) {
+      const clash = targetStores.some((t) => t.nameKey === st.nameKey && !t.archivedAt && !t.mergedIntoId);
+      const renamed = clash ? `${st.name} (${source.name})` : st.name;
+      await tx
+        .update(stores)
+        .set({ merchantId: targetId, ...(clash ? { name: renamed, nameKey: keyOf(renamed) } : {}) })
+        .where(and(eq(stores.ownerId, ctx.ownerId), eq(stores.id, st.id)));
+    }
     await tx
       .update(transactions)
       .set({ merchantId: targetId })
@@ -252,13 +295,17 @@ export async function mergeMerchants(
 
 // ── stores ───────────────────────────────────────────────────────────────────
 
+/** "Unknown branch" is a display concept, never a store (spec §16.2). */
+const FICTITIOUS = /inconnu|non précisé|non precise|unknown|לא ידוע/i;
+
 export const storeInput = z
   .object({
     merchantId: uuid,
-    name: label,
+    name: label.refine((n) => !FICTITIOUS.test(n), "fictitious-store"),
     kind: z.enum(["physical", "online"]).default("physical"),
     address: z.string().trim().max(200).nullable().default(null),
   })
+  .refine((s) => s.kind === "online" || !!s.address?.trim(), { path: ["address"], message: "address-required" })
   .strict();
 
 export async function createStore(db: FinDb, ctx: Ctx, raw: z.input<typeof storeInput>): Promise<StoreRow> {
@@ -281,10 +328,22 @@ export async function updateStore(
   id: string,
   raw: { name?: string; kind?: "physical" | "online"; address?: string | null },
 ): Promise<StoreRow> {
-  const input = parse(storeInput.pick({ name: true, kind: true, address: true }).partial(), raw);
+  const input = parse(
+    z
+      .object({
+        name: label.refine((n) => !FICTITIOUS.test(n), "fictitious-store").optional(),
+        kind: z.enum(["physical", "online"]).optional(),
+        address: z.string().trim().max(200).nullable().optional(),
+      })
+      .strict(),
+    raw,
+  );
   return inTransaction(db, async (tx) => {
     const before = await ownedStore(tx, ctx, id);
     if (before.mergedIntoId) throw new ServiceError("forbidden-state", "merged store");
+    const kind = input.kind ?? before.kind;
+    const address = input.address !== undefined ? input.address : before.address;
+    if (kind === "physical" && !address?.trim()) throw new ServiceError("invalid", "address-required");
     const [row] = await tx
       .update(stores)
       .set({ ...input, ...(input.name ? { nameKey: keyOf(input.name) } : {}) })
@@ -298,9 +357,13 @@ export async function updateStore(
 export async function setStoreArchived(db: FinDb, ctx: Ctx, id: string, archived: boolean): Promise<StoreRow> {
   return inTransaction(db, async (tx) => {
     const before = await ownedStore(tx, ctx, id);
+    if (!archived) {
+      const m = await ownedMerchant(tx, ctx, before.merchantId);
+      if (m.archivedAt) throw new ServiceError("forbidden-state", "reactivate the merchant first");
+    }
     const [row] = await tx
       .update(stores)
-      .set({ archivedAt: archived ? new Date() : null })
+      .set(archived ? { archivedAt: new Date() } : { archivedAt: null, archivedWithMerchant: false, mergedIntoId: null })
       .where(and(eq(stores.ownerId, ctx.ownerId), eq(stores.id, id)))
       .returning();
     await audit(tx, ctx, { entity: "store", entityId: id, action: archived ? "archive" : "unarchive", before, after: row });
@@ -337,6 +400,11 @@ export async function moveStore(db: FinDb, ctx: Ctx, storeId: string, merchantId
     if (impact.transactions !== expected.transactions || impact.transactionsTotal !== expected.transactionsTotal) {
       throw new ServiceError("stale", "store changed since the preview");
     }
+    const [clash] = await tx
+      .select({ id: stores.id })
+      .from(stores)
+      .where(and(eq(stores.ownerId, ctx.ownerId), eq(stores.merchantId, merchantId), eq(stores.nameKey, before.nameKey), isNull(stores.archivedAt)));
+    if (clash) throw new ServiceError("conflict", "the target merchant already has a store with this name");
     const [row] = await tx
       .update(stores)
       .set({ merchantId })
@@ -358,6 +426,9 @@ export async function mergeStores(db: FinDb, ctx: Ctx, sourceId: string, targetI
       .for("no key update");
     const [source, target] = await Promise.all([ownedStore(tx, ctx, sourceId), ownedStore(tx, ctx, targetId)]);
     if (source.mergedIntoId || target.mergedIntoId) throw new ServiceError("forbidden-state", "already merged");
+    if (source.merchantId !== target.merchantId) {
+      throw new ServiceError("forbidden-state", "stores of different merchants: move the store first");
+    }
     const impact = await storeImpact(tx, ctx, sourceId);
     if (impact.transactions !== expected.transactions || impact.transactionsTotal !== expected.transactionsTotal) {
       throw new ServiceError("stale", "store changed since the preview");
@@ -381,14 +452,111 @@ export async function mergeStores(db: FinDb, ctx: Ctx, sourceId: string, targetI
 }
 
 export async function listMerchantsWithStores(db: Executor, ctx: Ctx) {
-  const [ms, ss, as] = await Promise.all([
+  const [ms, ss, as, counts] = await Promise.all([
     db.select().from(merchants).where(eq(merchants.ownerId, ctx.ownerId)).orderBy(asc(merchants.name)),
     db.select().from(stores).where(eq(stores.ownerId, ctx.ownerId)).orderBy(asc(stores.name)),
     db.select().from(merchantAliases).where(eq(merchantAliases.ownerId, ctx.ownerId)).orderBy(asc(merchantAliases.alias)),
+    db
+      .select({ merchantId: transactions.merchantId, storeId: transactions.storeId, n: sql<string>`count(*)::text` })
+      .from(transactions)
+      .where(and(eq(transactions.ownerId, ctx.ownerId), sql`${transactions.merchantId} IS NOT NULL`))
+      .groupBy(transactions.merchantId, transactions.storeId),
   ]);
+  const byMerchant = new Map<string, number>();
+  const byStore = new Map<string, number>();
+  for (const c of counts) {
+    byMerchant.set(c.merchantId!, (byMerchant.get(c.merchantId!) ?? 0) + Number(c.n));
+    if (c.storeId) byStore.set(c.storeId, Number(c.n));
+  }
   return ms.map((m) => ({
     merchant: m,
-    stores: ss.filter((s) => s.merchantId === m.id),
+    transactions: byMerchant.get(m.id) ?? 0,
+    stores: ss.filter((s) => s.merchantId === m.id).map((s) => ({ store: s, transactions: byStore.get(s.id) ?? 0 })),
     aliases: as.filter((a) => a.merchantId === m.id),
   }));
+}
+
+/** Probable duplicate merchants / stores, minus the pairs the user dismissed. */
+export async function listDuplicateSuggestions(db: Executor, ctx: Ctx): Promise<DuplicateSuggestion[]> {
+  const [ms, ss, as, dismissed] = await Promise.all([
+    db.select().from(merchants).where(and(eq(merchants.ownerId, ctx.ownerId), isNull(merchants.mergedIntoId))),
+    db.select().from(stores).where(and(eq(stores.ownerId, ctx.ownerId), isNull(stores.mergedIntoId))),
+    db.select().from(merchantAliases).where(eq(merchantAliases.ownerId, ctx.ownerId)),
+    db.select().from(dismissedDuplicates).where(and(eq(dismissedDuplicates.ownerId, ctx.ownerId), inArray(dismissedDuplicates.entity, ["merchant", "store"]))),
+  ]);
+  return merchantDuplicates(
+    ms.map((m) => ({ id: m.id, name: m.name, archived: !!m.archivedAt, aliases: as.filter((a) => a.merchantId === m.id).map((a) => a.alias) })),
+    ss.map((s) => ({ id: s.id, merchantId: s.merchantId, name: s.name, address: s.address, kind: s.kind, archived: !!s.archivedAt })),
+    new Set(dismissed.map((d) => pairKey(d.entity, d.aId, d.bId))),
+  );
+}
+
+/** "These are not duplicates": the pair is never suggested again (until reset). */
+export async function dismissDuplicate(db: FinDb, ctx: Ctx, entity: "merchant" | "store", x: string, y: string): Promise<void> {
+  const [aId, bId] = x < y ? [x, y] : [y, x];
+  if (aId === bId) throw new ServiceError("invalid", "same record");
+  await inTransaction(db, async (tx) => {
+    if (entity === "merchant") {
+      await ownedMerchant(tx, ctx, aId);
+      await ownedMerchant(tx, ctx, bId);
+    } else {
+      await ownedStore(tx, ctx, aId);
+      await ownedStore(tx, ctx, bId);
+    }
+    await tx.insert(dismissedDuplicates).values({ ownerId: ctx.ownerId, entity, aId, bId }).onConflictDoNothing();
+    await audit(tx, ctx, { entity: `${entity}_duplicate`, entityId: `${aId}|${bId}`, action: "dismiss" });
+  });
+}
+
+export const merchantEditorInput = merchantInput.extend({ aliases: z.array(label).max(50).default([]) });
+
+/**
+ * The merchant editor's save (design `msave`): fields and alias list in one
+ * transaction. Aliases are unique across the owner's merchants; a rename
+ * keeps the old name as an alias.
+ */
+export async function saveMerchant(
+  db: FinDb,
+  ctx: Ctx,
+  id: string | null,
+  raw: z.input<typeof merchantEditorInput>,
+): Promise<MerchantRow> {
+  const input = parse(merchantEditorInput, raw);
+  return inTransaction(db, async (tx) => {
+    await assertCategory(tx, ctx, input.defaultCategoryId);
+    let row: MerchantRow;
+    let before: MerchantRow | null = null;
+    const fields = {
+      name: input.name,
+      nameKey: keyOf(input.name),
+      kind: input.kind,
+      online: input.online,
+      defaultCategoryId: input.defaultCategoryId,
+    };
+    if (id) {
+      before = await ownedMerchant(tx, ctx, id);
+      if (before.mergedIntoId) throw new ServiceError("forbidden-state", "merged merchant");
+      [row] = (await tx.update(merchants).set(fields).where(and(eq(merchants.ownerId, ctx.ownerId), eq(merchants.id, id))).returning()) as [MerchantRow];
+    } else {
+      [row] = (await tx.insert(merchants).values({ ownerId: ctx.ownerId, ...fields }).returning()) as [MerchantRow];
+    }
+    const wanted = new Map(input.aliases.map((a) => [keyOf(a), a]));
+    if (before && before.nameKey !== row.nameKey && !wanted.has(before.nameKey)) wanted.set(before.nameKey, before.name);
+    wanted.delete(row.nameKey);
+    const existing = await tx
+      .select()
+      .from(merchantAliases)
+      .where(and(eq(merchantAliases.ownerId, ctx.ownerId), eq(merchantAliases.merchantId, row.id)));
+    const gone = existing.filter((a) => !wanted.has(a.aliasKey)).map((a) => a.id);
+    if (gone.length) await tx.delete(merchantAliases).where(and(eq(merchantAliases.ownerId, ctx.ownerId), inArray(merchantAliases.id, gone)));
+    const have = new Set(existing.map((a) => a.aliasKey));
+    const add = [...wanted].filter(([k]) => !have.has(k));
+    if (add.length) {
+      await tx
+        .insert(merchantAliases)
+        .values(add.map(([aliasKey, alias]) => ({ ownerId: ctx.ownerId, merchantId: row.id, alias, aliasKey, source: "user" as const })));
+    }
+    await audit(tx, ctx, { entity: "merchant", entityId: row.id, action: id ? "update" : "create", before, after: { ...row, aliases: [...wanted.values()] } });
+    return row;
+  });
 }

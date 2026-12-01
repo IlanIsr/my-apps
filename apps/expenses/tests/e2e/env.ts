@@ -13,6 +13,7 @@ export const target = JSON.parse(readFileSync(`${root}/tests/e2e/target.json`, "
   endpointId: string;
   forbiddenEndpointIds: string[];
   testUserExternalId: string;
+  testUserEmail: string;
 };
 
 for (const f of [`${root}/.env.e2e.local`, `${root}/../../.env`]) {
@@ -45,13 +46,4 @@ export async function clerkApi<T>(path: string, init: RequestInit = {}): Promise
   });
   if (!res.ok) throw new Error(`Clerk API ${path}: HTTP ${res.status} ${await res.text()}`);
   return (await res.json()) as T;
-}
-
-/** A fresh single-use sign-in ticket for the E2E test user. */
-export async function signInTicket(userId: string): Promise<string> {
-  const t = await clerkApi<{ token: string }>("/sign_in_tokens", {
-    method: "POST",
-    body: JSON.stringify({ user_id: userId, expires_in_seconds: 300 }),
-  });
-  return t.token;
 }

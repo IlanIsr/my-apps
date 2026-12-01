@@ -13,6 +13,14 @@ import {
   Circle,
   CirclePlus,
   Coffee,
+  Coins,
+  Dog,
+  Laptop,
+  Music,
+  Pencil,
+  Sparkles,
+  Tag,
+  Ticket,
   Dumbbell,
   Fuel,
   Gift,
@@ -82,7 +90,21 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   "circle-plus": CirclePlus,
   wallet: Wallet,
   circle: Circle,
+  tag: Tag,
+  ticket: Ticket,
+  sparkles: Sparkles,
+  pencil: Pencil,
+  laptop: Laptop,
+  coins: Coins,
+  dog: Dog,
+  music: Music,
 };
+
+/** The icon picker's choices (design `CAT_ICON_CHOICES`). */
+export const CATEGORY_ICON_CHOICES = [
+  "tag", "shopping-basket", "utensils", "ticket", "car", "house", "heart-pulse", "baby", "sparkles", "gift", "pencil", "sofa",
+  "percent", "shirt", "briefcase", "laptop", "coins", "plane", "dog", "book-open", "dumbbell", "music", "wrench", "graduation-cap",
+] as const;
 
 export function CategoryIcon({ name, className = "ex-ic" }: { name: string; className?: string }) {
   const Icon = CATEGORY_ICONS[name] ?? Circle;

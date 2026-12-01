@@ -5,7 +5,7 @@
  * in the approved design system's `ex-*` classes. Call sites stay DOM-like.
  */
 
-import type { ReactNode } from "react";
+import { type ReactNode, createContext, useContext, useId } from "react";
 
 import { Button as HeroButton } from "@repo/ui/button";
 import { Checkbox as HeroCheckbox } from "@repo/ui/checkbox";
@@ -51,6 +51,9 @@ export function Button({
   );
 }
 
+/** The id of the enclosing Field's control: its label (and help / error) point at it. */
+const FieldContext = createContext<{ id: string; describedBy?: string } | null>(null);
+
 export function Field({
   label,
   optional,
@@ -66,16 +69,23 @@ export function Field({
   children: ReactNode;
   htmlFor?: string;
 }) {
+  const auto = useId();
+  const id = htmlFor ?? auto;
+  const note = error ? `${id}-error` : help ? `${id}-help` : undefined;
   return (
     <div className="ex-field">
-      <label className="ex-label" htmlFor={htmlFor}>
+      <label className="ex-label" htmlFor={id} id={`${id}-label`}>
         {label}
         {optional ? <span className="ex-label__opt"> {optional}</span> : null}
       </label>
-      {children}
-      {help && !error ? <span className="ex-help">{help}</span> : null}
+      <FieldContext.Provider value={{ id, describedBy: note }}>{children}</FieldContext.Provider>
+      {help && !error ? (
+        <span className="ex-help" id={`${id}-help`}>
+          {help}
+        </span>
+      ) : null}
       {error ? (
-        <span className="ex-error" role="alert">
+        <span className="ex-error" role="alert" id={`${id}-error`}>
           {error}
         </span>
       ) : null}
@@ -106,9 +116,11 @@ export function TextInput({
   dir?: "auto" | "ltr" | "rtl";
   "aria-label"?: string;
 }) {
+  const field = useContext(FieldContext);
   return (
     <Input
-      id={id}
+      id={id ?? field?.id}
+      aria-describedby={field?.describedBy}
       className={`ex-input ${invalid ? "ex-input--invalid" : ""}`}
       value={value}
       onChange={(e) => onChange(e.target.value)}
@@ -175,12 +187,45 @@ export function Checkbox({ checked, onChange, children }: { checked: boolean; on
 /** A toggle for settings that apply immediately. */
 export function Toggle({ checked, onChange, children, disabled }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; disabled?: boolean }) {
   return (
-    <HeroSwitch className="ex-toggle" isSelected={checked} onChange={onChange} isDisabled={disabled}>
+    <HeroSwitch className="ex-switch" isSelected={checked} onChange={onChange} isDisabled={disabled}>
       <HeroSwitch.Control>
         <HeroSwitch.Thumb />
       </HeroSwitch.Control>
       <HeroSwitch.Content>{children}</HeroSwitch.Content>
     </HeroSwitch>
+  );
+}
+
+/** Chips for one choice among a longer list (design: payment method chips). */
+export function Chips<T extends string>({
+  value,
+  onChange,
+  options,
+  "aria-label": ariaLabel,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string }[];
+  "aria-label": string;
+}) {
+  return (
+    <ToggleButtonGroup
+      className="ex-chips"
+      aria-label={ariaLabel}
+      selectionMode="single"
+      disallowEmptySelection
+      selectedKeys={[value]}
+      onSelectionChange={(keys) => {
+        const [k] = keys;
+        if (k !== undefined) onChange(String(k) as T);
+      }}
+    >
+      {options.map((o) => (
+        <ToggleButton key={o.value} id={o.value} className="ex-chip">
+          {o.label}
+        </ToggleButton>
+      ))}
+    </ToggleButtonGroup>
   );
 }
 

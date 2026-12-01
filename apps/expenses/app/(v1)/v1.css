@@ -8,6 +8,7 @@
 @import "@heroui/styles/css";
 @import "./ex/tokens.css";
 @import "./ex/components.css";
+@import "./ex/screens.css";
 
 /* HeroUI reads its own variables: point them at the design tokens. */
 html.ex-app {
@@ -48,13 +49,42 @@ html.ex-app body { background: var(--bg); color: var(--ink); }
   .ex-app *, .ex-app *::before, .ex-app *::after { transition: none !important; animation: none !important; }
 }
 
-/* Settings layout */
-.ex-settings { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--space-6); max-width: var(--content-max); margin-inline: auto; padding: var(--space-6); }
+/* Settings: on mobile, /settings shows the navigation list; a page shows only itself (with a back link). */
 @media (max-width: 719px) {
-  .ex-settings { grid-template-columns: 1fr; padding: var(--space-4); gap: var(--space-4); }
+  .st-layout[data-root="false"] > .st-nav { display: none; }
+  .st-layout[data-root="true"] > .st-main { display: none; }
 }
+/* The prototype frame clipped its content; the app root must not, or sticky bars stop working. */
+.ex-app .ex-root { overflow: visible; }
 .ex-page { max-width: var(--content-max); margin-inline: auto; padding: var(--space-6); }
 @media (max-width: 719px) { .ex-page { padding: var(--space-4); padding-block-end: calc(var(--space-12) + var(--fab)); } }
 
 /* Compact density: tighter rows and controls on desktop (Settings › Général). */
 html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --space-3: 10px; }
+
+/* ── Real page vs the prototype frame ─────────────────────────────────────── */
+/* Responsive visibility: the design classes are unlayered and beat Tailwind's responsive utilities. */
+@media (min-width: 720px) { .ex-app .v1-mobile-only { display: none; } }
+@media (max-width: 719px) { .ex-app .v1-desktop-only { display: none; } }
+.ex-app .ov-main { min-height: 0; }
+@media (max-width: 719px) {
+  .ex-app .ex-root { height: auto; display: block; }
+  .ex-app .ex-root .ov-main { overflow: visible; padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
+  .ex-app .m-tabbar { position: fixed; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .ex-app .m-top { position: sticky; top: 0; z-index: 20; }
+}
+/* Lucide icons sit inline with their text (Tailwind's preflight makes every svg a block). */
+.ex-app svg.ex-ic { display: inline-block; }
+/* React Aria toggle groups mark the chosen option with data-selected / aria-checked, not aria-pressed. */
+.ex-app .ex-seg [data-selected="true"], .ex-app .ex-seg [aria-checked="true"] {
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); outline: 1px solid var(--border-strong);
+}
+.ex-app .ex-field > .ex-seg { align-self: stretch; flex-wrap: wrap; justify-content: flex-start; }
+.ex-app .ex-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ex-app .ex-chips [data-selected="true"], .ex-app .ex-chips [aria-checked="true"] { background: var(--brand-soft); color: var(--brand-ink); border-color: transparent; }
+/* HeroUI switch: control and label on one row. */
+.ex-app .ex-switch.switch { flex-direction: row; align-items: center; gap: var(--space-2); }
+/* Bare inputs inside the design's search box. */
+.ex-app .ex-search input.st-q { box-shadow: none; height: auto; border-radius: 0; }
+/* Current place in the header (settings gear). */
+.ex-app .ex-header__actions a[aria-current="page"], .ex-app .m-top a[aria-current="page"] { background: var(--brand-soft); color: var(--brand-ink); }

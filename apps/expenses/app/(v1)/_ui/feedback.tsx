@@ -170,9 +170,9 @@ export function EmptyState({ icon, title, children, actions }: { icon: ReactNode
   );
 }
 
-export function Badge({ tone, icon, children }: { tone: "brand" | "danger" | "warning" | "info" | "success" | "outline"; icon?: ReactNode; children: ReactNode }) {
+export function Badge({ tone, icon, children }: { tone: "neutral" | "brand" | "danger" | "warning" | "info" | "success" | "outline"; icon?: ReactNode; children: ReactNode }) {
   return (
-    <span className={`ex-badge ex-badge--${tone}`}>
+    <span className={tone === "neutral" ? "ex-badge" : `ex-badge ex-badge--${tone}`}>
       {icon}
       {children}
     </span>

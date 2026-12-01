@@ -29,20 +29,28 @@ async function resetDatabase(url: string) {
   }
 }
 
+type ClerkUser = { id: string; email_addresses: { email_address: string }[] };
+
 /**
  * The dedicated test user of the Clerk development instance, found by its
- * external id or created once (idempotent). The instance is social-only, so
- * the user has no email or password: tests sign in with a single-use ticket.
+ * external id or created once, with its `+clerk_test` email address
+ * (idempotent: attached only when missing). Tests sign in with email + code:
+ * Clerk sends nothing to such an address and accepts the fixed test code.
  */
 async function ensureTestUser(): Promise<string> {
   const q = new URLSearchParams({ external_id: target.testUserExternalId });
-  const found = await clerkApi<{ id: string }[]>(`/users?${q}`);
-  if (found[0]) return found[0].id;
-  const created = await clerkApi<{ id: string }>("/users", {
+  let [user] = await clerkApi<ClerkUser[]>(`/users?${q}`);
+  user ??= await clerkApi<ClerkUser>("/users", {
     method: "POST",
     body: JSON.stringify({ external_id: target.testUserExternalId, first_name: "E2E", last_name: "Playwright", skip_password_requirement: true }),
   });
-  return created.id;
+  if (!user.email_addresses.some((e) => e.email_address === target.testUserEmail)) {
+    await clerkApi("/email_addresses", {
+      method: "POST",
+      body: JSON.stringify({ user_id: user.id, email_address: target.testUserEmail, verified: true, primary: true }),
+    });
+  }
+  return user.id;
 }
 
 export default async function globalSetup() {

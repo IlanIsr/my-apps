@@ -21,6 +21,7 @@ import {
   integer,
   jsonb,
   pgSchema,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -101,12 +102,19 @@ export const accounts = fin.table(
     ...ownedColumns(),
     name: text("name").notNull(),
     type: text("type").$type<AccountType>().notNull(),
+    /** Bank or provider (free text, optional). */
+    institution: text("institution"),
+    /** Last four digits of the account number only — never the full number. */
+    numberLast4: text("number_last4"),
+    /** Counted in available liquidity and projections (savings accounts: no by default). */
+    liquid: boolean("liquid").notNull().default(true),
     position: integer("position").notNull().default(0),
     archivedAt: ts("archived_at"),
   },
   (t) => [
     unique("accounts_owner_id_uq").on(t.ownerId, t.id),
     check("accounts_type_ck", sql`${t.type} IN ('bank','joint','cash','savings','cibus','other')`),
+    check("accounts_number_ck", sql`${t.numberLast4} IS NULL OR ${t.numberLast4} ~ '^[0-9]{4}$'`),
     index("accounts_owner_idx").on(t.ownerId),
   ],
 );
@@ -161,6 +169,9 @@ export const cardConfigVersions = fin.table(
   ],
 );
 
+export const MERCHANT_KINDS = ["supermarket", "pharmacy", "fuel", "cafe", "restaurant", "online_delivery", "market", "department_store", "other"] as const;
+export type MerchantKind = (typeof MERCHANT_KINDS)[number];
+
 /** A commercial entity or brand (Rami Levy). */
 export const merchants = fin.table(
   "merchants",
@@ -168,6 +179,9 @@ export const merchants = fin.table(
     ...ownedColumns(),
     name: text("name").notNull(),
     nameKey: text("name_key").notNull(),
+    /** Merchant type (supermarket, pharmacy…), see MERCHANT_KINDS. */
+    kind: text("kind").$type<MerchantKind>().notNull().default("other"),
+    online: boolean("online").notNull().default(false),
     defaultCategoryId: uuid("default_category_id"),
     mergedIntoId: uuid("merged_into_id"),
     archivedAt: ts("archived_at"),
@@ -177,6 +191,7 @@ export const merchants = fin.table(
     foreignKey({ columns: [t.ownerId, t.defaultCategoryId], foreignColumns: [categories.ownerId, categories.id], name: "merchants_category_fk" }),
     foreignKey({ columns: [t.ownerId, t.mergedIntoId], foreignColumns: [t.ownerId, t.id], name: "merchants_merged_fk" }),
     check("merchants_not_merged_into_self_ck", sql`${t.mergedIntoId} IS NULL OR ${t.mergedIntoId} <> ${t.id}`),
+    check("merchants_kind_ck", sql`${t.kind} IN ('supermarket','pharmacy','fuel','cafe','restaurant','online_delivery','market','department_store','other')`),
     index("merchants_owner_key_idx").on(t.ownerId, t.nameKey),
     // one active merchant per name (archived / merged ones keep their name for history)
     uniqueIndex("merchants_active_name_uq").on(t.ownerId, t.nameKey).where(sql`${t.archivedAt} IS NULL AND ${t.mergedIntoId} IS NULL`),
@@ -215,6 +230,8 @@ export const stores = fin.table(
     kind: text("kind").$type<StoreKind>().notNull().default("physical"),
     /** Street address or URL (optional, free text). */
     address: text("address"),
+    /** Archived together with its merchant (restored with it). */
+    archivedWithMerchant: boolean("archived_with_merchant").notNull().default(false),
     mergedIntoId: uuid("merged_into_id"),
     archivedAt: ts("archived_at"),
   },
@@ -266,3 +283,47 @@ export const userPreferences = fin.table("user_preferences", {
   prefs: jsonb("prefs").notNull().default(sql`'{}'::jsonb`),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
+
+/**
+ * Other payment methods the user adds (Bit, PayBox…), debited immediately
+ * from one account. Cards, cash and Cibus are built in.
+ */
+export const paymentMethods = fin.table(
+  "payment_methods",
+  {
+    ...ownedColumns(),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    accountId: uuid("account_id").notNull(),
+    archivedAt: ts("archived_at"),
+  },
+  (t) => [
+    unique("payment_methods_owner_id_uq").on(t.ownerId, t.id),
+    uniqueIndex("payment_methods_active_name_uq").on(t.ownerId, t.nameKey).where(sql`${t.archivedAt} IS NULL`),
+    foreignKey({ columns: [t.ownerId, t.accountId], foreignColumns: [accounts.ownerId, accounts.id], name: "payment_methods_account_fk" }),
+    // a payment method name never carries a full number (spec §11.4)
+    check("payment_methods_no_number_ck", sql`${t.name} !~ '[0-9]{5,}'`),
+  ],
+);
+
+export type DuplicateEntity = "merchant" | "store" | "product";
+
+/**
+ * Pairs the user said are not duplicates (spec §16.6, §21): never suggested
+ * again until reset in Settings › Automatisation. `a_id < b_id`.
+ */
+export const dismissedDuplicates = fin.table(
+  "dismissed_duplicates",
+  {
+    ownerId: text("owner_id").notNull(),
+    entity: text("entity").$type<DuplicateEntity>().notNull(),
+    aId: uuid("a_id").notNull(),
+    bId: uuid("b_id").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ownerId, t.entity, t.aId, t.bId], name: "dismissed_duplicates_pk" }),
+    check("dismissed_duplicates_order_ck", sql`${t.aId} < ${t.bId}`),
+    check("dismissed_duplicates_entity_ck", sql`${t.entity} IN ('merchant','store','product')`),
+  ],
+);

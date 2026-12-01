@@ -1,364 +1,547 @@
 "use client";
 
 /**
- * Settings › Commerçants et magasins: merchants (brands) with their aliases
- * and real stores; default category; move a store to another merchant; merge
- * merchants or stores with an impact preview. No store is ever invented.
+ * Settings › Commerçants, alias et magasins (design SPAGES.merch,
+ * set-merch.js): probable duplicates to review, search across names,
+ * aliases, stores and addresses, merchant / store tree, archive (stores
+ * follow their merchant), merge merchants, merge stores of one merchant,
+ * move a store to another merchant. Every merge / move shows its impact
+ * and asks for an explicit confirmation.
  */
 
-import { Archive, ArchiveRestore, ArrowRightLeft, Merge, Pencil, Plus, X } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowRightLeft,
+  Copy,
+  EyeOff,
+  Globe,
+  Lock,
+  MapPin,
+  Merge,
+  Pencil,
+  Plus,
+  ReceiptText,
+  Search,
+  Tags,
+  TriangleAlert,
+} from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 
+import type { DuplicateReason } from "@/domain/duplicates";
+
 import {
-  addAliasAction,
   archiveMerchantAction,
   archiveStoreAction,
-  createMerchantAction,
-  createStoreAction,
+  dismissDuplicateAction,
   mergeMerchantsAction,
   mergeStoresAction,
   moveStoreAction,
   previewMerchantMergeAction,
   previewStoreChangeAction,
-  removeAliasAction,
-  updateMerchantAction,
-  updateStoreAction,
 } from "../../actions";
-import { Button, Checkbox, Field, Select, TextInput } from "../../_ui/controls";
-import { Alert, Badge, Collapsible, ConfirmDialog, EmptyState, useAction } from "../../_ui/feedback";
+import { Checkbox, Field, Select, Toggle, Button } from "../../_ui/controls";
+import { Badge, ConfirmDialog, useAction } from "../../_ui/feedback";
 import { Amount } from "../../_ui/privacy";
-import { type CommonTexts, PageHead } from "./common";
+import { Section } from "../../_ui/Section";
+import { useToast } from "../../_ui/Toast";
+import type { CommonTexts } from "./common";
+import type { ChangeKind } from "./registry";
+import type { SettingsNavTexts } from "./SettingsNav";
+import { type ChangeKindTexts, StHead } from "./StHead";
+import { Input } from "@repo/ui/input";
+
+export interface StoreItem {
+  id: string;
+  name: string;
+  kind: "physical" | "online";
+  address: string | null;
+  archived: boolean;
+  mergedIntoId: string | null;
+  transactions: number;
+}
 
 export interface MerchantItem {
   id: string;
   name: string;
-  defaultCategoryId: string | null;
+  kind: string;
+  online: boolean;
+  categoryLabel: string | null;
   archived: boolean;
-  merged: boolean;
-  aliases: { id: string; alias: string }[];
-  stores: { id: string; name: string; kind: "physical" | "online"; address: string | null; archived: boolean; merged: boolean }[];
+  mergedIntoId: string | null;
+  transactions: number;
+  aliases: string[];
+  stores: StoreItem[];
 }
 
 export interface MerchantsTexts {
-  title: string;
-  description: string;
   newMerchant: string;
-  add: string;
+  search: string;
   showArchived: string;
+  noResults: string;
+  noResultsBody: string;
   empty: string;
-  emptyHelp: string;
-  summary: string;
-  defaultCategory: string;
-  noCategory: string;
-  rename: string;
-  aliases: string;
-  aliasesHelp: string;
-  newAlias: string;
-  removeAlias: string;
-  stores: string;
-  noStores: string;
-  newStore: string;
-  physical: string;
+  footnote: string;
   online: string;
-  storeKind: string;
-  address: string;
-  moveStore: { title: string; target: string; description: string; confirm: string };
-  mergeStore: { title: string; target: string; description: string; confirm: string };
-  mergeMerchant: { title: string; target: string; description: string; storesMoved: string; aliasKept: string; confirm: string };
-  transactionsMoved: string;
-  totalMoved: string;
+  archivedBadge: string;
+  mergedInto: string;
+  noAddress: string;
+  noCategory: string;
+  meta: string;
+  noTransactions: string;
+  transactions: string;
+  kinds: Record<string, string>;
+  tools: { edit: string; addStore: string; merge: string; archive: string; editStore: string; moveStore: string; mergeStore: string; archiveStore: string };
+  dup: { title: string; summary: string; review: string; dismiss: string; dismissed: string; reasons: Record<DuplicateReason, string> };
+  impactTitle: string;
+  mergeMerchant: { title: string; target: string; choose: string; help: string; tx: string; txValue: string; stores: string; storesRenamed: string; aliases: string; aliasesValue: string; closed: string; closedValue: string; check: string; done: string };
+  mergeStore: { title: string; target: string; choose: string; help: string; tx: string; txValue: string; closed: string; closedValue: string; check: string; done: string };
+  moveStore: { title: string; target: string; choose: string; tx: string; txValue: string; clash: string; clashValue: string; check: string; confirm: string; done: string };
+  archiveMerchant: { title: string; entry: string; entryValue: string; stores: string; storesValue: string; tx: string; txValue: string; done: string; reactivated: string };
+  archiveStore: { title: string; entry: string; entryValue: string; tx: string; txValue: string; done: string; reactivated: string };
 }
 
 type Dialog =
-  | { type: "merge-merchant"; sourceId: string; targetId: string }
-  | { type: "move-store"; storeId: string; targetId: string }
-  | { type: "merge-store"; storeId: string; targetId: string };
+  | { k: "mmerge"; id: string; to: string; ok: boolean }
+  | { k: "stmerge"; id: string; to: string; ok: boolean }
+  | { k: "stmove"; id: string; to: string; ok: boolean }
+  | { k: "march"; id: string }
+  | { k: "starch"; id: string };
+
+const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ""));
 
 export function MerchantsView({
   items,
-  categories,
+  duplicates,
   t,
   c,
+  nav,
+  kinds,
 }: {
   items: MerchantItem[];
-  categories: { id: string; label: string }[];
+  duplicates: { entity: "merchant" | "store"; aId: string; bId: string; reason: DuplicateReason }[];
   t: MerchantsTexts;
   c: CommonTexts;
+  nav: SettingsNavTexts;
+  kinds: Record<ChangeKind, ChangeKindTexts>;
 }) {
+  const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
-  const [newMerchant, setNewMerchant] = useState("");
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [renaming, setRenaming] = useState<{ kind: "merchant" | "store"; id: string; name: string; address?: string } | null>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [impact, setImpact] = useState<{ transactions: number; transactionsTotal: number; stores?: number } | null>(null);
+  const [dlg, setDlg] = useState<Dialog | null>(null);
+  const [preview, setPreview] = useState<{ transactions: number; transactionsTotal: number; stores?: number; aliases?: number } | null>(null);
   const { pending, error, setError, start } = useAction();
+  const toast = useToast();
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: string } | { ok: true; data: unknown }>, after?: () => void) =>
-    start(async () => {
-      setError(null);
-      const r = (await fn()) as { ok: boolean; error?: keyof CommonTexts["errors"] };
-      if (!r.ok) return setError(c.errors[r.error ?? "unknown"]);
-      after?.();
-    });
+  const merchantOf = new Map(items.map((m) => [m.id, m]));
+  const storeOf = new Map(items.flatMap((m) => m.stores.map((s) => [s.id, { ...s, merchant: m }] as const)));
+  const sName = (id: string) => {
+    const s = storeOf.get(id);
+    return s ? `${s.merchant.name} · ${s.name}` : "";
+  };
+  const q = query.trim().toLowerCase();
+  const shown = items.filter(
+    (m) =>
+      (showArchived || !m.archived) &&
+      (!q || `${m.name} ${m.aliases.join(" ")} ${m.stores.map((s) => `${s.name} ${s.address ?? ""}`).join(" ")}`.toLowerCase().includes(q)),
+  );
 
-  const active = items.filter((m) => !m.merged && (showArchived || !m.archived));
-  const activeMerchants = items.filter((m) => !m.merged && !m.archived);
-  const allStores = items.flatMap((m) => m.stores.filter((s) => !s.merged && !s.archived).map((s) => ({ ...s, merchant: m.name, merchantId: m.id })));
-
-  async function loadImpact(d: Dialog) {
-    setImpact(null);
-    if (d.type === "merge-merchant") {
-      if (!d.targetId) return;
-      const r = await previewMerchantMergeAction(d.sourceId, d.targetId);
-      if (r.ok) setImpact(r.data);
-      else setError(c.errors[r.error]);
-    } else {
-      const r = await previewStoreChangeAction(d.storeId);
-      if (r.ok) setImpact(r.data);
-      else setError(c.errors[r.error]);
-    }
-  }
-  function openDialog(d: Dialog) {
+  function open(d: Dialog) {
     setError(null);
-    setDialog(d);
-    start(() => loadImpact(d));
+    setPreview(null);
+    setDlg(d);
+    if (d.k === "stmove") start(async () => applyPreview(await previewStoreChangeAction(d.id)));
+    if ((d.k === "mmerge" || d.k === "stmerge") && d.to) loadPreview(d);
   }
-  function retarget(targetId: string) {
-    if (!dialog) return;
-    const d = { ...dialog, targetId };
-    setDialog(d);
-    start(() => loadImpact(d));
+  function applyPreview(r: Awaited<ReturnType<typeof previewStoreChangeAction>> | Awaited<ReturnType<typeof previewMerchantMergeAction>>) {
+    if (r.ok) setPreview(r.data);
+    else setError(c.errors[r.error]);
   }
-  async function confirmDialog() {
-    if (!dialog || !impact) return;
-    const r =
-      dialog.type === "merge-merchant"
-        ? await mergeMerchantsAction(dialog.sourceId, dialog.targetId, impact)
-        : dialog.type === "move-store"
-          ? await moveStoreAction(dialog.storeId, dialog.targetId, impact)
-          : await mergeStoresAction(dialog.storeId, dialog.targetId, impact);
+  function loadPreview(d: Dialog & { to: string }) {
+    if (!d.to) return setPreview(null);
+    start(async () => applyPreview(d.k === "mmerge" ? await previewMerchantMergeAction(d.id, d.to) : await previewStoreChangeAction(d.id)));
+  }
+  function setTarget(to: string) {
+    if (!dlg || !("to" in dlg)) return;
+    const next = { ...dlg, to, ok: false };
+    setDlg(next);
+    if (next.k !== "stmove") loadPreview(next);
+  }
+  async function run<T>(p: Promise<{ ok: true; data: T } | { ok: false; error: keyof CommonTexts["errors"] }>, done: string) {
+    const r = await p;
     if (!r.ok) return setError(c.errors[r.error]);
-    setDialog(null);
+    toast(done);
+    setDlg(null);
+  }
+  function reactivate(kind: "merchant" | "store", id: string) {
+    start(async () => {
+      const r = kind === "merchant" ? await archiveMerchantAction(id, false) : await archiveStoreAction(id, false);
+      toast(r.ok ? (kind === "merchant" ? fill(t.archiveMerchant.reactivated, { name: merchantOf.get(id)?.name ?? "" }) : t.archiveStore.reactivated) : c.errors[r.error]);
+    });
   }
 
-  const dialogMerchant = dialog?.type === "merge-merchant" ? items.find((m) => m.id === dialog.sourceId) : null;
-  const dialogStore = dialog && dialog.type !== "merge-merchant" ? allStores.find((s) => s.id === dialog.storeId) : null;
-  const dialogText = dialog?.type === "merge-merchant" ? t.mergeMerchant : dialog?.type === "move-store" ? t.moveStore : t.mergeStore;
-  const targetOptions =
-    dialog?.type === "merge-merchant"
-      ? activeMerchants.filter((m) => m.id !== dialog.sourceId).map((m) => ({ key: m.id, label: m.name }))
-      : dialog?.type === "move-store"
-        ? activeMerchants.filter((m) => m.id !== dialogStore?.merchantId).map((m) => ({ key: m.id, label: m.name }))
-        : allStores.filter((s) => s.id !== dialogStore?.id).map((s) => ({ key: s.id, label: `${s.merchant} · ${s.name}` }));
+  const tool = (label: string, icon: React.ReactNode, onClick: () => void) => <Button variant="ghost" size="sm" iconOnly label={label} icon={icon} onClick={onClick} />;
+  const ic = "ex-ic ex-ic--sm";
+
+  const storeRow = (s: StoreItem) => {
+    const into = s.mergedIntoId ? storeOf.get(s.mergedIntoId) : null;
+    return (
+      <div key={s.id} className={`st-trow st-trow--sub ${s.archived ? "st-trow--arch" : ""}`}>
+        {s.kind === "online" ? <Globe className={ic} aria-hidden /> : <MapPin className={ic} aria-hidden />}
+        <div className="st-trow__n">
+          <div className="ex-row" style={{ gap: 6, flexWrap: "wrap" }}>
+            <span dir="auto">{s.name}</span>
+            {s.kind === "online" ? <Badge tone="info">{t.online}</Badge> : null}
+            {s.archived ? <Badge tone="outline" icon={<Archive className={ic} />}>{into ? fill(t.mergedInto, { name: into.name }) : t.archivedBadge}</Badge> : null}
+          </div>
+          <div className="st-meta">
+            <span dir="auto">{s.address || t.noAddress}</span> · {s.transactions ? fill(t.transactions, { n: s.transactions }) : t.noTransactions}
+          </div>
+        </div>
+        <div className="st-trow__tools">
+          {s.archived ? (
+            <Button variant="ghost" size="sm" icon={<ArchiveRestore className={ic} />} disabled={pending} onClick={() => reactivate("store", s.id)}>
+              {c.reactivate}
+            </Button>
+          ) : (
+            <>
+              <Link className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" href={`/settings/merchants/stores/${s.id}`} aria-label={t.tools.editStore} title={t.tools.editStore}>
+                <Pencil className={ic} aria-hidden />
+              </Link>
+              {tool(t.tools.moveStore, <ArrowRightLeft className={ic} />, () => open({ k: "stmove", id: s.id, to: "", ok: false }))}
+              {tool(t.tools.mergeStore, <Merge className={ic} />, () => open({ k: "stmerge", id: s.id, to: "", ok: false }))}
+              {tool(t.tools.archiveStore, <Archive className={ic} />, () => open({ k: "starch", id: s.id }))}
+            </>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const merchantRow = (m: MerchantItem) => {
+    const into = m.mergedIntoId ? merchantOf.get(m.mergedIntoId) : null;
+    const stores = m.stores.filter((s) => showArchived || !s.archived);
+    return [
+      <div key={m.id} className={`st-trow ${m.archived ? "st-trow--arch" : ""}`} data-merchant={m.id}>
+        <span className="cm-avatar cm-avatar--sm" aria-hidden>
+          {m.name.slice(0, 1).toUpperCase()}
+        </span>
+        <div className="st-trow__n">
+          <div className="ex-row" style={{ gap: 6, flexWrap: "wrap" }}>
+            <b style={{ fontWeight: 500 }} dir="auto">
+              {m.name}
+            </b>
+            {m.online ? <Badge tone="info">{t.online}</Badge> : null}
+            {m.archived ? <Badge tone="outline" icon={<Archive className={ic} />}>{into ? fill(t.mergedInto, { name: into.name }) : t.archivedBadge}</Badge> : null}
+          </div>
+          <div className="st-meta">
+            {fill(t.meta, { kind: t.kinds[m.kind] ?? m.kind, category: m.categoryLabel ?? t.noCategory, aliases: m.aliases.length })} ·{" "}
+            {m.transactions ? fill(t.transactions, { n: m.transactions }) : t.noTransactions}
+          </div>
+        </div>
+        <div className="st-trow__tools">
+          {m.archived ? (
+            <Button variant="ghost" size="sm" icon={<ArchiveRestore className={ic} />} disabled={pending} onClick={() => reactivate("merchant", m.id)}>
+              {c.reactivate}
+            </Button>
+          ) : (
+            <>
+              <Link className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" href={`/settings/merchants/${m.id}`} aria-label={t.tools.edit} title={t.tools.edit}>
+                <Pencil className={ic} aria-hidden />
+              </Link>
+              <Link className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" href={`/settings/merchants/stores/new?merchant=${m.id}`} aria-label={t.tools.addStore} title={t.tools.addStore}>
+                <Plus className={ic} aria-hidden />
+              </Link>
+              {tool(t.tools.merge, <Merge className={ic} />, () => open({ k: "mmerge", id: m.id, to: "", ok: false }))}
+              {tool(t.tools.archive, <Archive className={ic} />, () => open({ k: "march", id: m.id }))}
+            </>
+          )}
+        </div>
+      </div>,
+      ...stores.map(storeRow),
+    ];
+  };
+
+  // ── dialogs ──
+  let dialog: React.ReactNode = null;
+  if (dlg?.k === "mmerge") {
+    const src = merchantOf.get(dlg.id)!;
+    const dst = dlg.to ? merchantOf.get(dlg.to) : null;
+    const T = t.mergeMerchant;
+    const clash = dst ? src.stores.filter((s) => dst.stores.some((o) => o.name.toLowerCase() === s.name.toLowerCase() && !o.archived)) : [];
+    dialog = (
+      <ConfirmDialog
+        isOpen
+        onClose={() => setDlg(null)}
+        title={fill(T.title, { name: src.name })}
+        cancelLabel={c.cancel}
+        confirmLabel={c.merge}
+        danger
+        error={error}
+        confirmDisabled={!dst || !dlg.ok || !preview}
+        onConfirm={() => run(mergeMerchantsAction(src.id, dlg.to, preview!), fill(T.done, { tx: preview!.transactions, stores: preview!.stores ?? 0 }))}
+      >
+        <Field label={T.target} help={fill(T.help, { name: src.name })}>
+          <Select
+            aria-label={T.target}
+            value={dlg.to}
+            onChange={setTarget}
+            options={[{ key: "", label: T.choose }, ...items.filter((m) => m.id !== src.id && !m.archived).map((m) => ({ key: m.id, label: m.name }))]}
+          />
+        </Field>
+        {dst && preview ? (
+          <>
+            <div className="title-sm">{t.impactTitle}</div>
+            <div className="ex-impact">
+              <div className="ex-impact__row">
+                <ReceiptText className={ic} aria-hidden />
+                <span>{T.tx}</span>
+                <b>
+                  {preview.transactions} · <Amount value={preview.transactionsTotal} t={c.figures} /> · {fill(T.txValue, { name: dst.name })}
+                </b>
+              </div>
+              <div className="ex-impact__row">
+                <MapPin className={ic} aria-hidden />
+                <span>{T.stores}</span>
+                <b>
+                  {preview.stores ?? 0}
+                  {clash.length ? ` · ${fill(T.storesRenamed, { n: clash.length, names: clash.map((s) => s.name).join(", ") })}` : ""}
+                </b>
+              </div>
+              <div className="ex-impact__row">
+                <Tags className={ic} aria-hidden />
+                <span>{T.aliases}</span>
+                <b>{fill(T.aliasesValue, { n: preview.aliases ?? 0, name: src.name.toUpperCase(), target: dst.name })}</b>
+              </div>
+              <div className="ex-impact__row">
+                <Lock className={ic} aria-hidden />
+                <span>{T.closed}</span>
+                <b>{T.closedValue}</b>
+              </div>
+            </div>
+            <Checkbox checked={dlg.ok} onChange={(v) => setDlg({ ...dlg, ok: v })}>
+              {fill(T.check, { a: src.name, b: dst.name })}
+            </Checkbox>
+          </>
+        ) : null}
+      </ConfirmDialog>
+    );
+  } else if (dlg?.k === "stmerge") {
+    const src = storeOf.get(dlg.id)!;
+    const dst = dlg.to ? storeOf.get(dlg.to) : null;
+    const T = t.mergeStore;
+    dialog = (
+      <ConfirmDialog
+        isOpen
+        onClose={() => setDlg(null)}
+        title={fill(T.title, { name: sName(src.id) })}
+        cancelLabel={c.cancel}
+        confirmLabel={c.merge}
+        danger
+        error={error}
+        confirmDisabled={!dst || !dlg.ok || !preview}
+        onConfirm={() => run(mergeStoresAction(src.id, dlg.to, preview!), fill(T.done, { tx: preview!.transactions }))}
+      >
+        <Field label={T.target} help={T.help}>
+          <Select
+            aria-label={T.target}
+            value={dlg.to}
+            onChange={setTarget}
+            options={[{ key: "", label: T.choose }, ...src.merchant.stores.filter((s) => s.id !== src.id && !s.archived).map((s) => ({ key: s.id, label: sName(s.id) }))]}
+          />
+        </Field>
+        {dst && preview ? (
+          <>
+            <div className="title-sm">{t.impactTitle}</div>
+            <div className="ex-impact">
+              <div className="ex-impact__row">
+                <ReceiptText className={ic} aria-hidden />
+                <span>{T.tx}</span>
+                <b>
+                  {preview.transactions} · <Amount value={preview.transactionsTotal} t={c.figures} /> · {fill(T.txValue, { name: dst.name })}
+                </b>
+              </div>
+              <div className="ex-impact__row">
+                <Lock className={ic} aria-hidden />
+                <span>{T.closed}</span>
+                <b>{T.closedValue}</b>
+              </div>
+            </div>
+            <Checkbox checked={dlg.ok} onChange={(v) => setDlg({ ...dlg, ok: v })}>
+              {fill(T.check, { a: src.name, b: dst.name })}
+            </Checkbox>
+          </>
+        ) : null}
+      </ConfirmDialog>
+    );
+  } else if (dlg?.k === "stmove") {
+    const s = storeOf.get(dlg.id)!;
+    const to = dlg.to ? merchantOf.get(dlg.to) : null;
+    const T = t.moveStore;
+    const clash = to ? to.stores.some((o) => !o.archived && o.name.toLowerCase() === s.name.toLowerCase()) : false;
+    dialog = (
+      <ConfirmDialog
+        isOpen
+        onClose={() => setDlg(null)}
+        title={fill(T.title, { name: sName(s.id) })}
+        cancelLabel={c.cancel}
+        confirmLabel={T.confirm}
+        error={error}
+        confirmDisabled={!to || !dlg.ok || clash || !preview}
+        onConfirm={() => run(moveStoreAction(s.id, dlg.to, preview!), fill(T.done, { name: to!.name }))}
+      >
+        <Field label={T.target}>
+          <Select
+            aria-label={T.target}
+            value={dlg.to}
+            onChange={setTarget}
+            options={[{ key: "", label: T.choose }, ...items.filter((m) => m.id !== s.merchant.id && !m.archived).map((m) => ({ key: m.id, label: m.name }))]}
+          />
+        </Field>
+        {to && preview ? (
+          <>
+            <div className="ex-impact">
+              <div className="ex-impact__row">
+                <ReceiptText className={ic} aria-hidden />
+                <span>{T.tx}</span>
+                <b>
+                  {preview.transactions} · <Amount value={preview.transactionsTotal} t={c.figures} /> · {fill(T.txValue, { from: s.merchant.name, to: to.name })}
+                </b>
+              </div>
+              {clash ? (
+                <div className="ex-impact__row" style={{ color: "var(--danger-fg, var(--danger))" }}>
+                  <TriangleAlert className={ic} aria-hidden />
+                  <span>{T.clash}</span>
+                  <b>{fill(T.clashValue, { merchant: to.name, name: s.name })}</b>
+                </div>
+              ) : null}
+            </div>
+            {clash ? null : (
+              <Checkbox checked={dlg.ok} onChange={(v) => setDlg({ ...dlg, ok: v })}>
+                {fill(T.check, { name: to.name })}
+              </Checkbox>
+            )}
+          </>
+        ) : null}
+      </ConfirmDialog>
+    );
+  } else if (dlg?.k === "march") {
+    const m = merchantOf.get(dlg.id)!;
+    const T = t.archiveMerchant;
+    dialog = (
+      <ConfirmDialog
+        isOpen
+        onClose={() => setDlg(null)}
+        title={fill(T.title, { name: m.name })}
+        cancelLabel={c.cancel}
+        confirmLabel={c.archive}
+        error={error}
+        impact={[
+          { label: <><EyeOff className={ic} aria-hidden /> {T.entry}</>, to: T.entryValue },
+          { label: <><MapPin className={ic} aria-hidden /> {T.stores}</>, to: fill(T.storesValue, { n: m.stores.filter((s) => !s.archived).length }) },
+          { label: <><ReceiptText className={ic} aria-hidden /> {T.tx}</>, to: fill(T.txValue, { n: m.transactions }) },
+        ]}
+        onConfirm={() => run(archiveMerchantAction(m.id, true), fill(T.done, { name: m.name }))}
+      />
+    );
+  } else if (dlg?.k === "starch") {
+    const s = storeOf.get(dlg.id)!;
+    const T = t.archiveStore;
+    dialog = (
+      <ConfirmDialog
+        isOpen
+        onClose={() => setDlg(null)}
+        title={fill(T.title, { name: sName(s.id) })}
+        cancelLabel={c.cancel}
+        confirmLabel={c.archive}
+        error={error}
+        impact={[
+          { label: <><EyeOff className={ic} aria-hidden /> {T.entry}</>, to: T.entryValue },
+          { label: <><ReceiptText className={ic} aria-hidden /> {T.tx}</>, to: fill(T.txValue, { n: s.transactions }) },
+        ]}
+        onConfirm={() => run(archiveStoreAction(s.id, true), T.done)}
+      />
+    );
+  }
 
   return (
     <div>
-      <PageHead title={t.title} description={t.description} kind="reference" t={c} />
-      <div className="mb-4 flex flex-wrap items-end gap-3">
-        <div className="min-w-[220px] flex-1">
-          <Field label={t.newMerchant}>
-            <TextInput value={newMerchant} onChange={setNewMerchant} maxLength={80} />
-          </Field>
-        </div>
-        <Button
-          variant="primary"
-          icon={<Plus className="ex-ic ex-ic--sm" />}
-          disabled={pending || !newMerchant.trim()}
-          onClick={() => run(() => createMerchantAction({ name: newMerchant }), () => setNewMerchant(""))}
-        >
-          {t.add}
-        </Button>
-        <Checkbox checked={showArchived} onChange={setShowArchived}>
-          {t.showArchived}
-        </Checkbox>
-      </div>
-      {error && !dialog ? <Alert severity="danger">{error}</Alert> : null}
-      {active.length === 0 ? (
-        <EmptyState icon={<Plus className="ex-ic ex-ic--lg" />} title={t.empty}>
-          {t.emptyHelp}
-        </EmptyState>
-      ) : (
-        <div className="ex-stack">
-          {active.map((m) => (
-            <Collapsible
-              key={m.id}
-              title={m.name}
-              summary={t.summary.replace("{stores}", String(m.stores.filter((s) => !s.merged).length)).replace("{aliases}", String(m.aliases.length))}
-              end={m.archived ? <Badge tone="outline">{c.archived}</Badge> : null}
-            >
-              <div className="ex-stack">
-                <div className="flex flex-wrap items-end gap-3">
-                  <div className="min-w-[200px]">
-                    <Field label={t.defaultCategory} optional={c.optional}>
-                      <Select
-                        aria-label={t.defaultCategory}
-                        value={m.defaultCategoryId ?? ""}
-                        onChange={(v) => run(() => updateMerchantAction(m.id, { defaultCategoryId: v || null }))}
-                        options={[{ key: "", label: t.noCategory }, ...categories.map((x) => ({ key: x.id, label: x.label }))]}
-                      />
-                    </Field>
-                  </div>
-                  <Button variant="secondary" size="sm" icon={<Pencil className="ex-ic ex-ic--sm" />} onClick={() => setRenaming({ kind: "merchant", id: m.id, name: m.name })}>
-                    {t.rename}
-                  </Button>
-                  <Button variant="secondary" size="sm" icon={<Merge className="ex-ic ex-ic--sm" />} onClick={() => openDialog({ type: "merge-merchant", sourceId: m.id, targetId: activeMerchants.find((x) => x.id !== m.id)?.id ?? "" })}>
-                    {c.merge}
+      <StHead
+        page="merchants"
+        nav={nav}
+        kinds={kinds}
+        actions={
+          <Link className="ex-btn ex-btn--primary ex-btn--sm" href="/settings/merchants/new">
+            <Plus className={ic} aria-hidden />
+            {t.newMerchant}
+          </Link>
+        }
+      />
+      {duplicates.length ? (
+        <div style={{ marginBottom: "var(--space-3)" }}>
+          <Section id="set:m-dup" title={t.dup.title} icon={Copy} summary={fill(t.dup.summary, { n: duplicates.length })} flush>
+            {duplicates.map((x) => {
+              const label =
+                x.entity === "merchant"
+                  ? `${merchantOf.get(x.aId)?.name} · ${merchantOf.get(x.bId)?.name}`
+                  : `${storeOf.get(x.aId)?.merchant.name} : ${storeOf.get(x.aId)?.name} · ${storeOf.get(x.bId)?.name}`;
+              const why = t.dup.reasons[x.reason] + (x.entity === "store" ? ` · ${storeOf.get(x.aId)?.address ?? ""}` : "");
+              return (
+                <div className="ov-li" key={`${x.aId}|${x.bId}`}>
+                  <span className="ov-li__main">
+                    <span className="ov-li__t" dir="auto">
+                      {label}
+                    </span>
+                    <span className="ex-subtle" style={{ fontSize: 12 }}>
+                      {why}
+                    </span>
+                  </span>
+                  <Button variant="secondary" size="sm" onClick={() => open({ k: x.entity === "merchant" ? "mmerge" : "stmerge", id: x.bId, to: x.aId, ok: false })}>
+                    {t.dup.review}
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
-                    icon={m.archived ? <ArchiveRestore className="ex-ic ex-ic--sm" /> : <Archive className="ex-ic ex-ic--sm" />}
-                    onClick={() => run(() => archiveMerchantAction(m.id, !m.archived))}
+                    disabled={pending}
+                    onClick={() =>
+                      start(async () => {
+                        const r = await dismissDuplicateAction(x.entity, x.aId, x.bId);
+                        toast(r.ok ? t.dup.dismissed : c.errors[r.error]);
+                      })
+                    }
                   >
-                    {m.archived ? c.unarchive : c.archive}
+                    {t.dup.dismiss}
                   </Button>
                 </div>
-
-                <div>
-                  <div className="title-sm">{t.aliases}</div>
-                  <p className="ex-help">{t.aliasesHelp}</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    {m.aliases.map((a) => (
-                      <span className="ex-chip" key={a.id}>
-                        <bdi>{a.alias}</bdi>
-                        <Button variant="ghost" size="sm" iconOnly label={t.removeAlias} icon={<X className="ex-ic ex-ic--sm" />} onClick={() => run(() => removeAliasAction(a.id))} />
-                      </span>
-                    ))}
-                    <div className="w-48">
-                      <TextInput value={drafts[`a:${m.id}`] ?? ""} onChange={(v) => setDrafts({ ...drafts, [`a:${m.id}`]: v })} placeholder={t.newAlias} aria-label={t.newAlias} maxLength={80} />
-                    </div>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={!drafts[`a:${m.id}`]?.trim()}
-                      onClick={() => run(() => addAliasAction(m.id, drafts[`a:${m.id}`] ?? ""), () => setDrafts({ ...drafts, [`a:${m.id}`]: "" }))}
-                    >
-                      {c.add}
-                    </Button>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="title-sm">{t.stores}</div>
-                  {m.stores.filter((s) => !s.merged && (showArchived || !s.archived)).length === 0 ? <p className="ex-help">{t.noStores}</p> : null}
-                  <ul>
-                    {m.stores
-                      .filter((s) => !s.merged && (showArchived || !s.archived))
-                      .map((s) => (
-                        <li key={s.id} className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] py-2">
-                          <span className={`flex-1 ${s.archived ? "ex-subtle" : ""}`}>
-                            {s.name}
-                            {s.address ? <span className="ex-subtle body-sm"> · {s.address}</span> : null}
-                          </span>
-                          <Badge tone="outline">{s.kind === "online" ? t.online : t.physical}</Badge>
-                          {s.archived ? <Badge tone="outline">{c.archived}</Badge> : null}
-                          <Button variant="ghost" size="sm" iconOnly label={t.rename} icon={<Pencil className="ex-ic ex-ic--sm" />} onClick={() => setRenaming({ kind: "store", id: s.id, name: s.name, address: s.address ?? "" })} />
-                          <Button variant="ghost" size="sm" iconOnly label={t.moveStore.title} icon={<ArrowRightLeft className="ex-ic ex-ic--sm" />} onClick={() => openDialog({ type: "move-store", storeId: s.id, targetId: activeMerchants.find((x) => x.id !== m.id)?.id ?? "" })} />
-                          <Button variant="ghost" size="sm" iconOnly label={t.mergeStore.title} icon={<Merge className="ex-ic ex-ic--sm" />} onClick={() => openDialog({ type: "merge-store", storeId: s.id, targetId: allStores.find((x) => x.id !== s.id)?.id ?? "" })} />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            iconOnly
-                            label={s.archived ? c.unarchive : c.archive}
-                            icon={s.archived ? <ArchiveRestore className="ex-ic ex-ic--sm" /> : <Archive className="ex-ic ex-ic--sm" />}
-                            onClick={() => run(() => archiveStoreAction(s.id, !s.archived))}
-                          />
-                        </li>
-                      ))}
-                  </ul>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <div className="w-56">
-                      <TextInput value={drafts[`s:${m.id}`] ?? ""} onChange={(v) => setDrafts({ ...drafts, [`s:${m.id}`]: v })} placeholder={t.newStore} aria-label={t.newStore} maxLength={80} />
-                    </div>
-                    <Select
-                      aria-label={t.storeKind}
-                      value={drafts[`k:${m.id}`] ?? "physical"}
-                      onChange={(v) => setDrafts({ ...drafts, [`k:${m.id}`]: v })}
-                      options={[
-                        { key: "physical", label: t.physical },
-                        { key: "online", label: t.online },
-                      ]}
-                    />
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={!drafts[`s:${m.id}`]?.trim()}
-                      onClick={() =>
-                        run(
-                          () => createStoreAction({ merchantId: m.id, name: drafts[`s:${m.id}`] ?? "", kind: (drafts[`k:${m.id}`] as "physical" | "online") ?? "physical" }),
-                          () => setDrafts({ ...drafts, [`s:${m.id}`]: "" }),
-                        )
-                      }
-                    >
-                      {c.add}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </Collapsible>
-          ))}
+              );
+            })}
+          </Section>
         </div>
-      )}
-
-      <ConfirmDialog
-        isOpen={!!renaming}
-        onClose={() => setRenaming(null)}
-        title={t.rename}
-        cancelLabel={c.cancel}
-        confirmLabel={c.save}
-        confirmDisabled={!renaming?.name.trim()}
-        error={dialog ? null : error}
-        onConfirm={async () => {
-          if (!renaming) return;
-          const r =
-            renaming.kind === "merchant"
-              ? await updateMerchantAction(renaming.id, { name: renaming.name })
-              : await updateStoreAction(renaming.id, { name: renaming.name, address: renaming.address?.trim() || null });
-          if (!r.ok) return setError(c.errors[r.error]);
-          setRenaming(null);
-        }}
-      >
-        {renaming ? (
-          <div className="ex-stack">
-            <Field label={t.rename}>
-              <TextInput value={renaming.name} onChange={(v) => setRenaming({ ...renaming, name: v })} maxLength={80} autoFocus />
-            </Field>
-            {renaming.kind === "store" ? (
-              <Field label={t.address} optional={c.optional}>
-                <TextInput value={renaming.address ?? ""} onChange={(v) => setRenaming({ ...renaming, address: v })} maxLength={200} />
-              </Field>
-            ) : null}
+      ) : null}
+      <div className="ex-row" style={{ gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+        <label className="ex-search" style={{ flex: "1 1 240px", maxWidth: 360 }}>
+          <Search className={ic} aria-hidden />
+          <Input className="st-q" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.search} aria-label={t.search} />
+        </label>
+        <span style={{ flex: 1 }} />
+        <Toggle checked={showArchived} onChange={setShowArchived}>
+          {t.showArchived}
+        </Toggle>
+      </div>
+      <div className="ex-card st-tree" style={{ overflow: "hidden" }}>
+        {shown.length ? (
+          shown.flatMap(merchantRow)
+        ) : (
+          <div className="ex-empty">
+            <div className="ex-empty__title">{items.length ? t.noResults : t.empty}</div>
+            {items.length ? <div className="ex-empty__text">{fill(t.noResultsBody, { q: query })}</div> : null}
           </div>
-        ) : null}
-      </ConfirmDialog>
-
-      <ConfirmDialog
-        isOpen={!!dialog}
-        onClose={() => setDialog(null)}
-        title={dialogText.title}
-        cancelLabel={c.cancel}
-        confirmLabel={dialogText.confirm}
-        danger={dialog?.type !== "move-store"}
-        confirmDisabled={!impact || !dialog?.targetId || pending}
-        error={error}
-        description={(dialogText.description ?? "").replace("{name}", dialogMerchant?.name ?? dialogStore?.name ?? "")}
-        impact={
-          impact
-            ? [
-                { label: t.transactionsMoved, to: impact.transactions },
-                { label: t.totalMoved, to: <Amount value={impact.transactionsTotal} t={c.figures} /> },
-                ...(dialog?.type === "merge-merchant" && impact.stores !== undefined ? [{ label: t.mergeMerchant.storesMoved, to: impact.stores }, { label: t.mergeMerchant.aliasKept, to: dialogMerchant?.name ?? "" }] : []),
-              ]
-            : []
-        }
-        onConfirm={confirmDialog}
-      >
-        {dialog ? (
-          <Field label={dialogText.target}>
-            <Select aria-label={dialogText.target} value={dialog.targetId} onChange={retarget} options={targetOptions} />
-          </Field>
-        ) : null}
-      </ConfirmDialog>
+        )}
+      </div>
+      <div className="ex-subtle" style={{ fontSize: 12, marginTop: 8 }}>
+        {t.footnote}
+      </div>
+      {dialog}
     </div>
   );
 }

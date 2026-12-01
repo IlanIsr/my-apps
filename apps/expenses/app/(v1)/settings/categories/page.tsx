@@ -1,14 +1,12 @@
-import { v1Dictionary } from "@/i18n/v1";
-import { v1Session } from "@/lib/v1/session";
-import { ensureDefaultCategories, listCategories } from "@/server/categories";
+import { categoryUsage, ensureDefaultCategories, listCategories } from "@/server/categories";
 
 import { type CategoryItem, CategoriesView } from "../_components/CategoriesView";
+import { settingsContext } from "../_components/load";
 
 export default async function CategoriesSettingsPage() {
-  const { db, ctx, locale } = await v1Session();
-  const t = v1Dictionary(locale);
-  await ensureDefaultCategories(db, ctx);
-  const rows = await listCategories(db, ctx);
+  const s = await settingsContext();
+  await ensureDefaultCategories(s.db, s.ctx);
+  const [rows, usage] = await Promise.all([listCategories(s.db, s.ctx), categoryUsage(s.db, s.ctx)]);
   const items: CategoryItem[] = rows.map((r) => ({
     id: r.id,
     kind: r.kind,
@@ -18,9 +16,11 @@ export default async function CategoriesSettingsPage() {
     icon: r.icon,
     position: r.position,
     fixedVariable: r.fixedVariable,
-    recurringDefault: r.recurringDefault,
+    recurringDefault: r.recurringDefault ?? false,
     archived: r.archivedAt !== null,
     mergedIntoId: r.mergedIntoId,
+    transactions: usage[r.id]?.transactions ?? 0,
+    total: usage[r.id]?.total ?? 0,
   }));
-  return <CategoriesView items={items} t={t.categories} c={t.common} />;
+  return <CategoriesView items={items} t={s.t.categories} {...s.chrome} />;
 }

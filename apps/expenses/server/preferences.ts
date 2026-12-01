@@ -7,7 +7,14 @@ import "server-only";
 import { eq } from "drizzle-orm";
 
 import { userPreferences } from "@/db/fin";
-import { DEFAULT_PREFERENCES, type DeepPartial, PREFERENCES_VERSION, type Preferences, preferencesSchema } from "@/domain/preferences";
+import {
+  DEFAULT_PREFERENCES,
+  type DeepPartial,
+  PREFERENCES_VERSION,
+  type Preferences,
+  preferencesSchema,
+  upgradePreferences,
+} from "@/domain/preferences";
 
 import { type Ctx, type Executor, type FinDb, ServiceError, audit, inTransaction } from "./core";
 
@@ -17,7 +24,7 @@ export { DEFAULT_PREFERENCES, type DeepPartial, type Preferences, preferencesSch
 export async function getPreferences(db: Executor, ctx: Ctx): Promise<Preferences> {
   const [row] = await db.select().from(userPreferences).where(eq(userPreferences.ownerId, ctx.ownerId));
   if (!row) return DEFAULT_PREFERENCES;
-  const parsed = preferencesSchema.safeParse(row.prefs);
+  const parsed = preferencesSchema.safeParse(row.version < PREFERENCES_VERSION ? upgradePreferences(row.prefs) : row.prefs);
   // a stored document that no longer validates falls back to defaults, never crashes a page
   return parsed.success ? parsed.data : DEFAULT_PREFERENCES;
 }
@@ -29,7 +36,7 @@ function merge<T>(base: T, patch: DeepPartial<T>): T {
     if (v === undefined) continue;
     const cur = out[k];
     out[k] =
-      typeof v === "object" && v !== null && !Array.isArray(v) && typeof cur === "object" && cur !== null && k !== "collapsed"
+      typeof v === "object" && v !== null && !Array.isArray(v) && typeof cur === "object" && cur !== null
         ? merge(cur, v as DeepPartial<typeof cur>)
         : v;
   }
@@ -47,6 +54,25 @@ export async function updatePreferences(db: FinDb, ctx: Ctx, patch: DeepPartial<
       .values({ ownerId: ctx.ownerId, version: PREFERENCES_VERSION, prefs: parsed.data })
       .onConflictDoUpdate({ target: userPreferences.ownerId, set: { prefs: parsed.data, version: PREFERENCES_VERSION } });
     await audit(tx, ctx, { entity: "preferences", entityId: ctx.ownerId, action: "update", before, after: parsed.data });
+    return parsed.data;
+  });
+}
+
+/** Replaces whole sections (used by resets: a deep merge could never remove a remembered key). */
+export async function replacePreferenceSections(
+  db: FinDb,
+  ctx: Ctx,
+  sections: Partial<Preferences>,
+): Promise<Preferences> {
+  return inTransaction(db, async (tx) => {
+    const before = await getPreferences(tx, ctx);
+    const parsed = preferencesSchema.safeParse({ ...before, ...sections });
+    if (!parsed.success) throw new ServiceError("invalid", parsed.error.issues[0]?.path.join(".") || "preferences");
+    await tx
+      .insert(userPreferences)
+      .values({ ownerId: ctx.ownerId, version: PREFERENCES_VERSION, prefs: parsed.data })
+      .onConflictDoUpdate({ target: userPreferences.ownerId, set: { prefs: parsed.data, version: PREFERENCES_VERSION } });
+    await audit(tx, ctx, { entity: "preferences", entityId: ctx.ownerId, action: "reset", before, after: parsed.data });
     return parsed.data;
   });
 }

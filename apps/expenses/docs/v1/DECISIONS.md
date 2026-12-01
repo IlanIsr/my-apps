@@ -125,7 +125,8 @@ The cutover is controlled and runs under maintenance mode. Production migrations
 
 **Decision**
 - The user downloads `project/` from the artifact's Files pane to a local folder outside the repo.
-- Until then, the values that only the prototype defines stay **open** (O-001..O-006 below) and are implemented last within their phase.
+- Until then, the values that only the prototype defines stay **open** (O-001..O-006) and are implemented last within their phase.
+- **Closed 2026-12-02:** the user provided the full design source; O-001..O-006 are resolved below.
 
 ## Conflicts between design documents, resolved
 
@@ -160,13 +161,29 @@ The cutover is controlled and runs under maintenance mode. Production migrations
 | T-012 | V1 i18n: component-owned `XxxTexts`, dictionaries `i18n/v1/{fr,en,he}.ts` (`satisfies V1Messages`), locale from preferences (rendered by the server). | The repo's i18n pattern, without the legacy localStorage flash. |
 | T-013 | Sections not built yet show an honest placeholder ("coming in a later step"), never a fake screen. | Never claim unimplemented functionality. |
 
-## Open: requires the prototype source (or a user decision)
+## Resolved from the validated design (2026-12-02)
 
-| # | Topic | Needed by |
-|---|---|---|
-| O-001 | The 6 default dashboard KPIs | Phase 8 |
-| O-002 | The 12 dimensions and 5 metrics of Custom Analysis | Phase 8 |
-| O-003 | The content of the 6 report pages | Phase 10 |
-| O-004 | Projection scenario defaults and their units | Phase 9 |
-| O-005 | The third shopping price reference (spec §19.2 says "historical average"; this is probably settled by the spec) | Phase 6 |
-| O-006 | Display labels for the closing steps | Phase 10 |
+Source: the complete design files (`project/prototype/*.js`, `project/IMPLEMENTATION_REFERENCE.md`), received 2026-12-02 (closes D-009). Where the prototype contradicts a later approved decision, the approved decision wins (noted per item).
+
+| # | Topic | Resolution | Design source | Applied in |
+|---|---|---|---|---|
+| O-001 | Default dashboard KPIs | `net`, `income`, `budget`, `savings`, `flow`, `liquidity`, in that order; six by default, no maximum, at least one kept ("Gardez au moins un indicateur"); only `net` uses the hero size; reset restores the six | IMPL_REF §1.1–1.2, `state.js DEFAULT.kpis` | Phase 8 |
+| O-002 | Custom analysis | 12 dimensions (`category`, `subcategory`, `merchant`, `store`, `payment`, `account`, `card`, `type`, `nature`, `recurrence`, `week`, `weekday`); 5 measures (`sum`, `avg`, `count`, `pct`, `evo` — `evo` forces weekly grouping); 4 visualisations (`bar`, `line`, `donut`, `table`) with the `vizOK` rule (line only when time-based, donut only when not time-based and sum/pct, fallback to bars with its help text). Classifications use the transaction's stored attributes (design U8), never the prototype's demo shortcuts; the selected period is applied (P10) | IMPL_REF §2 | Phase 8 |
+| O-003 | Report pages | The six A4 pages of IMPL_REF §3.2 (1 summary + key observations + closing status; 2 income and expenses; 3 merchants, payment methods, nature; 4 budgets, envelopes, savings; 5 financial position and commitments; 6 projections, data quality and closing notes), with the §3.1 document rules and the `RPS` sentences (Appendix A). The email says "6 pages" (design U7 corrected) | IMPL_REF §3, Appendix A | Phase 10 |
+| O-004 | Projection defaults | Horizon 6 (3/6/12), scenario `realistic`, method `avg3` (`avg6`, `med3`), `exclOneOff` (non-recurring expenses above 500 ₪ excluded from the average), variable expenses −8 / 0 / +12 %, unconfirmed income +2 / 0 / −5 %, at least 2 complete months, partial months excluded (`prorata` optional); whole percentages −99..99. **The settings are authoritative** (U3): `incGrowth` applies to unconfirmed income only; the prototype's ×0.97 salary rule and the "−6 % / moyenne / +10 %" panel text are dropped. Fixed amounts, loan payments and known instalments never depend on the scenario. **One projection engine** feeds the screen and the report (U4); deferred card debits come from real settlements; the intra-month low point is computed from dated flows, never displayed as a constant (U2). Net flow follows spec §22.1 (U5) | IMPL_REF §4, U2–U5 | Phase 9 (U4/U5 to be confirmed by the user at the Phase 9 checkpoint) |
+| O-005 | Third price reference | The three references are `regular` (non-promotional price), `latest` (latest observed) and `avg` (**historical average price**) — matches spec §19.2 | `com-model.js PRICE_REFS` | Phase 6 |
+| O-006 | Closing labels | Month states `open` Ouvert, `progress` Clôture en cours, `closed` Clôturé, `closed_lim` Clôturé avec limites acquittées, `revalidate` À revalider, plus "Non clôturable" for a partial-history month; step states done / auto / block / warn / ack / todo / opt / after / off / failed with their FR labels; the 16 design steps keep their labels, and the approved 18-step sequence (C-08) adds report generation and sending as their own steps | IMPL_REF §5.1–5.2 | Phase 10 |
+
+### Settings: prototype vs approved decisions (Phase 2 audit, 2026-12-02)
+
+| # | Prototype | Implemented | Why |
+|---|---|---|---|
+| S-01 | Preferences stored per device ("sur cet appareil") | Stored per user in the database, rendered by the server | T-011: no flash at load, same settings on every device |
+| S-02 | Card debit day changed in place | Card debit configuration versioned by effective month (current / next / chosen) | Spec §11.4 (approved) |
+| S-03 | Register sort: date or amount, descending | Six sorts (date, amount, category; both directions) and group by merchant too | C-06 (spec §24) |
+| S-04 | Shortcut "M" for privacy in the prototype banner | `h` (design `SHORTCUTS` table, the authoritative list); `n` and `/` arrive with the register (Phase 3) | Design SHORTCUTS |
+| S-05 | All nine settings groups listed | Only groups whose pages exist are listed; the others appear with their phase | T-013: never a dead link or fake page |
+| S-06 | Balances column and "first declared balance" in the account dialog | Not shown until balance snapshots exist | Phase 4 (balances) |
+| S-07 | "Recatégoriser en masse", "Tester la saisie rapide", transaction-count links to the register | Not shown until the register exists | Phase 3 |
+| S-08 | Prélèvement / Virement listed as payment methods | Bank transfers and direct debits are transaction kinds of the register, not stored methods | Phase 3 (transaction model) |
+| S-09 | Mobile eye button cycles off → standard → strict | Eye toggles at the chosen eye level; its menu switches the level (same as desktop) | Spec §30 two-control model, one behaviour on every screen |

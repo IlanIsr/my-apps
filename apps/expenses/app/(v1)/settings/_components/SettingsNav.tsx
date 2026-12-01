@@ -1,84 +1,95 @@
 "use client";
 
 /**
- * Settings navigation (design §6): groups with their pages, searchable by
- * title, description and keywords. Only pages that exist are listed — a
- * group appears once one of its pages is built.
+ * Settings navigation (design `sNav`): searchable (titles, descriptions,
+ * keywords, group names), groups collapsible with their pages; the current
+ * page's group is open.
  */
 
-import { Search } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
 
-import { TextInput } from "../../_ui/controls";
+import { Button } from "@repo/ui/button";
+import { Input } from "@repo/ui/input";
 
-export const SETTINGS_PAGES = [
-  { group: "general", key: "general", href: "/settings/general" },
-  { group: "references", key: "categories", href: "/settings/categories" },
-  { group: "references", key: "merchants", href: "/settings/merchants" },
-  { group: "references", key: "accounts", href: "/settings/accounts" },
-] as const;
-
-export type SettingsGroup = (typeof SETTINGS_PAGES)[number]["group"];
-export type SettingsPage = (typeof SETTINGS_PAGES)[number]["key"];
+import { SETTINGS_GROUPS, SETTINGS_PAGES, type SettingsGroup, type SettingsPage } from "./registry";
 
 export interface SettingsNavTexts {
   title: string;
   search: string;
   noResults: string;
+  back: string;
   groups: Record<SettingsGroup, string>;
   pages: Record<SettingsPage, { title: string; description: string; keywords: string }>;
 }
 
-function norm(s: string) {
-  return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
+const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 export function SettingsNav({ t }: { t: SettingsNavTexts }) {
   const pathname = usePathname();
   const [query, setQuery] = useState("");
-  const pages = useMemo(() => {
+  const [open, setOpen] = useState<Partial<Record<SettingsGroup, boolean>>>({});
+  const current = SETTINGS_PAGES.find((p) => pathname.startsWith(p.href));
+  const hits = useMemo(() => {
     const q = norm(query.trim());
+    if (!q) return null;
     return SETTINGS_PAGES.filter((p) => {
-      if (!q) return true;
-      const text = t.pages[p.key];
-      return norm(`${text.title} ${text.description} ${text.keywords} ${t.groups[p.group]}`).includes(q);
+      const x = t.pages[p.key];
+      return norm(`${x.title} ${x.description} ${x.keywords} ${t.groups[p.group]}`).includes(q);
     });
   }, [query, t]);
-  const groups = [...new Set(pages.map((p) => p.group))];
+  const groups = SETTINGS_GROUPS.filter((g) => SETTINGS_PAGES.some((p) => p.group === g.key));
+
   return (
-    <nav aria-label={t.title} className="ex-stack">
-      <h2 className="title-md">{t.title}</h2>
-      <div className="ex-search">
+    <nav className="ov-setnav st-nav" aria-label={t.title}>
+      <label className="ex-search" style={{ marginBottom: 10, minWidth: 0 }}>
         <Search className="ex-ic ex-ic--sm" aria-hidden />
-        <TextInput value={query} onChange={setQuery} placeholder={t.search} aria-label={t.search} inputMode="search" />
-      </div>
-      {groups.length === 0 ? <p className="ex-muted body-sm">{t.noResults}</p> : null}
-      {groups.map((g) => (
-        <div key={g}>
-          <div className="label ex-subtle mb-1">{t.groups[g]}</div>
-          <ul className="ex-stack" style={{ gap: "var(--space-1)" }}>
-            {pages
-              .filter((p) => p.group === g)
-              .map((p) => {
-                const active = pathname.startsWith(p.href);
-                return (
-                  <li key={p.key}>
-                    <Link
-                      href={p.href}
-                      aria-current={active ? "page" : undefined}
-                      className={`block rounded-[var(--radius-sm)] px-3 py-2 ${active ? "bg-[var(--brand-soft)] text-[var(--brand-ink)]" : "hover:bg-[var(--surface-hover)]"}`}
-                    >
-                      <div className="body-strong">{t.pages[p.key].title}</div>
-                      <div className="caption ex-subtle">{t.pages[p.key].description}</div>
+        <Input className="st-q" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.search} aria-label={t.search} />
+      </label>
+      {hits ? (
+        hits.length ? (
+          <div className="st-hits">
+            {hits.map((p) => (
+              <Link key={p.key} href={p.href} className="ov-setnav__i" onClick={() => setQuery("")}>
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ display: "block" }}>{t.pages[p.key].title}</span>
+                  <span className="ex-subtle" style={{ fontSize: 11 }}>
+                    {t.groups[p.group]}
+                  </span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="ex-subtle" style={{ fontSize: 13, padding: 8 }}>
+            {t.noResults.replace("{q}", query)}
+          </div>
+        )
+      ) : (
+        groups.map(({ key, icon: Icon }) => {
+          const isOpen = open[key] ?? (current ? current.group === key : key === "general");
+          return (
+            <div className="st-navgrp" key={key}>
+              <Button className="ov-setnav__i" aria-expanded={isOpen} onPress={() => setOpen({ ...open, [key]: !isOpen })}>
+                <Icon className="ex-ic ex-ic--sm" aria-hidden />
+                <span style={{ flex: 1 }}>{t.groups[key]}</span>
+                <ChevronDown className="ex-ic ex-ic--sm st-chev" aria-hidden />
+              </Button>
+              {isOpen ? (
+                <div className="st-navsub">
+                  {SETTINGS_PAGES.filter((p) => p.group === key).map((p) => (
+                    <Link key={p.key} href={p.href} className="st-navlink" aria-current={current?.key === p.key ? "page" : "false"}>
+                      {t.pages[p.key].title}
                     </Link>
-                  </li>
-                );
-              })}
-          </ul>
-        </div>
-      ))}
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          );
+        })
+      )}
     </nav>
   );
 }
