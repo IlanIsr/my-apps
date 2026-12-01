@@ -1,0 +1,4 @@
+/** V1 financial schema (Postgres schema `fin`). */
+export * from "./core";
+export * from "./transactions";
+export * from "./audit";

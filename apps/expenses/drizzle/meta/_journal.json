@@ -85,6 +85,20 @@
       "when": 1796072523764,
       "tag": "0011_more_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796133902578,
+      "tag": "0012_fin_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796133911218,
+      "tag": "0013_fin_triggers",
+      "breakpoints": true
     }
   ]
 }

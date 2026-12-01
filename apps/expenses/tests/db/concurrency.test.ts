@@ -1,0 +1,174 @@
+/**
+ * Real Neon Postgres: migrations from scratch, the production drivers,
+ * atomicity and concurrent mutations. Run with `pnpm --filter expenses test:db`.
+ * Skipped when no guarded test database is configured.
+ */
+import { type PoolClient, Pool, neon } from "@neondatabase/serverless";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { resetTestDatabase, testDatabaseUrl } from "../support/neon-test";
+
+const url = testDatabaseUrl();
+const suite = url ? describe : describe.skip;
+
+let pool: Pool;
+let n = 0;
+const owner = () => `dbtest_${Date.now().toString(36)}_${++n}`;
+
+async function one<T>(c: Pool | PoolClient, sql: string, params: unknown[] = []): Promise<T> {
+  return (await c.query(sql, params)).rows[0] as T;
+}
+const id = async (c: Pool | PoolClient, sql: string, params: unknown[] = []) => (await one<{ id: string }>(c, sql, params)).id;
+
+async function seedExpense(o: string, amount: number) {
+  const c = await pool.connect();
+  try {
+    await c.query("BEGIN");
+    const cat = await id(c, "insert into fin.categories (owner_id, kind, name) values ($1,'expense','C') returning id", [o]);
+    const t = await id(c, "insert into fin.transactions (owner_id, kind, date, amount) values ($1,'expense','2026-11-10',$2) returning id", [o, amount]);
+    await c.query("insert into fin.transaction_allocations (owner_id, transaction_id, category_id, amount) values ($1,$2,$3,$4)", [o, t, cat, amount]);
+    await c.query("COMMIT");
+    return { t, cat };
+  } finally {
+    c.release();
+  }
+}
+
+suite("real Postgres (Neon test branch)", () => {
+  beforeAll(async () => {
+    await resetTestDatabase(url!);
+    pool = new Pool({ connectionString: url!, max: 6 });
+  }, 180_000);
+
+  afterAll(async () => {
+    await pool?.end();
+  });
+
+  it("applies every migration from scratch", async () => {
+    const r = await one<{ n: number }>(pool, "select count(*)::int n from information_schema.tables where table_schema = 'fin'");
+    expect(r.n).toBe(12);
+  });
+
+  it("neon-http batch is atomic: one failing statement rolls back the others", async () => {
+    const o = owner();
+    const sql = neon(url!);
+    await expect(
+      sql.transaction([
+        sql`insert into fin.accounts (owner_id, name, type) values (${o}, 'A', 'bank')`,
+        sql`insert into fin.accounts (owner_id, name, type) values (${o}, 'B', 'not-a-type')`,
+      ]),
+    ).rejects.toThrow(/accounts_type_ck/);
+    const r = await one<{ n: number }>(pool, "select count(*)::int n from fin.accounts where owner_id = $1", [owner()]);
+    expect(r.n).toBe(0);
+    const mine = await sql`select count(*)::int as n from fin.accounts where owner_id = ${o}`;
+    expect(mine[0]!.n).toBe(0);
+  });
+
+  it("deferred aggregate checks hold under concurrent settlements on the same transaction", async () => {
+    const o = owner();
+    const { t } = await seedExpense(o, 300);
+    const a = await pool.connect();
+    const b = await pool.connect();
+    try {
+      await a.query("BEGIN");
+      await b.query("BEGIN");
+      await a.query("insert into fin.transaction_settlements (owner_id, transaction_id, date, amount, status) values ($1,$2,'2026-11-20',200,'expected')", [o, t]);
+      // B blocks on the transaction row lock taken by A's trigger
+      const bInsert = b.query("insert into fin.transaction_settlements (owner_id, transaction_id, date, amount, status) values ($1,$2,'2026-11-21',200,'expected')", [o, t]);
+      await new Promise((r) => setTimeout(r, 300));
+      await a.query("COMMIT");
+      await bInsert;
+      await expect(b.query("COMMIT")).rejects.toThrow(/settlements-total/);
+    } finally {
+      await b.query("ROLLBACK").catch(() => {});
+      a.release();
+      b.release();
+    }
+    const total = await one<{ s: string }>(pool, "select coalesce(sum(amount),0)::text s from fin.transaction_settlements where transaction_id = $1", [t]);
+    expect(Number(total.s)).toBe(200);
+  });
+
+  it("concurrent refunds can never exceed the purchase", async () => {
+    const o = owner();
+    const { t: purchase } = await seedExpense(o, 1000);
+    const refund = () => id(pool, "insert into fin.transactions (owner_id, kind, date, amount) values ($1,'refund','2026-11-25',600) returning id", [o]);
+    const [r1, r2] = await Promise.all([refund(), refund()]);
+    const link = async (r: string) => {
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("insert into fin.transaction_links (owner_id, from_id, from_kind, to_id, to_kind, type) values ($1,$2,'refund',$3,'expense','refund_of')", [o, r, purchase]);
+        await new Promise((res) => setTimeout(res, 200));
+        await c.query("COMMIT");
+        return "ok";
+      } catch (e) {
+        await c.query("ROLLBACK").catch(() => {});
+        return String((e as Error).message);
+      } finally {
+        c.release();
+      }
+    };
+    const results = await Promise.all([link(r1), link(r2)]);
+    expect(results.filter((x) => x === "ok")).toHaveLength(1);
+    expect(results.find((x) => x !== "ok")).toMatch(/link-total-exceeds-purchase/);
+  });
+
+  it("concurrent category moves cannot create a third level", async () => {
+    const o = owner();
+    const cat = (name: string) => id(pool, "insert into fin.categories (owner_id, kind, name) values ($1,'expense',$2) returning id", [o, name]);
+    const [p, q, x] = await Promise.all([cat("P"), cat("Q"), cat("X")]);
+    const move = async (child: string, parent: string) => {
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("update fin.categories set parent_id = $1 where id = $2", [parent, child]);
+        await new Promise((res) => setTimeout(res, 200));
+        await c.query("COMMIT");
+        return "ok";
+      } catch (e) {
+        await c.query("ROLLBACK").catch(() => {});
+        return String((e as Error).message);
+      } finally {
+        c.release();
+      }
+    };
+    // X under P, and concurrently P under Q: together they would make Q > P > X
+    const results = await Promise.all([move(x, p), move(p, q)]);
+    expect(results.filter((r) => r === "ok")).toHaveLength(1);
+    const depth = await one<{ n: number }>(
+      pool,
+      "select count(*)::int n from fin.categories c join fin.categories p on p.id = c.parent_id where c.owner_id = $1 and p.parent_id is not null",
+      [o],
+    );
+    expect(depth.n).toBe(0);
+  });
+
+  it("concurrent child changes each bump the transaction revision", async () => {
+    const o = owner();
+    const { t } = await seedExpense(o, 500);
+    const before = await one<{ revision: number }>(pool, "select revision from fin.transactions where id = $1", [t]);
+    await Promise.all([
+      pool.query("update fin.transaction_allocations set label = 'a' where transaction_id = $1", [t]),
+      pool.query("insert into fin.transaction_settlements (owner_id, transaction_id, date, amount, status) values ($1,$2,null,100,'expected')", [o, t]),
+    ]);
+    const after = await one<{ revision: number }>(pool, "select revision from fin.transactions where id = $1", [t]);
+    expect(after.revision).toBe(before.revision + 2);
+  });
+
+  it("owner isolation holds on the production driver", async () => {
+    const a = owner();
+    const b = owner();
+    const { cat } = await seedExpense(a, 100);
+    const c = await pool.connect();
+    try {
+      await c.query("BEGIN");
+      const t = await id(c, "insert into fin.transactions (owner_id, kind, date, amount) values ($1,'expense','2026-11-10',100) returning id", [b]);
+      await expect(
+        c.query("insert into fin.transaction_allocations (owner_id, transaction_id, category_id, amount) values ($1,$2,$3,100)", [b, t, cat]),
+      ).rejects.toThrow(/allocations_category_fk/);
+    } finally {
+      await c.query("ROLLBACK").catch(() => {});
+      c.release();
+    }
+  });
+});

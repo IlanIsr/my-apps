@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+
+import { createTestDb } from "../support/pglite";
+
+describe("migrations", () => {
+  it("apply from scratch, including the fin schema and its triggers", async () => {
+    const { client } = await createTestDb();
+    const tables = await client.query<{ table_name: string }>(
+      "select table_name from information_schema.tables where table_schema = 'fin' order by 1",
+    );
+    expect(tables.rows.map((r) => r.table_name)).toEqual([
+      "accounts", "audit_log", "cards", "categories", "commitments", "merchant_aliases", "merchants",
+      "stores", "transaction_allocations", "transaction_links", "transaction_settlements", "transactions",
+    ]);
+    const triggers = await client.query<{ n: number }>(
+      "select count(*)::int as n from information_schema.triggers where trigger_schema = 'fin'",
+    );
+    expect(triggers.rows[0]!.n).toBeGreaterThan(15);
+  });
+});

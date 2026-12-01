@@ -1,0 +1,228 @@
+/**
+ * V1 financial schema — reference entities (Postgres schema `fin`).
+ *
+ * The V1 model lives in its own Postgres schema next to the legacy `public`
+ * tables, which stay untouched until the cutover restore reads them
+ * (docs/v1/PLAN.md, Phase 12–13).
+ *
+ * Owner isolation is structural: every table has `owner_id` (the Clerk user
+ * id) and a `UNIQUE (owner_id, id)`; every relationship is a composite
+ * foreign key `(owner_id, x_id) → x (owner_id, id)`, so a row can never point
+ * at another user's row, whatever the application code does.
+ */
+
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  date,
+  foreignKey,
+  index,
+  integer,
+  pgSchema,
+  smallint,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+
+export const fin = pgSchema("fin");
+
+export const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+/** A business date (Postgres DATE, read and written as "YYYY-MM-DD"). */
+export const day = (name: string) => date(name, { mode: "string" });
+
+/**
+ * Columns every owned table starts with. `updated_at` is maintained by the
+ * `fin.touch_updated_at` trigger on every UPDATE (whatever the writer: app,
+ * CLI or SQL), so it can never be forgotten by a code path.
+ */
+export const ownedColumns = () => ({
+  id: uuid("id").primaryKey().defaultRandom(),
+  ownerId: text("owner_id").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+export type CategoryKind = "expense" | "income";
+export type FixedVariable = "fixed" | "variable";
+
+/**
+ * Two-level category tree (spec §10.1). The `fin.check_category_tree`
+ * trigger enforces, on INSERT and UPDATE: depth ≤ 2 (a parent has no parent,
+ * a category with children gets no parent), a child has its parent's kind
+ * (and a parent's kind cannot change under its children), hence no cycle.
+ * Merges: `fin.check_merge_target` — no self-merge, the target is not itself
+ * merged, and a row others are merged into cannot be merged (chains of
+ * length 1, no cycles).
+ */
+export const categories = fin.table(
+  "categories",
+  {
+    ...ownedColumns(),
+    parentId: uuid("parent_id"),
+    kind: text("kind").$type<CategoryKind>().notNull(),
+    /** Default category key (translated until renamed); null for user-created ones. */
+    defaultKey: text("default_key"),
+    name: text("name"),
+    icon: text("icon").notNull().default("•"),
+    position: integer("position").notNull().default(0),
+    /** Default nature for new transactions (overridable per transaction). */
+    fixedVariable: text("fixed_variable").$type<FixedVariable>(),
+    /** Merged categories are archived with a pointer to their target (spec §12). */
+    mergedIntoId: uuid("merged_into_id"),
+    archivedAt: ts("archived_at"),
+  },
+  (t) => [
+    unique("categories_owner_id_uq").on(t.ownerId, t.id),
+    uniqueIndex("categories_owner_default_key_uq").on(t.ownerId, t.defaultKey).where(sql`${t.defaultKey} IS NOT NULL`),
+    foreignKey({ columns: [t.ownerId, t.parentId], foreignColumns: [t.ownerId, t.id], name: "categories_parent_fk" }),
+    foreignKey({ columns: [t.ownerId, t.mergedIntoId], foreignColumns: [t.ownerId, t.id], name: "categories_merged_fk" }),
+    check("categories_kind_ck", sql`${t.kind} IN ('expense','income')`),
+    check("categories_fixed_variable_ck", sql`${t.fixedVariable} IS NULL OR ${t.fixedVariable} IN ('fixed','variable')`),
+    check("categories_not_own_parent_ck", sql`${t.parentId} IS NULL OR ${t.parentId} <> ${t.id}`),
+    check("categories_not_merged_into_self_ck", sql`${t.mergedIntoId} IS NULL OR ${t.mergedIntoId} <> ${t.id}`),
+    index("categories_owner_idx").on(t.ownerId),
+  ],
+);
+
+export type AccountType = "bank" | "cash" | "savings" | "cibus" | "other";
+
+/** A financial account: its balance is declared by the user (spec §11). */
+export const accounts = fin.table(
+  "accounts",
+  {
+    ...ownedColumns(),
+    name: text("name").notNull(),
+    type: text("type").$type<AccountType>().notNull(),
+    position: integer("position").notNull().default(0),
+    archivedAt: ts("archived_at"),
+  },
+  (t) => [
+    unique("accounts_owner_id_uq").on(t.ownerId, t.id),
+    check("accounts_type_ck", sql`${t.type} IN ('bank','cash','savings','cibus','other')`),
+    index("accounts_owner_idx").on(t.ownerId),
+  ],
+);
+
+export type DebitType = "immediate" | "deferred";
+
+/** A payment card, attached to the account it is debited from. Last four digits only. */
+export const cards = fin.table(
+  "cards",
+  {
+    ...ownedColumns(),
+    accountId: uuid("account_id").notNull(),
+    name: text("name").notNull(),
+    last4: text("last4"),
+    debitType: text("debit_type").$type<DebitType>().notNull(),
+    /** Day of the month a deferred card is debited (1–31, clamped to the month). */
+    debitDay: smallint("debit_day"),
+    archivedAt: ts("archived_at"),
+  },
+  (t) => [
+    unique("cards_owner_id_uq").on(t.ownerId, t.id),
+    unique("cards_owner_id_account_uq").on(t.ownerId, t.id, t.accountId),
+    foreignKey({ columns: [t.ownerId, t.accountId], foreignColumns: [accounts.ownerId, accounts.id], name: "cards_account_fk" }),
+    check("cards_last4_ck", sql`${t.last4} IS NULL OR ${t.last4} ~ '^[0-9]{4}$'`),
+    check("cards_debit_type_ck", sql`${t.debitType} IN ('immediate','deferred')`),
+    // explicit NULL handling: `NULL BETWEEN 1 AND 31` is NULL, which a CHECK would accept
+    check(
+      "cards_debit_day_ck",
+      sql`(${t.debitType} = 'deferred' AND ${t.debitDay} IS NOT NULL AND ${t.debitDay} >= 1 AND ${t.debitDay} <= 31) OR (${t.debitType} = 'immediate' AND ${t.debitDay} IS NULL)`,
+    ),
+    index("cards_owner_idx").on(t.ownerId),
+  ],
+);
+
+/** A commercial entity or brand (Rami Levy). */
+export const merchants = fin.table(
+  "merchants",
+  {
+    ...ownedColumns(),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    defaultCategoryId: uuid("default_category_id"),
+    mergedIntoId: uuid("merged_into_id"),
+    archivedAt: ts("archived_at"),
+  },
+  (t) => [
+    unique("merchants_owner_id_uq").on(t.ownerId, t.id),
+    foreignKey({ columns: [t.ownerId, t.defaultCategoryId], foreignColumns: [categories.ownerId, categories.id], name: "merchants_category_fk" }),
+    foreignKey({ columns: [t.ownerId, t.mergedIntoId], foreignColumns: [t.ownerId, t.id], name: "merchants_merged_fk" }),
+    check("merchants_not_merged_into_self_ck", sql`${t.mergedIntoId} IS NULL OR ${t.mergedIntoId} <> ${t.id}`),
+    index("merchants_owner_key_idx").on(t.ownerId, t.nameKey),
+  ],
+);
+
+/** Other names a merchant appears under (languages, statement labels). */
+export const merchantAliases = fin.table(
+  "merchant_aliases",
+  {
+    ...ownedColumns(),
+    merchantId: uuid("merchant_id").notNull(),
+    alias: text("alias").notNull(),
+    aliasKey: text("alias_key").notNull(),
+    /** "user" = explicitly confirmed; "legacy" = imported from the old learned rules. */
+    source: text("source").$type<"user" | "legacy" | "import">().notNull().default("user"),
+  },
+  (t) => [
+    unique("merchant_aliases_owner_id_uq").on(t.ownerId, t.id),
+    unique("merchant_aliases_owner_key_uq").on(t.ownerId, t.aliasKey),
+    check("merchant_aliases_source_ck", sql`${t.source} IN ('user','legacy','import')`),
+    foreignKey({ columns: [t.ownerId, t.merchantId], foreignColumns: [merchants.ownerId, merchants.id], name: "merchant_aliases_merchant_fk" }).onDelete("cascade"),
+  ],
+);
+
+export type StoreKind = "physical" | "online";
+
+/** A specific point of sale of one merchant (Rami Levy · Talpiot). Never invented. */
+export const stores = fin.table(
+  "stores",
+  {
+    ...ownedColumns(),
+    merchantId: uuid("merchant_id").notNull(),
+    name: text("name").notNull(),
+    nameKey: text("name_key").notNull(),
+    kind: text("kind").$type<StoreKind>().notNull().default("physical"),
+    mergedIntoId: uuid("merged_into_id"),
+    archivedAt: ts("archived_at"),
+  },
+  (t) => [
+    unique("stores_owner_id_uq").on(t.ownerId, t.id),
+    // lets a transaction's (store, merchant) pair be checked by one composite FK
+    unique("stores_owner_id_merchant_uq").on(t.ownerId, t.id, t.merchantId),
+    foreignKey({ columns: [t.ownerId, t.merchantId], foreignColumns: [merchants.ownerId, merchants.id], name: "stores_merchant_fk" }),
+    foreignKey({ columns: [t.ownerId, t.mergedIntoId], foreignColumns: [t.ownerId, t.id], name: "stores_merged_fk" }),
+    check("stores_not_merged_into_self_ck", sql`${t.mergedIntoId} IS NULL OR ${t.mergedIntoId} <> ${t.id}`),
+    check("stores_kind_ck", sql`${t.kind} IN ('physical','online')`),
+    index("stores_owner_merchant_idx").on(t.ownerId, t.merchantId),
+  ],
+);
+
+export type CommitmentType = "loan" | "debt" | "receivable" | "installment";
+
+/** Loans, personal debts, receivables and instalment purchases (spec §12). Details grow in Phase 4. */
+export const commitments = fin.table(
+  "commitments",
+  {
+    ...ownedColumns(),
+    type: text("type").$type<CommitmentType>().notNull(),
+    name: text("name").notNull(),
+    counterparty: text("counterparty"),
+    startDate: day("start_date"),
+    expectedEndDate: day("expected_end_date"),
+    archivedAt: ts("archived_at"),
+    closed: boolean("closed").notNull().default(false),
+  },
+  (t) => [
+    unique("commitments_owner_id_uq").on(t.ownerId, t.id),
+    unique("commitments_owner_id_type_uq").on(t.ownerId, t.id, t.type),
+    check("commitments_type_ck", sql`${t.type} IN ('loan','debt','receivable','installment')`),
+    check("commitments_dates_ck", sql`${t.expectedEndDate} IS NULL OR ${t.startDate} IS NULL OR ${t.expectedEndDate} >= ${t.startDate}`),
+    index("commitments_owner_idx").on(t.ownerId),
+  ],
+);

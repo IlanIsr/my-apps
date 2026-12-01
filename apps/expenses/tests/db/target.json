@@ -1,0 +1,7 @@
+{
+  "comment": "The only database the integration-db tests may touch (and reset). Not a secret.",
+  "projectId": "long-cherry-36568461",
+  "branchId": "br-bitter-pond-b939b4o1",
+  "endpointId": "ep-restless-dust-b9xm02l9",
+  "forbiddenEndpointIds": ["ep-mute-waterfall-b9kkr2sz", "ep-spring-butterfly-b9m5z9i5"]
+}

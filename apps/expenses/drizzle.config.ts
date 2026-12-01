@@ -24,7 +24,7 @@ if (!url && !process.argv.includes("generate")) {
 }
 
 export default defineConfig({
-  schema: "./db/schema.ts",
+  schema: ["./db/schema.ts", "./db/fin/index.ts"],
   out: "./drizzle",
   dialect: "postgresql",
   dbCredentials: {
