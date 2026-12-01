@@ -9,9 +9,10 @@ The continuation point for every session; update it at the end of each work bloc
 
 | Phase | Status |
 |---|---|
-| 0: Audit and preparation | ✅ done, except the prototype download (D-009) |
-| 1: Financial foundations | 🟡 core done; remaining work is listed below |
-| 2–13 | ⬜ |
+| 0: Audit and preparation | ✅ done (design source received 2026-12-02, D-009 closed) |
+| 1: Financial foundations | ✅ approved and closed by the user |
+| 2: Settings and references | ✅ complete — awaiting the user's approval of the completion report (2026-12-02) |
+| 3–13 | ⬜ — Phase 3 does not start before that approval |
 
 ## Phase 0: audit and preparation (done)
 
@@ -67,40 +68,46 @@ Services:
 
 **Tests:** 158 green. Unit: money, dates, allocation, accounting. PGlite: migrations, about 37 database invariants, the services and cross-tenant isolation. Real Neon: migrations from scratch, neon-http batch atomicity, concurrent settlements, refunds, category moves, revision bumps, isolation on the production driver.
 
-**Remaining in Phase 1**
-- The production DB client: a `neon-serverless` Pool for services (`db/fin-client.ts`), while the legacy `db/client.ts` keeps serving the legacy UI.
-- An update-transaction service (with revisions); posting extraction for a period (`postingsForRange`).
-- Reference services: categories, accounts, cards, merchants and stores. These start Phase 2.
+**Closed (approved by the user):** production fin client (`db/fin-client.ts`, Pool), atomic update service with stale-revision protection, period postings (`postingsForRange`).
 
-## Phase 2 — settings and references
+## Phase 2 — settings and references (complete, awaiting approval)
 
-**Done**
-- Domain: `config-history.ts` (versions by effective month, change modes current/next/custom, retroactive months), `references.ts` (name keys, default categories incl. income + financial fees), `format.ts` (money/percent/dates per locale, exact, no bidi marks), `preferences.ts` (schema + defaults, client-safe).
-- Schema `0014_fin_references`, `0015_fin_references_more`: card debit config only in `card_config_versions`; `user_preferences`; one active merchant per name, one active store per name per merchant; store address; joint accounts; transactions follow a moved store (FK `ON UPDATE CASCADE`).
-- Services (all owner-scoped, audited, previews + stale checks for merges/moves): categories, merchants/aliases/stores, accounts/cards, preferences.
-- UI foundation (T-008…T-013): route groups `(legacy)` / `(v1)`, design tokens + approved component CSS scoped to `html.ex-app`, IBM Plex fonts, server-rendered theme/language/direction/privacy, privacy-aware `Amount`/`Percent`/`Sensitive`, shell (3 tabs, À vérifier, privacy eye + level menu, settings, mobile tab bar), HeroUI controls in `ex-*` dress, ConfirmDialog with impact rows, Collapsible, Alert, EmptyState.
-- Settings pages: Général, Catégories, Commerçants et magasins, Comptes et cartes — FR/EN/HE.
-- Tests: 209 green (unit, PGlite, real Neon).
+**Foundations (first cut, commits 8458481 / e5611d5)**
+- Domain: `config-history.ts`, `references.ts`, `format.ts`, `preferences.ts`; schema `0014`, `0015`; owner-scoped, audited services with previews and stale checks; route groups `(legacy)` / `(v1)`, design tokens and component CSS, server-rendered theme / language / direction / privacy.
 
-**E2E infrastructure (user approval 2026-12-01)**
-- Neon branch `e2e` (`br-round-bread-b9qm7pvx`, endpoint `ep-plain-breeze-b9ukqsty`, created schema-only), guarded by `tests/e2e/target.json` (exact endpoint match; main, preprod and test endpoints forbidden) and refusing anything but Clerk `sk_test_`/`pk_test_` keys. URL in git-ignored `.env.e2e.local`.
-- `playwright.config.ts`: dedicated `next dev` on :3014 with `DATABASE_URL` = e2e branch; projects desktop + mobile (Pixel 7). `pnpm --filter expenses test:e2e`.
-- `tests/e2e/global.setup.ts`: resets the e2e branch (drop schemas, apply every migration) and gets-or-creates the Clerk dev test user by `external_id` (`expenses-e2e-playwright`) — idempotent; `clerkSetup()` testing token. No change to application auth.
-- `tests/e2e/settings.spec.ts`: privacy level saved + server-rendered, language switch FR→EN→HE→FR, sub-category stored under its parent, merchant + Hebrew alias + store, account + deferred card with its debit configuration, mobile tab bar — each asserts the stored rows.
-- **Blocked:** the Clerk development instance is social-only (Google/Apple), so a test user can have no email/username, and Clerk refuses a sign-in ticket for a user without an identifier ("The given token doesn't have an associated identification"). Needs the user to enable one identifier (email, or username) in the **development** instance only — then the setup attaches it to the test user and the journeys run.
+**Prototype parity (2026-12-02, commit 81a1065)** — audit of the Settings screens against `project/prototype` (desktop, mobile, RTL, themes, privacy, interactions); decisions S-01…S-09 in DECISIONS.md
+- O-001…O-006 resolved from the design source (DECISIONS.md); U4/U5 (one projection engine for screen and report, net-flow definition) to be confirmed at the Phase 9 checkpoint.
+- Design screen CSS generated from the prototype (`scripts/build-design-css.ts` → `app/(v1)/ex/screens.css`, real breakpoints instead of the prototype frame); real-page overrides in `v1.css` (fixed mobile tab bar, mobile top bar, inline icons, toggle-group selected state, HeroUI switch row).
+- Shell: desktop header and the design's mobile top bar; eye toggles at the eye level, its menu switches the level; shortcuts `h` and `g`→`t` (guarded); `is-typing` hides the tab bar.
+- Settings frame: nine-group registry, searchable collapsible nav, breadcrumbs + icon + change-kind tag with definition, mobile list-first with back link.
+- General: auto-save with toasts, eye level + start-up behaviour, decimals auto/always, entry defaults (type, payment chips, category, account), register defaults, sections mode + reset, shortcuts on/off with the key table, freshness with order rules, « Tout réinitialiser ».
+- Categories: list + editor pages; archive cascade; merge dialog with impact table, reason and explicit checkbox; usage counts; the design's 24 icons.
+- Merchants: duplicates review (`domain/duplicates.ts`, dismissals remembered — table `dismissed_duplicates`), search, tree, merchant editor (aliases saved in one transaction — `saveMerchant`), store editor (address rule, no fictitious store), merge / move / archive dialogs.
+- Accounts: institution, last 4 digits, liquidity; cards with required last 4, debit day 1–28, versioned config with effective month; payment methods (`payment_methods`); default sources.
+- Preferences v2 (upgrade from v1), deep merge fix, section reset. Migration `0016_fin_settings`.
+- Accessibility: field labels tied to their inputs (`Field` → `TextInput` id + `aria-describedby`).
+- **Bug found by the E2E and fixed:** `data-privacy` was missing from the server HTML (a constant imported from a client module into the server layout); it now lives in `domain/preferences.ts`.
 
-**Remaining before Phase 2 is closed**
-- Visual check of the four settings pages by the user (sign-in is Google-only; I cannot sign in for them) — or an E2E test user (needs the user's OK to create a Clerk test user in the dev instance).
-- Duplicate merchant review shares the Phase 6 detector; « usage and related transactions » per category comes with the register (Phase 3).
+**Validation (2026-12-02)**
+- Unit + PGlite: 219 tests green (12 files). Real Neon `test` branch: 8 green.
+- Playwright (Clerk development test user, email + code `+clerk_test`; Neon `e2e` branch reset each run, synthetic data only): 8 journeys green — 6 desktop (privacy + shortcut + server render, General auto-save / theme / language FR→EN→HE→FR / freshness validation / section memory, global reset, categories create / merge / archive cascade, merchants editor / store rules / unsaved dialog / rename alias / duplicate dismissal / search, accounts / card validation / payment method default / archive guard) and 2 mobile (list-first navigation, Hebrew RTL + eye). Each asserts the stored rows.
+- Screenshots compared with the prototype render (desktop light / dark, Hebrew RTL, strict masking, mobile): `tests/e2e/visual.spec.ts`, opt-in with `VISUAL_DIR`.
+- `pnpm lint`, `pnpm check-types` (11/11 packages), `next build`: green.
+- Vercel preview of 81a1065: Ready; preprod has 17 migrations, 16 `fin` tables, the 12 legacy tables untouched. Production untouched (`main` unchanged).
 
-## Open items for the user
-
-- **D-009:** download the design's `project/` folder (artifact Files pane) to a folder outside the repo. That unblocks O-001..O-006.
+**Remaining limitations (by design of the phase plan)**
+- Dashboard settings page (SET-04) → Phase 8; the other seven settings groups appear with their phases.
+- Bulk recategorisation, quick-add test, links from usage counts to the register, shortcuts `n` and `/` → Phase 3.
+- Declared balances in Accounts → Phase 4. Receipts / price observations rows in merge previews → Phase 6.
+- Category merge preview grows with rules, favourites, recurring rules, budgets, envelopes, goals and views as they land (SET-06 stays 🟡).
+- Real-device checks (iOS keyboard, screen readers), contrast audit and 320–1440 px sweep → Phase 11.
 
 ## Commands
 
 ```
 pnpm --filter expenses test        # unit + PGlite integration
 pnpm --filter expenses test:db     # real Neon test branch (guarded)
+pnpm --filter expenses test:e2e    # Playwright, guarded e2e branch + Clerk dev test user
+VISUAL_DIR=<folder> pnpm --filter expenses test:e2e   # + design-review screenshots
 pnpm --filter expenses lint && pnpm --filter expenses check-types
 ```
