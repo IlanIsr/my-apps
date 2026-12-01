@@ -1,0 +1,114 @@
+# Expenses V1: accounting model
+
+The source of truth is `domain/accounting.ts`; this document explains it, and the tests are in `tests/unit/accounting.test.ts`. If this document and the code ever disagree, the code and its tests win: fix the doc.
+
+## Postings
+
+Every operation becomes a list of **postings**. A posting is `{ measure, amount (signed agorot), date | null, certainty, sourceId, categoryId?, accountId?, commitmentId?, unscheduled?, unreconciled? }`.
+
+**One source for every figure.** All KPIs, budgets, reports, exports and CLI outputs are sums of postings, filtered by date, category, account or commitment. No other code decides what an operation "counts as".
+
+**Certainty.** `confirmed` is an actual movement. `expected` is a forecast or schedule. `unknown` means the amount is known but the date is not. Actual totals (`totals()`) count confirmed postings only. Pending refunds and reimbursements, expected cash and unknown cash each have their own indicators.
+
+**Arithmetic.** All money sums use `MoneySum`: BigInt accumulation, converted once with a guard that throws on overflow.
+
+## Measures
+
+| Measure | Meaning | Sign |
+|---|---|---|
+| `income` | recognised income | + |
+| `gross_expense` | personally funded expense (incl. interest and fees) | + |
+| `refund`, `reimbursement` | received refunds / expense reimbursements | + |
+| `pending_refund`, `pending_reimbursement` | expected, not received | + |
+| `budget` | consumption of a category budget | ± (a refund is −) |
+| `consumption` | value of purchases belonging to the user, incl. third-party-funded | ± |
+| `external_cash` | consolidated cash flow with the outside world | + in / − out |
+| `account_cash` | movement on one of the user's accounts | + in / − out |
+| `debt`, `receivable`, `installment_debt` | change in what the user owes / is owed / owes on instalments | + increase |
+
+**Net expense** = gross − refunds − reimbursements. It may be negative.
+
+## Operation kinds
+
+| Kind | income | gross expense | budget / consumption | external cash | accounts | commitments |
+|---|---|---|---|---|---|---|
+| `income` | + | — | — | in, per settlement | in | — |
+| `expense` (personal) | — | + on the purchase date | + per allocation | out, per settlement | out (unless paid through a card bill) | instalment purchase: `installment_debt` +amount, − each confirmed instalment |
+| `expense` (`funding: third_party`) | — | — | consumption only | — | — | — |
+| `refund` | — | refund + (net −) | − per inherited allocation, on the refund date | in, per settlement | in | `cancelsInstallments`: `installment_debt` −amount, **no cash** |
+| `reimbursement` | — | reimbursement + (net −) | — | in | in | — |
+| `transfer` | — | — | — | — | out leg / in leg, each on its own settlement | — |
+| `borrowing` | — | — | — | in | in | `debt` + |
+| `repayment` | — | interest + fees | interest + fees allocations | out (total, once) | out | `debt` −principal |
+| `lending` | — | — | — | out | out | `receivable` + |
+| `collection` | — | — | — | in | in | `receivable` − |
+| `card_settlement` | — | — | — | only the **unreconciled** residual | bank out, on the debit's settlement | — |
+| `adjustment` | — | — | — | — | ± on the account | — |
+
+Checks enforced by validation:
+- **Repayment.** `principal + interest + fees = total`.
+- **Allocations.** Their sum equals the categorisable amount: the amount itself, or interest + fees for a repayment. An expense with no allocation is posted as uncategorised (`categoryId: null`), never dropped.
+- **Third-party funding.** Only a purchase can have `funding: third_party`.
+
+## Settlements and dates
+
+**Two dates.** The recognition date is when income or expense counts (purchase date, refund received date). Each settlement has its own date, and that is when cash moves.
+
+**Unknown date.** A settlement date can be `null`. It is never replaced by the recognition date.
+
+**Shortfall.** A shortfall between settlements and the amount is posted as cash with `unscheduled: true`, `certainty: "unknown"`. If `scheduleComplete: true`, the settlements must add up exactly, so an inconsistent complete schedule is an error. Over-scheduling is always an error.
+
+**Transfers.** Each leg is dated by its own settlement, identified by its account. A leg with no settlement is unknown.
+
+## P14 instalment purchases
+
+A refrigerator at ₪3 600, paid in 6 × ₪600.
+
+**On the purchase date**
+- `gross_expense` ₪3 600, counted once.
+- The budget takes the full amount on the purchase date.
+- `installment_debt` +₪3 600.
+
+**Instalments**
+- Each instalment is a settlement: cash out on its own date, and `installment_debt` −₪600 once confirmed.
+- Expected instalments are forecasts only.
+- Financing interest and fees are a separate expense.
+
+**Refund that cancels future instalments (`cancelsInstallments`)**
+- It still reduces net expense and budget in the refund month, but returns no cash.
+- `installment_debt` is reduced by the refund's own posting.
+- The purchase records `cancelledInstallments`, which only shortens its schedule, so the debt is reduced exactly once.
+- `installmentCancellationDifference` checks the two agree.
+
+## Deferred card bills
+
+**Purchases and credits.** Purchases and refunds on a deferred-debit card carry settlements with `viaCardBill = <bill id>`. They post consolidated `external_cash` on the debit date and no account movement.
+
+**The bill.** The bank debit is a `card_settlement`:
+- It posts the bank `account_cash` once, on its own settlement date.
+- Its consolidated posting is only `debit − linked net`, flagged `unreconciled`. The known debit is never understated and never counted twice.
+- The linked net is computed from the bill's linked operations (`postingsOf(bill, { cardBillOps })`). Those come from stored reconciliation relationships loaded by the service, never from a client value.
+
+**Which linked settlements count**
+- A confirmed bill counts confirmed linked settlements only, and each must be dated on the debit date (otherwise `AccountingError`).
+- A linked settlement still marked expected does not reduce the unreconciled part.
+- An expected bill counts expected linked settlements only.
+
+**Reconciliation status (`cardBillDifference`)**
+- 0 means reconciled.
+- More than 0 means operations are missing from the bill.
+- Less than 0 means more is linked than was debited, an inconsistency to review.
+
+## Refunds (DECISIONS D-001)
+
+A refund is recognised on the date it is received. It inherits the original allocations: per item, or proportionally with manual adjustment, done in the service using `largestRemainder`. A pending refund only feeds `pending_refund`.
+
+A refund dated in a closed month invalidates that month. It does not invalidate the purchase's month.
+
+## Rounding
+
+**`mulDiv`.** Every computation like `quantity × price` or a proportion goes through `mulDiv`: exact BigInt arithmetic, rounded once, half away from zero.
+
+**`cashRound`.** Cash payments round to 10 agorot, half away from zero. For non-negative amounts this is identical to the legacy `Math.round(sum / 10) * 10`.
+
+**`largestRemainder`.** Discount and rounding allocation: exact agorot, largest fractional remainders first, ties to the lowest index, symmetric for negative totals.

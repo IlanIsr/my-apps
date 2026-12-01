@@ -25,6 +25,35 @@ export function assertAgorot(n: number): Agorot {
   return n;
 }
 
+/** Guarded BigInt → agorot conversion (throws on overflow, never returns -0). */
+export function bigToAgorot(b: bigint): Agorot {
+  return fromBig(b);
+}
+
+/**
+ * Exact running total. Use it for every monetary aggregation instead of
+ * `number` arithmetic: it accumulates in BigInt and converts once, guarded.
+ */
+export class MoneySum {
+  private total = 0n;
+  add(amount: Agorot): this {
+    this.total += BigInt(assertAgorot(amount));
+    return this;
+  }
+  sub(amount: Agorot): this {
+    this.total -= BigInt(assertAgorot(amount));
+    return this;
+  }
+  value(): Agorot {
+    return fromBig(this.total);
+  }
+}
+
+/** Exact `a − b`. */
+export function subAgorot(a: Agorot, b: Agorot): Agorot {
+  return fromBig(BigInt(assertAgorot(a)) - BigInt(assertAgorot(b)));
+}
+
 function fromBig(b: bigint): Agorot {
   if (b > BigInt(Number.MAX_SAFE_INTEGER) || b < BigInt(Number.MIN_SAFE_INTEGER)) {
     throw new MoneyError("amount overflow");

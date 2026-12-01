@@ -123,3 +123,14 @@ describe("parseShekels / toShekelsString", () => {
     expect(toShekelsString(0)).toBe("0.00");
   });
 });
+
+describe("MoneySum / subAgorot", () => {
+  it("accumulates exactly and guards the conversion", async () => {
+    const { MoneySum, subAgorot } = await import("@/domain/money");
+    expect(new MoneySum().add(10).add(-3).sub(2).value()).toBe(5);
+    expect(() => new MoneySum().add(Number.MAX_SAFE_INTEGER).add(1).value()).toThrow(MoneyError);
+    expect(() => new MoneySum().add(0.5)).toThrow(MoneyError);
+    expect(subAgorot(10, 25)).toBe(-15);
+    expect(() => subAgorot(Number.MIN_SAFE_INTEGER, 1)).toThrow(MoneyError);
+  });
+});
