@@ -199,7 +199,8 @@ function checkSchedule(op: Operation, leg?: "out" | "in") {
   }
 }
 
-function validate(op: Operation) {
+/** Throws `AccountingError` when an operation breaks an accounting rule. */
+export function validateOperation(op: Operation): void {
   positive(op.amount, "amount");
   if (op.funding === "third_party" && op.kind !== "expense") {
     throw new AccountingError("only a purchase can be paid by a third party");
@@ -322,7 +323,7 @@ export interface PostingContext {
 
 /** The postings of one operation. Throws `AccountingError` on an invalid one. */
 export function postingsOf(op: Operation, ctx: PostingContext = {}): Posting[] {
-  validate(op);
+  validateOperation(op);
   const ps: Posting[] = [];
   const at = (measure: Measure, amount: Agorot, extra: Partial<Posting> = {}): Posting => ({
     measure,

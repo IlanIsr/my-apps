@@ -1,45 +1,85 @@
 # Expenses V1: progress
 
-Continuation point for every session. Update it at the end of each work block. Never put real financial figures here.
+The continuation point for every session; update it at the end of each work block. Never put real financial figures here.
 
-- **Branch:** `expenses-v1`. Its Vercel Preview deployments use Neon `preprod`.
+- **Branch:** `expenses-v1`. Vercel Preview deploys it against Neon `preprod`; its build applies the migrations to `preprod` (additive: the V1 model lives in the Postgres schema `fin`, the legacy `public` tables are untouched).
 - **Production:** untouched until Phase 13 is approved.
 
 ## Status by phase
 
 | Phase | Status |
 |---|---|
-| 0: Audit and preparation | 🟡 in progress |
-| 1: Financial foundations | 🟡 started (domain primitives) |
+| 0: Audit and preparation | ✅ done, except the prototype download (D-009) |
+| 1: Financial foundations | 🟡 core done; remaining work is listed below |
 | 2–13 | ⬜ |
 
-## Phase 0: audit and preparation
+## Phase 0: audit and preparation (done)
 
-**Done**
-- Audited the existing app: about 12.2k LOC; 12 tables and 12 migrations; no tests; parsing is client-side; every list loads in full. The reusable parts are listed in PLAN.md ("Reuse rather than rewrite").
-- Read the design handoff: README, handoff, architecture, deliverables, traceability, handoff-screens, regression-results, tokens, bundle.css.
-- **Production backup (2026-12-01):**
-  - Neon branch `backup-2026-12-01` (`br-snowy-cherry-b95t720x`, no compute), copied from `main` before any change.
-  - Encrypted JSON dump in `~/expenses-backups/expenses-prod-2026-12-01.json.enc`, decryption verified.
-  - The dump's row counts match `main`: 13 tables including the drizzle journal, and one owner.
-- Created git branch `expenses-v1` from `main` (`preprod` = `main` = `358c262`).
-- Installed the test tooling: Vitest (projects `unit`, `integration-fast`, `integration-db`), fast-check, PGlite and tsx. Added a turbo `test` task and the root `pnpm test`.
-- Wrote `docs/v1/`: PLAN (the approved plan), DECISIONS, TRACEABILITY (212 requirements, plus a phase/status/evidence column), and this file.
+**Audit**
+- Existing app: about 12.2k LOC, 12 tables and 12 migrations, no tests, client-side parsing, every list loaded in full.
+- Design handoff: read in full, except `project/prototype/*` (D-009).
 
-**Remaining**
-- The prototype source (`project/prototype/*`) is blocked; see DECISIONS D-009. The user downloads `project/` locally. This blocks O-001..O-006, not the earlier phases.
-- Playwright is installed in Phase 3, when the first UI journeys exist.
-- A Neon `test` branch is needed for `integration-db`: create it from `preprod`, schema only, before the first real-database test.
+**Production backup (2026-12-01)**
+- Neon branch `backup-2026-12-01` (`br-snowy-cherry-b95t720x`).
+- Encrypted dump in `~/expenses-backups/`; it decrypts correctly and its row counts match `main`.
+
+**Repository and tooling**
+- Git branch `expenses-v1` created from `main`.
+- Vitest (projects `unit`, `integration-fast`, `integration-db`), fast-check, PGlite and tsx.
+- Turbo `test` task.
+- Docs: PLAN, DECISIONS, TRACEABILITY (212 requirements), ACCOUNTING.
+
+**Neon `test` branch**
+- Branch `br-bitter-pond-b939b4o1`, endpoint `ep-restless-dust-b9xm02l9`. Created schema-only, so no personal data was copied.
+- It is used only by `test:db`, and is guarded by `tests/db/target.json` plus `EXPENSES_TEST_DATABASE_URL` in the git-ignored `.env.test.local`.
 
 ## Phase 1: financial foundations
 
-**Done**
-- (in progress) `domain/money.ts`, `domain/dates.ts`, `domain/allocation.ts`, with their unit and property tests.
+**Done (TDD)**
+
+Domain modules:
+- `domain/money.ts`: integer agorot, `MoneySum` (BigInt, guarded), `mulDiv`, `cashRound` (identical to the legacy rule on non-negative amounts), strict shekel parsing.
+- `domain/dates.ts`: date-only strings, Asia/Jerusalem "today", month maths, clamped monthly recurrence.
+- `domain/allocation.ts`: largest remainder, with property tests.
+- `domain/accounting.ts`: the posting model.
+  - Actual totals count confirmed postings only.
+  - Postings carry their commitment id; transfer legs are dated by their own settlements.
+  - Instalments follow P14, including incomplete schedules and refunds that cancel instalments.
+  - Card bills: `linkedNet` is derived from linked operations; the unreconciled residual is posted by the bill; debit dates are checked.
+  - Documented in `ACCOUNTING.md`.
+
+Schema `fin` (migration `0012_fin_schema`):
+- Tables: categories, accounts, cards, merchants and aliases, stores, commitments, transactions, allocations, settlements, links, audit log.
+- Every table has a composite FK on `owner_id`; CHECKs handle NULLs explicitly; money columns are kept to the safe-integer range; business dates are DATE columns.
+- The FKs also enforce store↔merchant, card↔account and commitment↔kind consistency, and that a card bill is a `card_settlement`.
+
+Triggers (migration `0013_fin_triggers`):
+- `updated_at` on every update. The transaction revision is bumped by any change to its allocations, settlements or links.
+- Category tree: two levels at most, same kind as the parent, no cycles. Merges: no chains, no self-merge.
+- Deferred aggregate checks, taken under `NO KEY UPDATE` locks: allocations total, settlements total (per leg for transfers), card-bill dates, refund/reimbursement totals and the commitment match.
+- Delete guards: a card-reconciled transaction, a purchase that has refunds, or a commitment still in use cannot be deleted.
+- The audit log is append-only.
+
+Services:
+- `server/core.ts`: context, `ServiceError` with stable codes, the Postgres-error mapping, `inTransaction`, audit.
+- `server/validate.ts`: zod input validation.
+- `server/transactions.ts`: create, get, delete (with a stale-revision check), list, and `toOperation`.
+
+**Tests:** 158 green. Unit: money, dates, allocation, accounting. PGlite: migrations, about 37 database invariants, the services and cross-tenant isolation. Real Neon: migrations from scratch, neon-http batch atomicity, concurrent settlements, refunds, category moves, revision bumps, isolation on the production driver.
+
+**Remaining in Phase 1**
+- The production DB client: a `neon-serverless` Pool for services (`db/fin-client.ts`), while the legacy `db/client.ts` keeps serving the legacy UI.
+- An update-transaction service (with revisions); posting extraction for a period (`postingsForRange`).
+- Reference services: categories, accounts, cards, merchants and stores. These start Phase 2.
+
+## Open items for the user
+
+- **D-009:** download the design's `project/` folder (artifact Files pane) to a folder outside the repo. That unblocks O-001..O-006.
 
 ## Commands
 
 ```
 pnpm --filter expenses test        # unit + PGlite integration
-pnpm --filter expenses test:db     # real Neon test branch (guarded, needs EXPENSES_TEST_DATABASE_URL)
+pnpm --filter expenses test:db     # real Neon test branch (guarded)
 pnpm --filter expenses lint && pnpm --filter expenses check-types
 ```

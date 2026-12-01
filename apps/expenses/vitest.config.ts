@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL(".", import.meta.url));
  *   (`EXPENSES_TEST_DATABASE_URL`, guarded) — run explicitly with `test:db`.
  */
 export default defineConfig({
-  resolve: { alias: { "@": root } },
+  resolve: { alias: { "@": root, "server-only": `${root}/tests/support/server-only.ts` } },
   test: {
     projects: [
       {
