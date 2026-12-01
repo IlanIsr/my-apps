@@ -87,7 +87,8 @@ export const transactions = fin.table(
     index("transactions_owner_kind_date_idx").on(t.ownerId, t.kind, t.date),
 
     foreignKey({ columns: [t.ownerId, t.merchantId], foreignColumns: [merchants.ownerId, merchants.id], name: "transactions_merchant_fk" }),
-    foreignKey({ columns: [t.ownerId, t.storeId, t.merchantId], foreignColumns: [stores.ownerId, stores.id, stores.merchantId], name: "transactions_store_merchant_fk" }),
+    // moving a store to another merchant carries its transactions along (ON UPDATE CASCADE)
+    foreignKey({ columns: [t.ownerId, t.storeId, t.merchantId], foreignColumns: [stores.ownerId, stores.id, stores.merchantId], name: "transactions_store_merchant_fk" }).onUpdate("cascade"),
     foreignKey({ columns: [t.ownerId, t.accountId], foreignColumns: [accounts.ownerId, accounts.id], name: "transactions_account_fk" }),
     foreignKey({ columns: [t.ownerId, t.counterAccountId], foreignColumns: [accounts.ownerId, accounts.id], name: "transactions_counter_account_fk" }),
     foreignKey({ columns: [t.ownerId, t.cardId], foreignColumns: [cards.ownerId, cards.id], name: "transactions_card_fk" }),

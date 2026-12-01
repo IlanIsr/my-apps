@@ -19,7 +19,7 @@ const ctxOf = (ownerId: string): Ctx => ({ ownerId, origin: "user" });
 
 async function fixtures(ownerId: string) {
   const [bank] = await t.db.insert(accounts).values({ ownerId, name: "Bank", type: "bank" }).returning();
-  const [visa] = await t.db.insert(cards).values({ ownerId, accountId: bank!.id, name: "Visa", debitType: "deferred", debitDay: 2 }).returning();
+  const [visa] = await t.db.insert(cards).values({ ownerId, accountId: bank!.id, name: "Visa" }).returning();
   const [groceries] = await t.db.insert(categories).values({ ownerId, kind: "expense", name: "Groceries" }).returning();
   const [home] = await t.db.insert(categories).values({ ownerId, kind: "expense", name: "Home" }).returning();
   return { bank: bank!.id, visa: visa!.id, groceries: groceries!.id, home: home!.id };

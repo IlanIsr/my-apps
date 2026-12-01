@@ -40,7 +40,8 @@ interface Seed {
 async function seed(owner = newOwner()): Promise<Seed> {
   const bank = await id(pg, "insert into fin.accounts (owner_id, name, type) values ($1,'Bank','bank') returning id", [owner]);
   const cash = await id(pg, "insert into fin.accounts (owner_id, name, type) values ($1,'Cash','cash') returning id", [owner]);
-  const visa = await id(pg, "insert into fin.cards (owner_id, account_id, name, last4, debit_type, debit_day) values ($1,$2,'Visa','4821','deferred',2) returning id", [owner, bank]);
+  const visa = await id(pg, "insert into fin.cards (owner_id, account_id, name, last4) values ($1,$2,'Visa','4821') returning id", [owner, bank]);
+  await pg.query("insert into fin.card_config_versions (owner_id, card_id, effective_month, debit_type, debit_day) values ($1,$2,'2026-01','deferred',2)", [owner, visa]);
   const groceries = await id(pg, "insert into fin.categories (owner_id, kind, name) values ($1,'expense','Groceries') returning id", [owner]);
   const salary = await id(pg, "insert into fin.categories (owner_id, kind, name) values ($1,'income','Salary') returning id", [owner]);
   const rami = await id(pg, "insert into fin.merchants (owner_id, name, name_key) values ($1,'Rami Levy','rami levy') returning id", [owner]);
@@ -69,11 +70,15 @@ beforeEach(async () => {
 });
 
 describe("NULL semantics of CHECK constraints", () => {
-  it("a deferred card requires a debit day; an immediate card has none", async () => {
-    await rejects(pg.query("insert into fin.cards (owner_id, account_id, name, debit_type, debit_day) values ($1,$2,'X','deferred',NULL)", [s.owner, s.bank]), /cards_debit_day_ck/);
-    await rejects(pg.query("insert into fin.cards (owner_id, account_id, name, debit_type, debit_day) values ($1,$2,'X','immediate',5)", [s.owner, s.bank]), /cards_debit_day_ck/);
-    await rejects(pg.query("insert into fin.cards (owner_id, account_id, name, debit_type, debit_day) values ($1,$2,'X','deferred',32)", [s.owner, s.bank]), /cards_debit_day_ck/);
-    await rejects(pg.query("insert into fin.cards (owner_id, account_id, name, last4, debit_type) values ($1,$2,'X','12a4','immediate')", [s.owner, s.bank]), /cards_last4_ck/);
+  it("a deferred card version requires a debit day; an immediate one has none", async () => {
+    const v = "insert into fin.card_config_versions (owner_id, card_id, effective_month, debit_type, debit_day) values ($1,$2,$3,$4,$5)";
+    await rejects(pg.query(v, [s.owner, s.visa, "2026-02", "deferred", null]), /card_config_versions_debit_day_ck/);
+    await rejects(pg.query(v, [s.owner, s.visa, "2026-02", "immediate", 5]), /card_config_versions_debit_day_ck/);
+    await rejects(pg.query(v, [s.owner, s.visa, "2026-02", "deferred", 32]), /card_config_versions_debit_day_ck/);
+    await rejects(pg.query(v, [s.owner, s.visa, "2026-13", "immediate", null]), /card_config_versions_month_ck/);
+    await rejects(pg.query(v, [s.owner, s.visa, "2026-01", "immediate", null]), /card_config_versions_month_uq|duplicate key/);
+    await pg.query(v, [s.owner, s.visa, "2026-02", "immediate", null]);
+    await rejects(pg.query("insert into fin.cards (owner_id, account_id, name, last4) values ($1,$2,'X','12a4')", [s.owner, s.bank]), /cards_last4_ck/);
   });
 
   it("a repayment needs all three components, non-null, adding up", async () => {
@@ -100,7 +105,8 @@ describe("owner isolation through composite foreign keys", () => {
     await rejects(pg.query("insert into fin.transactions (owner_id, kind, date, amount, account_id) values ($1,'expense','2026-11-01',1,$2)", [s.owner, other.bank]), /transactions_account_fk/);
     await rejects(pg.query("insert into fin.transactions (owner_id, kind, date, amount, card_id) values ($1,'expense','2026-11-01',1,$2)", [s.owner, other.visa]), /transactions_card_fk/);
     await rejects(pg.query("insert into fin.transactions (owner_id, kind, date, amount, merchant_id) values ($1,'expense','2026-11-01',1,$2)", [s.owner, other.rami]), /transactions_merchant_fk/);
-    await rejects(pg.query("insert into fin.cards (owner_id, account_id, name, debit_type) values ($1,$2,'X','immediate')", [s.owner, other.bank]), /cards_account_fk/);
+    await rejects(pg.query("insert into fin.cards (owner_id, account_id, name) values ($1,$2,'X')", [s.owner, other.bank]), /cards_account_fk/);
+    await rejects(pg.query("insert into fin.card_config_versions (owner_id, card_id, effective_month, debit_type) values ($1,$2,'2026-01','immediate')", [s.owner, other.visa]), /card_config_versions_card_fk/);
     await rejects(pg.query("insert into fin.stores (owner_id, merchant_id, name, name_key) values ($1,$2,'X','x')", [s.owner, other.rami]), /stores_merchant_fk/);
     await rejects(pg.query("insert into fin.categories (owner_id, kind, name, parent_id) values ($1,'expense','X',$2)", [s.owner, other.groceries]), /categories_parent_fk|category-parent-missing/);
   });

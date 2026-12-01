@@ -19,6 +19,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgSchema,
   smallint,
   text,
@@ -70,8 +71,10 @@ export const categories = fin.table(
     name: text("name"),
     icon: text("icon").notNull().default("•"),
     position: integer("position").notNull().default(0),
-    /** Default nature for new transactions (overridable per transaction). */
+    /** Default nature for new transactions (overridable per transaction, never applied retroactively). */
     fixedVariable: text("fixed_variable").$type<FixedVariable>(),
+    /** Default "usually recurring" hint for new transactions. */
+    recurringDefault: boolean("recurring_default"),
     /** Merged categories are archived with a pointer to their target (spec §12). */
     mergedIntoId: uuid("merged_into_id"),
     archivedAt: ts("archived_at"),
@@ -110,7 +113,7 @@ export const accounts = fin.table(
 
 export type DebitType = "immediate" | "deferred";
 
-/** A payment card, attached to the account it is debited from. Last four digits only. */
+/** A payment card, attached to the account it is debited from. Last four digits only, never the full number. */
 export const cards = fin.table(
   "cards",
   {
@@ -118,9 +121,6 @@ export const cards = fin.table(
     accountId: uuid("account_id").notNull(),
     name: text("name").notNull(),
     last4: text("last4"),
-    debitType: text("debit_type").$type<DebitType>().notNull(),
-    /** Day of the month a deferred card is debited (1–31, clamped to the month). */
-    debitDay: smallint("debit_day"),
     archivedAt: ts("archived_at"),
   },
   (t) => [
@@ -128,13 +128,36 @@ export const cards = fin.table(
     unique("cards_owner_id_account_uq").on(t.ownerId, t.id, t.accountId),
     foreignKey({ columns: [t.ownerId, t.accountId], foreignColumns: [accounts.ownerId, accounts.id], name: "cards_account_fk" }),
     check("cards_last4_ck", sql`${t.last4} IS NULL OR ${t.last4} ~ '^[0-9]{4}$'`),
-    check("cards_debit_type_ck", sql`${t.debitType} IN ('immediate','deferred')`),
+    index("cards_owner_idx").on(t.ownerId),
+  ],
+);
+
+/**
+ * A card's debit configuration, versioned by effective month (spec §11.4
+ * "historical configuration"): a month reads the version in force then
+ * (`domain/config-history.ts`). The only place debit type and day live.
+ */
+export const cardConfigVersions = fin.table(
+  "card_config_versions",
+  {
+    ...ownedColumns(),
+    cardId: uuid("card_id").notNull(),
+    effectiveMonth: text("effective_month").notNull(),
+    debitType: text("debit_type").$type<DebitType>().notNull(),
+    /** Day of the month a deferred card is debited (1–31, clamped to the month). */
+    debitDay: smallint("debit_day"),
+  },
+  (t) => [
+    unique("card_config_versions_owner_id_uq").on(t.ownerId, t.id),
+    unique("card_config_versions_month_uq").on(t.ownerId, t.cardId, t.effectiveMonth),
+    foreignKey({ columns: [t.ownerId, t.cardId], foreignColumns: [cards.ownerId, cards.id], name: "card_config_versions_card_fk" }),
+    check("card_config_versions_month_ck", sql`${t.effectiveMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check("card_config_versions_debit_type_ck", sql`${t.debitType} IN ('immediate','deferred')`),
     // explicit NULL handling: `NULL BETWEEN 1 AND 31` is NULL, which a CHECK would accept
     check(
-      "cards_debit_day_ck",
+      "card_config_versions_debit_day_ck",
       sql`(${t.debitType} = 'deferred' AND ${t.debitDay} IS NOT NULL AND ${t.debitDay} >= 1 AND ${t.debitDay} <= 31) OR (${t.debitType} = 'immediate' AND ${t.debitDay} IS NULL)`,
     ),
-    index("cards_owner_idx").on(t.ownerId),
   ],
 );
 
@@ -155,6 +178,8 @@ export const merchants = fin.table(
     foreignKey({ columns: [t.ownerId, t.mergedIntoId], foreignColumns: [t.ownerId, t.id], name: "merchants_merged_fk" }),
     check("merchants_not_merged_into_self_ck", sql`${t.mergedIntoId} IS NULL OR ${t.mergedIntoId} <> ${t.id}`),
     index("merchants_owner_key_idx").on(t.ownerId, t.nameKey),
+    // one active merchant per name (archived / merged ones keep their name for history)
+    uniqueIndex("merchants_active_name_uq").on(t.ownerId, t.nameKey).where(sql`${t.archivedAt} IS NULL AND ${t.mergedIntoId} IS NULL`),
   ],
 );
 
@@ -200,6 +225,7 @@ export const stores = fin.table(
     check("stores_not_merged_into_self_ck", sql`${t.mergedIntoId} IS NULL OR ${t.mergedIntoId} <> ${t.id}`),
     check("stores_kind_ck", sql`${t.kind} IN ('physical','online')`),
     index("stores_owner_merchant_idx").on(t.ownerId, t.merchantId),
+    uniqueIndex("stores_active_name_uq").on(t.ownerId, t.merchantId, t.nameKey).where(sql`${t.archivedAt} IS NULL AND ${t.mergedIntoId} IS NULL`),
   ],
 );
 
@@ -226,3 +252,15 @@ export const commitments = fin.table(
     index("commitments_owner_idx").on(t.ownerId),
   ],
 );
+
+/**
+ * Per-user preferences (theme, language, privacy level, defaults, freshness
+ * thresholds, collapsed sections, shortcuts…). One validated JSON document
+ * (`server/preferences.ts` owns its schema and versions it).
+ */
+export const userPreferences = fin.table("user_preferences", {
+  ownerId: text("owner_id").primaryKey(),
+  version: integer("version").notNull().default(1),
+  prefs: jsonb("prefs").notNull().default(sql`'{}'::jsonb`),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
