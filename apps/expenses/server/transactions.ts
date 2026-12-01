@@ -4,7 +4,7 @@
  */
 import "server-only";
 
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, between, eq, inArray, or } from "drizzle-orm";
 
 import {
   commitments,
@@ -13,10 +13,10 @@ import {
   transactionSettlements,
   transactions,
 } from "@/db/fin";
-import { type Operation, validateOperation } from "@/domain/accounting";
-import { monthOf } from "@/domain/dates";
+import { type Operation, type Posting, postingsOf, validateOperation } from "@/domain/accounting";
+import { type IsoDate, compareDates, monthOf } from "@/domain/dates";
 
-import { type Ctx, type Executor, type FinDb, ServiceError, audit, inTransaction } from "./core";
+import { type Ctx, type Executor, type FinDb, type FinTx, ServiceError, audit, inTransaction } from "./core";
 import { type TransactionInput, type ValidTransactionInput, transactionInput } from "./validate";
 
 export type TransactionRow = typeof transactions.$inferSelect;
@@ -243,6 +243,30 @@ function validateOperationInput(input: ValidTransactionInput) {
 }
 
 /**
+ * Locks the owner's transaction row for the rest of the database transaction
+ * and checks its revision atomically: a concurrent writer either waits for
+ * this lock or has already committed, in which case the re-read revision no
+ * longer matches and the caller gets `stale`.
+ */
+async function lockTransaction(
+  tx: FinTx,
+  ctx: Ctx,
+  id: string,
+  mode: "update" | "no key update",
+  expectedRevision: number | undefined,
+): Promise<void> {
+  const [row] = await tx
+    .select({ revision: transactions.revision })
+    .from(transactions)
+    .where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, id)))
+    .for(mode);
+  if (!row) throw new ServiceError("not-found", "transaction");
+  if (expectedRevision !== undefined && row.revision !== expectedRevision) {
+    throw new ServiceError("stale", "transaction changed since it was read");
+  }
+}
+
+/**
  * Deletes a transaction (allocations and settlements go with it). Refused by
  * the database when it would leave a refund, a card reconciliation or an
  * instalment commitment inconsistent. `expectedRevision` guards against
@@ -255,10 +279,8 @@ export async function deleteTransaction(
   expectedRevision?: number,
 ): Promise<void> {
   await inTransaction(db, async (tx) => {
+    await lockTransaction(tx, ctx, id, "update", expectedRevision);
     const before = await getTransaction(tx, ctx, id);
-    if (expectedRevision !== undefined && before.transaction.revision !== expectedRevision) {
-      throw new ServiceError("stale", "transaction changed since it was read");
-    }
     await tx.delete(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, id)));
     await audit(tx, ctx, {
       entity: "transaction",
@@ -270,7 +292,168 @@ export async function deleteTransaction(
   });
 }
 
-/** Transactions recognised in [from, to] (inclusive), owner-scoped, with their children. */
+const sameBillSettlement = (a: SettlementRow, b: ValidTransactionInput["settlements"][number]) =>
+  b.viaCardBillId === a.viaCardBillId && b.date === a.date && b.amount === a.amount && b.status === a.status;
+
+/**
+ * Replaces a transaction's fields, allocations, settlements and original
+ * link, atomically, if it is still at `expectedRevision` (else `stale`).
+ *
+ * Settlements paid through a card bill belong to the reconciliation workflow:
+ * an update must carry them unchanged, and cannot add new ones
+ * (`forbidden-state`). A linked transaction cannot change kind.
+ */
+export async function updateTransaction(
+  db: FinDb,
+  ctx: Ctx,
+  id: string,
+  expectedRevision: number,
+  raw: TransactionInput,
+): Promise<TransactionView> {
+  const parsed = transactionInput.safeParse(raw);
+  if (!parsed.success) throw new ServiceError("invalid", parsed.error.issues[0]?.path.join(".") ?? "input");
+  const input = parsed.data;
+  validateOperationInput(input);
+
+  return inTransaction(db, async (tx) => {
+    await lockTransaction(tx, ctx, id, "no key update", expectedRevision);
+    const before = await getTransaction(tx, ctx, id);
+    const t = before.transaction;
+
+    if (input.kind !== t.kind && before.links.length > 0) {
+      throw new ServiceError("forbidden-state", "a linked transaction cannot change kind");
+    }
+    const billSettlements = before.settlements.filter((s) => s.viaCardBillId);
+    const keptBill = input.settlements.filter((s) => s.viaCardBillId);
+    if (
+      keptBill.length !== billSettlements.length ||
+      !billSettlements.every((b) => keptBill.some((k) => sameBillSettlement(b, k)))
+    ) {
+      throw new ServiceError("forbidden-state", "card-bill settlements change only through reconciliation");
+    }
+
+    let commitmentType: string | null = null;
+    if (input.commitmentId) {
+      const [c] = await tx
+        .select({ type: commitments.type })
+        .from(commitments)
+        .where(and(eq(commitments.ownerId, ctx.ownerId), eq(commitments.id, input.commitmentId)));
+      if (!c) throw new ServiceError("invalid-reference", "commitment");
+      commitmentType = c.type;
+    }
+    const currentOriginal = before.links.find((l) => l.fromId === id && (l.type === "refund_of" || l.type === "reimbursement_of"));
+    let newOriginal: { id: string; kind: string } | null = null;
+    if (input.linkedTo && input.linkedTo !== currentOriginal?.toId) {
+      if (input.kind !== "refund" && input.kind !== "reimbursement") {
+        throw new ServiceError("invalid", "only a refund or a reimbursement links to an original purchase");
+      }
+      const [o] = await tx
+        .select({ id: transactions.id, kind: transactions.kind })
+        .from(transactions)
+        .where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, input.linkedTo)));
+      if (!o) throw new ServiceError("invalid-reference", "original");
+      newOriginal = o;
+    }
+    if (currentOriginal && input.linkedTo !== currentOriginal.toId) {
+      await tx
+        .delete(transactionLinks)
+        .where(
+          and(
+            eq(transactionLinks.ownerId, ctx.ownerId),
+            eq(transactionLinks.fromId, id),
+            eq(transactionLinks.toId, currentOriginal.toId),
+            eq(transactionLinks.type, currentOriginal.type),
+          ),
+        );
+    }
+
+    await tx
+      .update(transactions)
+      .set({
+        kind: input.kind,
+        date: input.date,
+        amount: input.amount,
+        funding: input.funding,
+        status: input.status,
+        method: input.method,
+        merchantId: input.merchantId,
+        storeId: input.storeId,
+        accountId: input.accountId,
+        counterAccountId: input.counterAccountId,
+        cardId: input.cardId,
+        commitmentId: input.commitmentId,
+        commitmentType,
+        principal: input.components?.principal ?? null,
+        interest: input.components?.interest ?? null,
+        fees: input.components?.fees ?? null,
+        direction: input.direction,
+        scheduleComplete: input.scheduleComplete,
+        cancelledInstallments: input.cancelledInstallments,
+        cancelsInstallments: input.cancelsInstallments,
+        fixedVariable: input.fixedVariable,
+        note: input.note,
+      })
+      .where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, id)));
+
+    await tx
+      .delete(transactionAllocations)
+      .where(and(eq(transactionAllocations.ownerId, ctx.ownerId), eq(transactionAllocations.transactionId, id)));
+    if (input.allocations.length > 0) {
+      await tx.insert(transactionAllocations).values(
+        input.allocations.map((a, position) => ({
+          ownerId: ctx.ownerId,
+          transactionId: id,
+          categoryId: a.categoryId,
+          amount: a.amount,
+          position,
+          label: a.label ?? null,
+        })),
+      );
+    }
+    const plain = before.settlements.filter((s) => !s.viaCardBillId).map((s) => s.id);
+    if (plain.length > 0) {
+      await tx
+        .delete(transactionSettlements)
+        .where(and(eq(transactionSettlements.ownerId, ctx.ownerId), inArray(transactionSettlements.id, plain)));
+    }
+    const newPlain = input.settlements.filter((s) => !s.viaCardBillId);
+    if (newPlain.length > 0) {
+      await tx.insert(transactionSettlements).values(
+        newPlain.map((s) => ({
+          ownerId: ctx.ownerId,
+          transactionId: id,
+          date: s.date,
+          amount: s.amount,
+          status: s.status,
+          accountId: s.accountId,
+        })),
+      );
+    }
+    if (newOriginal) {
+      await tx.insert(transactionLinks).values({
+        ownerId: ctx.ownerId,
+        fromId: id,
+        fromKind: input.kind,
+        toId: newOriginal.id,
+        toKind: newOriginal.kind,
+        type: input.kind === "refund" ? "refund_of" : "reimbursement_of",
+      });
+    }
+
+    const after = await getTransaction(tx, ctx, id);
+    await audit(tx, ctx, {
+      entity: "transaction",
+      entityId: id,
+      action: "update",
+      before,
+      after,
+      months: [...monthsOf(t, before.settlements), ...monthsOf(input, input.settlements)],
+    });
+    return after;
+  });
+}
+
+/** The owner's transactions with these ids, with their children (other owners' ids are ignored). */
 export async function listTransactionViews(db: Executor, ctx: Ctx, ids: string[]): Promise<TransactionView[]> {
   if (ids.length === 0) return [];
   const [rows, allocations, settlements, links] = await Promise.all([
@@ -294,4 +477,69 @@ export async function listTransactionViews(db: Executor, ctx: Ctx, ids: string[]
     settlements: settlements.filter((s) => s.transactionId === transaction.id),
     links: links.filter((l) => l.fromId === transaction.id || l.toId === transaction.id),
   }));
+}
+
+export interface PeriodPostings {
+  /** Postings dated within [from, to] — by recognition date or settlement date, as each measure requires. */
+  postings: Posting[];
+  /**
+   * Postings with an unknown date (unknown / unscheduled settlements) of
+   * operations recognised within the period: shown as such, never placed on
+   * an invented date.
+   */
+  undated: Posting[];
+}
+
+/**
+ * All postings of a period (inclusive), owner-scoped. An operation
+ * contributes wherever its postings are dated: a purchase in November paid
+ * in December puts its expense in November and its cash in December. Card
+ * bills are computed with their linked operations loaded from the stored
+ * reconciliation relationships.
+ */
+export async function postingsForRange(db: Executor, ctx: Ctx, from: IsoDate, to: IsoDate): Promise<PeriodPostings> {
+  if (compareDates(from, to) > 0) throw new ServiceError("invalid", "period");
+  const recognised = await db
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(and(eq(transactions.ownerId, ctx.ownerId), between(transactions.date, from, to)));
+  const settled = await db
+    .select({ id: transactionSettlements.transactionId })
+    .from(transactionSettlements)
+    .where(and(eq(transactionSettlements.ownerId, ctx.ownerId), between(transactionSettlements.date, from, to)));
+  const recognisedIds = new Set(recognised.map((r) => r.id));
+  const ids = [...new Set([...recognisedIds, ...settled.map((r) => r.id)])];
+  const views = await listTransactionViews(db, ctx, ids);
+
+  // operations paid through the card bills in scope
+  const billIds = views.filter((v) => v.transaction.kind === "card_settlement").map((v) => v.transaction.id);
+  const billOps = new Map<string, Operation[]>();
+  if (billIds.length > 0) {
+    const linkedIds = await db
+      .selectDistinct({ id: transactionSettlements.transactionId })
+      .from(transactionSettlements)
+      .where(and(eq(transactionSettlements.ownerId, ctx.ownerId), inArray(transactionSettlements.viaCardBillId, billIds)));
+    const linked = await listTransactionViews(db, ctx, linkedIds.map((r) => r.id));
+    for (const billId of billIds) {
+      billOps.set(
+        billId,
+        linked.filter((v) => v.settlements.some((s) => s.viaCardBillId === billId)).map(toOperation),
+      );
+    }
+  }
+
+  const postings: Posting[] = [];
+  const undated: Posting[] = [];
+  for (const v of views) {
+    const op = toOperation(v);
+    const ps = postingsOf(op, op.kind === "card_settlement" ? { cardBillOps: billOps.get(op.id) ?? [] } : {});
+    for (const p of ps) {
+      if (p.date === null) {
+        if (recognisedIds.has(v.transaction.id)) undated.push(p);
+      } else if (compareDates(p.date, from) >= 0 && compareDates(p.date, to) <= 0) {
+        postings.push(p);
+      }
+    }
+  }
+  return { postings, undated };
 }

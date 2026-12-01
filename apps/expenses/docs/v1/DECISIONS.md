@@ -139,6 +139,7 @@ The cutover is controlled and runs under maintenance mode. Production migrations
 | C-06 | Sort and group options differ between handoff §3 and TX-03/04 | Sort by date / amount / category; group by day / week / month / category / merchant / none | Spec §24 |
 | C-07 | Import has 11 stages in the design, 10 actions on its card | The 12 steps of spec §20.2 | Spec §20.2 |
 | C-08 | Closing has 16 steps in the design | The 18 steps of spec §34.1 (the design's 16 plus report generation and sending) | Spec §34.1 |
+| C-10 | "213 requirements" (handoff, spec) vs 212 in TRACEABILITY.md | 212: the design's row FD-01 is the header of the deliverables §13 table, not a requirement | `traceability.md` line FD-01, `deliverables.md` §13 |
 | C-09 | The handoff counts 81 regression journeys; the results file holds 76 | Journeys are behavioural references only; production journeys are rewritten | Spec §42.3 |
 
 ## Technical decisions

@@ -2,6 +2,8 @@
 
 Source: the 213 rows of the approved design `traceability.md` (Claude Design artifact "Expenses", Phase 7). Columns *Requirement* and *Production need* are copied from it; *Phase* is the implementation phase in PLAN.md; *Status* and *Evidence* are filled as work lands (status: ⬜ todo · 🟡 in progress · ✅ done with tests · ⛔ excluded from V1 · 🔒 externally unverified). Evidence names files and tests, never real financial data.
 
+**Count: 212 requirements, not 213.** The design's `traceability.md` has 213 numbered rows. One of them, `FD-01` ("Distinction | Where shown"), is the column header of the *Financial distinctions* table in `deliverables.md` §13, turned into a row by mistake when the file was generated. It carries no requirement: the distinctions themselves are FD-02 … FD-10. It is therefore left out here, and this matrix holds all 212 real requirements (DECISIONS C-10).
+
 | ID | Requirement | Production need | Phase | Status | Evidence |
 |---|---|---|---|---|---|
 | DEC-01 | Visual direction and design system approved | Implement as designed | 11 | ⬜ |  |
@@ -19,14 +21,14 @@ Source: the 213 rows of the approved design `traceability.md` (Claude Design art
 | DEC-13 | Year-over-year availability depends on data coverage (≥ 90 % of days of the comparison period), not on elapsed time | Remaining period options (P1) | 11 | ⬜ |  |
 | DEC-14 | Projections show the reference date of each declared balance; stale balances (> 7 days) reduce reliability, > 30 days flagged as unreliable | Implement as designed | 11 | ⬜ |  |
 | DEC-15 | Shared prototype code split by concern (no oversized shared file) | Implement as designed | 11 | ⬜ |  |
-| DEC-16 | P14: an instalment purchase is one expense on the purchase date; each instalment is a settlement that reduces the commitment; by debit date the actual instalment debits appear on their own dates; financing interest and fees are separate expenses; nothing is counted twice | Implement as designed | 11 | ⬜ |  |
+| DEC-16 | P14: an instalment purchase is one expense on the purchase date; each instalment is a settlement that reduces the commitment; by debit date the actual instalment debits appear on their own dates; financing interest and fees are separate expenses; nothing is counted twice | Implement as designed | 11 | 🟡 | Domain + DB done: `domain/accounting.ts` (expense with settlements + `installment_debt`, cancellation), `tests/unit/accounting.test.ts` « P14 »; UI pending |
 | DEC-17 | Data coverage comes from imported statements, reconciliation, closed and validated months — never from days with transactions | Implement as designed | 11 | ⬜ |  |
 | DEC-18 | Balance freshness thresholds (7 / 30 days) configurable | Implement as designed | 11 | ⬜ |  |
-| DEC-19 | Several allocation lines may share a category; they can be merged | Implement as designed | 11 | ⬜ |  |
+| DEC-19 | Several allocation lines may share a category; they can be merged | Implement as designed | 11 | 🟡 | Domain + DB done: allocations aggregate per category (`accounting.test.ts` « several lines »), DB total check; editor UI Phase 3 |
 | DEC-20 | Live loading of shared prototype files stays tracked until verified in the real artifact page | Implement as designed | 11 | ⬜ |  |
 | DEC-21 | Personal → external receipt with a transaction: explicit choice (detach and keep, or delete), never preselected; recommendation shown only from evidence; impact on expenses, budgets, envelopes, reconciliation and closing for both options; a finalised external receipt is never linked to a personal transaction | Implement as designed | 11 | ⬜ |  |
 | DEC-22 | Unknown branch: save the receipt as a draft (nothing discarded, no fictitious store); a draft creates no transaction and no price until finalised | Implement as designed | 11 | ⬜ |  |
-| DEC-23 | Shared discount and rounding: deterministic largest-remainder allocation in agorot; allocated total always equals the receipt total | Implement as designed | 11 | ⬜ |  |
+| DEC-23 | Shared discount and rounding: deterministic largest-remainder allocation in agorot; allocated total always equals the receipt total | Implement as designed | 11 | 🟡 | Algorithm done: `domain/allocation.ts` + property tests; receipt use Phase 6 |
 | DEC-24 | Shopping baskets: each mode shows whole-basket coverage and completeness; complete baskets are ranked by cost, an incomplete basket is never ranked ahead of a complete one | Implement as designed | 11 | ⬜ |  |
 | DEC-25 | P15 and P16 stay open (live loading unverified; camera and photo recognition simulated) | Real camera barcode scanning and receipt photo recognition (P16) | 11 | ⬜ |  |
 | DEC-26 | Estimated balance is a derived indicator; the declared balance stays authoritative. Unknown accounts, missing debit dates and incomplete statement coverage make the estimate *partial* or *unreliable*, each gap explained; missing movements never counted as zero; a declaration is never overwritten by an estimate | Implement as designed | 11 | ⬜ |  |
@@ -91,26 +93,26 @@ Source: the 213 rows of the approved design `traceability.md` (Claude Design art
 | ST-CA-02 | Save, edit, duplicate, delete | Implement as designed | 8 | ⬜ |  |
 | ST-CA-03 | Pin to the Overview | Implement as designed | 8 | ⬜ |  |
 | ST-CA-04 | No SQL, formulas or BI platform | Implement as designed | 8 | ⬜ |  |
-| FD-02 | Income vs incoming | Implement as designed | 8 | ⬜ |  |
-| FD-03 | Expense vs outgoing | Implement as designed | 8 | ⬜ |  |
-| FD-04 | Gross vs net | Implement as designed | 8 | ⬜ |  |
-| FD-05 | Consumption vs personally funded | Implement as designed | 8 | ⬜ |  |
-| FD-06 | Principal vs interest | Implement as designed | 8 | ⬜ |  |
+| FD-02 | Income vs incoming | Implement as designed | 8 | 🟡 | Model done: `income` ≠ incoming cash measures (`accounting.ts`); UI pending |
+| FD-03 | Expense vs outgoing | Implement as designed | 8 | 🟡 | Model done: `gross_expense` ≠ `external_cash`; UI pending |
+| FD-04 | Gross vs net | Implement as designed | 8 | 🟡 | Model done: `totals().netExpense` = gross − refunds − reimbursements; UI pending |
+| FD-05 | Consumption vs personally funded | Implement as designed | 8 | 🟡 | Model done: `consumption` vs `budget`/`gross_expense`, third-party funding; UI pending |
+| FD-06 | Principal vs interest | Implement as designed | 8 | 🟡 | Model done: repayment components, CHECK `transactions_repayment_ck`; UI pending |
 | FD-07 | Potential, allocated and actual savings | Implement as designed | 8 | ⬜ |  |
 | FD-08 | Declared vs projected balances | Implement as designed | 8 | ⬜ |  |
-| FD-09 | Confirmed, known, estimated and missing | Implement as designed | 8 | ⬜ |  |
-| FD-10 | Missing vs zero | Implement as designed | 8 | ⬜ |  |
+| FD-09 | Confirmed, known, estimated and missing | Implement as designed | 8 | 🟡 | Model done: posting `certainty` confirmed/expected/unknown, confirmed-only totals; UI pending |
+| FD-10 | Missing vs zero | Implement as designed | 8 | 🟡 | Model done: unknown dates stay null, unscheduled amounts explicit (`accounting.test.ts`); UI pending |
 | TX-01 | Date ↓, group by day, expenses only by default; *Afficher les entrées* checkbox; separate toggle for transfers and non-budgetary operations | Implement as designed | 3 | ⬜ |  |
 | TX-02 | All 15 filters (dates, amount, categories and subcategories, merchant, store, payment, account, card, type, nature, recurrence, settlement, reconciliation, text) | Implement as designed | 3 | ⬜ |  |
 | TX-03 | Sorting by date, amount or category, both directions | Implement as designed | 3 | ⬜ |  |
 | TX-04 | Grouping by day, week, month, category, merchant or none; collapsible groups; subtotals split by direction | Implement as designed | 3 | ⬜ |  |
 | TX-05 | Saved views | Implement as designed | 3 | ⬜ |  |
 | TX-06 | Bulk selection and editing with impact preview (budgets, closed month, skipped operations) | Implement as designed | 3 | ⬜ |  |
-| TX-07 | Direction vs accounting nature | Implement as designed | 3 | ⬜ |  |
+| TX-07 | Direction vs accounting nature | Implement as designed | 3 | 🟡 | Model done: kind vs direction (`accounting.ts`); UI Phase 3 |
 | TX-08 | Detail panel: type and direction, amounts and dates, allocations, merchant and store, payment, account, card, receipt, refunds, loan/debt, reconciliation, recurrence, notes, history | Implement as designed | 3 | ⬜ |  |
 | TX-09 | Actions: edit, duplicate, delete with impact, create favourite, link receipt, link refund, reconcile (entry point), change allocations | Implement as designed | 3 | ⬜ |  |
 | TX-10 | Quick add: 14 operation types with contextual fields, configurable defaults, account and card, transaction and settlement dates, advanced fields folded (fixed/variable, recurrence, notes, instalments, allocations, envelope, loan link), litres × price, cash rounding, detail lines, receipt entry points | Implement as designed | 3 | ⬜ |  |
-| TX-11 | Accounting flows: expense, income, transfer, refund, reimbursement (received or expected), loan disbursement, loan repayment (principal/interest/fees validated), personal debt, receivable, instalment purchase, third-party purchase, envelope purchase by card → *À remettre sur le compte* | Implement as designed | 3 | ⬜ |  |
+| TX-11 | Accounting flows: expense, income, transfer, refund, reimbursement (received or expected), loan disbursement, loan repayment (principal/interest/fees validated), personal debt, receivable, instalment purchase, third-party purchase, envelope purchase by card → *À remettre sur le compte* | Implement as designed | 3 | 🟡 | Model + service done for all kinds (`server/transactions.ts`, tests); quick-add forms Phase 3 |
 | TX-12 | Category allocation editor: total, allocated, remaining, add/edit/remove, invalid states, confirmation blocked when inconsistent, still one operation | Implement as designed | 3 | ⬜ |  |
 | TX-13 | Favourites: created from a transaction, during entry or in Settings; fields chosen; edit, duplicate, reorder, delete; shown in quick add; prefill only, always confirmed; never reuse date, settlement, receipt or reconciliation | Implement as designed | 3 | ⬜ |  |
 | TX-14 | Recurring operations: upcoming, awaiting, confirmed, ignored; list and calendar; confirm (with adjustment, this time or the rule), adjust, ignore, match with similarity reasons; forecasts never mixed with transactions | Implement as designed | 3 | ⬜ |  |
@@ -153,7 +155,7 @@ Source: the 213 rows of the approved design `traceability.md` (Claude Design art
 | FW-03 | Bank loan: initial and outstanding principal, lender, dates, monthly payment, fixed or variable rate, Prime + margin, effective rate, rate history, repayment history with principal / interest / fees, outstanding reconciliation, last update | Implement as designed | 4/7/10 | ⬜ |  |
 | FW-04 | Record a repayment with impact preview (split validated against the debited amount); reconcile the outstanding balance with a documented gap; no authoritative amortisation schedule; projection estimates labelled | Implement as designed | 4/7/10 | ⬜ |  |
 | FW-05 | Personal debts and receivables: create, record repayments, confirm the balance (documented adjustment) | Implement as designed | 4/7/10 | ⬜ |  |
-| FW-06 | Instalment purchases (P14 preserved): purchase counted once, instalments settle on their debit dates, commitment reduced, fees separate, no double counting | Implement as designed | 4/7/10 | ⬜ |  |
+| FW-06 | Instalment purchases (P14 preserved): purchase counted once, instalments settle on their debit dates, commitment reduced, fees separate, no double counting | Implement as designed | 4/7/10 | 🟡 | Domain + DB done (see DEC-16); commitment screens Phase 4 |
 | FW-07 | Statement import, CSV and XLSX, 11 stages (file, account, period, columns, preview, classification, existing matches, reconciliation results, impact, confirmation, summary) | Real CSV / XLSX parsing, encodings, bank formats (P18), keep source lines (P20) | 4/7/10 | ⬜ |  |
 | FW-08 | Existing, new, ambiguous, duplicate lines, internal transfers, card settlements, loan repayments, refunds, ignored lines distinguished; source kept on each transaction; re-import creates no duplicate (fingerprints) | Implement as designed | 4/7/10 | ⬜ |  |
 | FW-09 | Side-by-side reconciliation: line, original source, transaction, criteria, differences, proposed enrichments, alternatives; confirm, reject (remembered), choose another, create, ignore, later; same date and amount never assumed duplicate; verified information never overwritten silently; receipts and allocations preserved | Implement as designed | 4/7/10 | ⬜ |  |

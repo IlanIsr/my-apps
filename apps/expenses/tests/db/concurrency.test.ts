@@ -4,7 +4,12 @@
  * Skipped when no guarded test database is configured.
  */
 import { type PoolClient, Pool, neon } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import * as fin from "@/db/fin";
+import { type FinDb, ServiceError } from "@/server/core";
+import { createTransaction, getTransaction, updateTransaction } from "@/server/transactions";
 
 import { resetTestDatabase, testDatabaseUrl } from "../support/neon-test";
 
@@ -170,5 +175,32 @@ suite("real Postgres (Neon test branch)", () => {
       await c.query("ROLLBACK").catch(() => {});
       c.release();
     }
+  });
+
+  it("concurrent updates with the same expected revision: exactly one wins, the other is stale", async () => {
+    const o = owner();
+    const db = drizzle(pool, { schema: fin }) as unknown as FinDb;
+    const ctx = { ownerId: o, origin: "user" as const };
+    const [cat] = await db.insert(fin.categories).values({ ownerId: o, kind: "expense", name: "C" }).returning();
+    const input = (amount: number) => ({
+      kind: "expense" as const,
+      date: "2026-11-10",
+      amount,
+      allocations: [{ categoryId: cat!.id, amount }],
+    });
+    const v = await createTransaction(db, ctx, input(1_000));
+    const results = await Promise.allSettled([
+      updateTransaction(db, ctx, v.transaction.id, v.transaction.revision, input(2_000)),
+      updateTransaction(db, ctx, v.transaction.id, v.transaction.revision, input(3_000)),
+    ]);
+    const ok = results.filter((r) => r.status === "fulfilled");
+    const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(ok).toHaveLength(1);
+    expect(failed).toHaveLength(1);
+    expect(failed[0]!.reason).toBeInstanceOf(ServiceError);
+    expect((failed[0]!.reason as ServiceError).code).toBe("stale");
+    const final = await getTransaction(db, ctx, v.transaction.id);
+    expect([2_000, 3_000]).toContain(final.transaction.amount);
+    expect(final.allocations.map((a) => a.amount)).toEqual([final.transaction.amount]);
   });
 });
