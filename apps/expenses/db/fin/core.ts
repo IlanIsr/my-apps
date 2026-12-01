@@ -299,6 +299,7 @@ export const paymentMethods = fin.table(
   },
   (t) => [
     unique("payment_methods_owner_id_uq").on(t.ownerId, t.id),
+    unique("payment_methods_owner_id_account_uq").on(t.ownerId, t.id, t.accountId),
     uniqueIndex("payment_methods_active_name_uq").on(t.ownerId, t.nameKey).where(sql`${t.archivedAt} IS NULL`),
     foreignKey({ columns: [t.ownerId, t.accountId], foreignColumns: [accounts.ownerId, accounts.id], name: "payment_methods_account_fk" }),
     // a payment method name never carries a full number (spec §11.4)

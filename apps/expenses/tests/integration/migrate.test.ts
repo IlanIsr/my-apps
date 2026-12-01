@@ -9,8 +9,8 @@ describe("migrations", () => {
       "select table_name from information_schema.tables where table_schema = 'fin' order by 1",
     );
     expect(tables.rows.map((r) => r.table_name)).toEqual([
-      "accounts", "audit_log", "card_config_versions", "cards", "categories", "commitments", "dismissed_duplicates", "merchant_aliases",
-      "merchants", "payment_methods", "stores", "transaction_allocations", "transaction_links", "transaction_settlements", "transactions", "user_preferences",
+      "accounts", "audit_log", "card_config_versions", "cards", "categories", "commitments", "dismissed_duplicates", "favorites", "merchant_aliases",
+      "merchants", "payment_methods", "saved_views", "stores", "transaction_allocations", "transaction_links", "transaction_settlements", "transactions", "user_preferences",
     ]);
     const triggers = await client.query<{ n: number }>(
       "select count(*)::int as n from information_schema.triggers where trigger_schema = 'fin'",

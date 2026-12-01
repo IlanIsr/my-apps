@@ -33,7 +33,7 @@ import {
 
 import type { OperationKind } from "@/domain/accounting";
 
-import { accounts, cards, categories, commitments, day, fin, merchants, ownedColumns, stores, ts } from "./core";
+import { accounts, cards, categories, commitments, day, fin, merchants, ownedColumns, paymentMethods, stores, ts } from "./core";
 
 const money = (name: string) => bigint(name, { mode: "number" });
 
@@ -62,6 +62,8 @@ export const transactions = fin.table(
     accountId: uuid("account_id"),
     counterAccountId: uuid("counter_account_id"),
     cardId: uuid("card_id"),
+    /** A custom payment method (Bit, PayBox…), debited from its account. */
+    paymentMethodId: uuid("payment_method_id"),
     commitmentId: uuid("commitment_id"),
     commitmentType: text("commitment_type"),
     principal: money("principal"),
@@ -72,6 +74,12 @@ export const transactions = fin.table(
     cancelledInstallments: money("cancelled_installments"),
     cancelsInstallments: boolean("cancels_installments").notNull().default(false),
     fixedVariable: text("fixed_variable").$type<"fixed" | "variable">(),
+    /** User-declared recurring operation (rules and occurrences arrive in Phase 4). */
+    recurring: boolean("recurring").notNull().default(false),
+    /** Cash paid − exact total (agorot, −5…5): the amount is what was paid in coins. */
+    cashRounding: integer("cash_rounding").notNull().default(0),
+    /** Who paid / who was paid when no merchant applies (income source, reimbursing party, third-party payer). */
+    counterparty: text("counterparty"),
     litersMilli: integer("liters_milli"),
     pricePerLiter: integer("price_per_liter"),
     note: text("note"),
@@ -94,6 +102,11 @@ export const transactions = fin.table(
     foreignKey({ columns: [t.ownerId, t.cardId], foreignColumns: [cards.ownerId, cards.id], name: "transactions_card_fk" }),
     // when both are set, the account must be the card's account
     foreignKey({ columns: [t.ownerId, t.cardId, t.accountId], foreignColumns: [cards.ownerId, cards.id, cards.accountId], name: "transactions_card_account_fk" }),
+    foreignKey({
+      columns: [t.ownerId, t.paymentMethodId, t.accountId],
+      foreignColumns: [paymentMethods.ownerId, paymentMethods.id, paymentMethods.accountId],
+      name: "transactions_payment_method_account_fk",
+    }),
     foreignKey({ columns: [t.ownerId, t.commitmentId, t.commitmentType], foreignColumns: [commitments.ownerId, commitments.id, commitments.type], name: "transactions_commitment_fk" }),
 
     check("transactions_amount_ck", sql`${t.amount} > 0`),
@@ -144,6 +157,12 @@ export const transactions = fin.table(
       "transactions_cancels_installments_ck",
       sql`${t.cancelsInstallments} = false OR (${t.kind} = 'refund' AND ${t.commitmentId} IS NOT NULL)`,
     ),
+    check(
+      "transactions_cash_rounding_ck",
+      sql`${t.cashRounding} BETWEEN -5 AND 5 AND (${t.cashRounding} = 0 OR (${t.method} = 'cash' AND ${t.kind} = 'expense'))`,
+    ),
+    check("transactions_payment_method_ck", sql`${t.paymentMethodId} IS NULL OR (${t.accountId} IS NOT NULL AND ${t.cardId} IS NULL)`),
+    check("transactions_counterparty_ck", sql`${t.counterparty} IS NULL OR char_length(${t.counterparty}) BETWEEN 1 AND 120`),
     check("transactions_fixed_variable_ck", sql`${t.fixedVariable} IS NULL OR ${t.fixedVariable} IN ('fixed','variable')`),
     check(
       "transactions_liters_ck",

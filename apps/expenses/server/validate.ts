@@ -55,6 +55,7 @@ export const transactionInput = z
     accountId: uuid.nullable().default(null),
     counterAccountId: uuid.nullable().default(null),
     cardId: uuid.nullable().default(null),
+    paymentMethodId: uuid.nullable().default(null),
     commitmentId: uuid.nullable().default(null),
     components: z
       .object({ principal: agorot.min(0), interest: agorot.min(0), fees: agorot.min(0) })
@@ -65,7 +66,13 @@ export const transactionInput = z
     cancelledInstallments: agorot.min(0).nullable().default(null),
     cancelsInstallments: z.boolean().default(false),
     fixedVariable: z.enum(["fixed", "variable"]).nullable().default(null),
+    recurring: z.boolean().default(false),
     note: text(300).nullable().default(null),
+    counterparty: text(120).min(1).nullable().default(null),
+    /** Cash paid − exact total, −5…5 agorot (cash expenses only). */
+    cashRounding: z.int().min(-5).max(5).default(0),
+    litersMilli: z.int().min(1).max(10_000_000).nullable().default(null),
+    pricePerLiter: positiveAgorot.nullable().default(null),
     allocations: z.array(allocationInput).max(300).default([]),
     settlements: z.array(settlementInput).max(120).default([]),
     /** Original purchase of a refund / reimbursement. */

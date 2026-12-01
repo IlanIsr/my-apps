@@ -127,12 +127,20 @@ export async function getTransaction(db: Executor, ctx: Ctx, id: string): Promis
 
 /** Creates a financial operation with its allocations, settlements and link, atomically and audited. */
 export async function createTransaction(db: FinDb, ctx: Ctx, raw: TransactionInput): Promise<TransactionView> {
+  return inTransaction(db, (tx) => insertTransaction(tx, ctx, raw));
+}
+
+/**
+ * Creates a transaction inside the caller's database transaction (quick add
+ * creates its commitment and fees expense in the same one). Validates the
+ * input and the accounting rules, writes the children and the audit record.
+ */
+export async function insertTransaction(tx: Executor, ctx: Ctx, raw: TransactionInput): Promise<TransactionView> {
   const parsed = transactionInput.safeParse(raw);
   if (!parsed.success) throw new ServiceError("invalid", parsed.error.issues[0]?.path.join(".") ?? "input");
   const input = parsed.data;
   validateOperationInput(input);
-
-  return inTransaction(db, async (tx) => {
+  {
     let commitmentType: string | null = null;
     if (input.commitmentId) {
       const [c] = await tx
@@ -157,31 +165,7 @@ export async function createTransaction(db: FinDb, ctx: Ctx, raw: TransactionInp
 
     const [row] = await tx
       .insert(transactions)
-      .values({
-        ownerId: ctx.ownerId,
-        kind: input.kind,
-        date: input.date,
-        amount: input.amount,
-        funding: input.funding,
-        status: input.status,
-        method: input.method,
-        merchantId: input.merchantId,
-        storeId: input.storeId,
-        accountId: input.accountId,
-        counterAccountId: input.counterAccountId,
-        cardId: input.cardId,
-        commitmentId: input.commitmentId,
-        commitmentType,
-        principal: input.components?.principal ?? null,
-        interest: input.components?.interest ?? null,
-        fees: input.components?.fees ?? null,
-        direction: input.direction,
-        scheduleComplete: input.scheduleComplete,
-        cancelledInstallments: input.cancelledInstallments,
-        cancelsInstallments: input.cancelsInstallments,
-        fixedVariable: input.fixedVariable,
-        note: input.note,
-      })
+      .values({ ownerId: ctx.ownerId, ...columnsOf(input, commitmentType) })
       .returning({ id: transactions.id });
     const id = row!.id;
 
@@ -231,7 +215,45 @@ export async function createTransaction(db: FinDb, ctx: Ctx, raw: TransactionInp
       months: monthsOf(input, input.settlements),
     });
     return view;
-  });
+  }
+}
+
+/** The transaction row's own columns for a validated input (create and update share it). */
+function columnsOf(input: ValidTransactionInput, commitmentType: string | null) {
+  if (input.cashRounding !== 0 && (input.kind !== "expense" || input.method !== "cash")) {
+    throw new ServiceError("invalid", "cashRounding");
+  }
+  if ((input.litersMilli === null) !== (input.pricePerLiter === null)) throw new ServiceError("invalid", "liters");
+  return {
+    kind: input.kind,
+    date: input.date,
+    amount: input.amount,
+    funding: input.funding,
+    status: input.status,
+    method: input.method,
+    merchantId: input.merchantId,
+    storeId: input.storeId,
+    accountId: input.accountId,
+    counterAccountId: input.counterAccountId,
+    cardId: input.cardId,
+    paymentMethodId: input.paymentMethodId,
+    commitmentId: input.commitmentId,
+    commitmentType,
+    principal: input.components?.principal ?? null,
+    interest: input.components?.interest ?? null,
+    fees: input.components?.fees ?? null,
+    direction: input.direction,
+    scheduleComplete: input.scheduleComplete,
+    cancelledInstallments: input.cancelledInstallments,
+    cancelsInstallments: input.cancelsInstallments,
+    fixedVariable: input.fixedVariable,
+    recurring: input.recurring,
+    note: input.note,
+    counterparty: input.counterparty,
+    cashRounding: input.cashRounding,
+    litersMilli: input.litersMilli,
+    pricePerLiter: input.pricePerLiter,
+  };
 }
 
 function validateOperationInput(input: ValidTransactionInput) {
@@ -369,30 +391,7 @@ export async function updateTransaction(
 
     await tx
       .update(transactions)
-      .set({
-        kind: input.kind,
-        date: input.date,
-        amount: input.amount,
-        funding: input.funding,
-        status: input.status,
-        method: input.method,
-        merchantId: input.merchantId,
-        storeId: input.storeId,
-        accountId: input.accountId,
-        counterAccountId: input.counterAccountId,
-        cardId: input.cardId,
-        commitmentId: input.commitmentId,
-        commitmentType,
-        principal: input.components?.principal ?? null,
-        interest: input.components?.interest ?? null,
-        fees: input.components?.fees ?? null,
-        direction: input.direction,
-        scheduleComplete: input.scheduleComplete,
-        cancelledInstallments: input.cancelledInstallments,
-        cancelsInstallments: input.cancelsInstallments,
-        fixedVariable: input.fixedVariable,
-        note: input.note,
-      })
+      .set(columnsOf(input, commitmentType))
       .where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, id)));
 
     await tx

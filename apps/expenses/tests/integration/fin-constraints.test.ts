@@ -423,3 +423,39 @@ describe("audit log", () => {
     await rejects(pg.query("delete from fin.audit_log where id = $1", [row]), /audit-append-only/);
   });
 });
+
+describe("quick-add columns (migration 0017)", () => {
+  it("cash rounding: −5…5 agorot, only on a cash expense", async () => {
+    const s = await seed();
+    await expense(s, 1230, { method: "cash", cash_rounding: -4 });
+    await rejects(expense(s, 1230, { method: "card", cash_rounding: -4 }), /transactions_cash_rounding_ck/);
+    await rejects(expense(s, 1230, { method: "cash", cash_rounding: 6 }), /transactions_cash_rounding_ck/);
+  });
+
+  it("a custom payment method is debited from its own account, never with a card", async () => {
+    const s = await seed();
+    const bit = await id(pg, "insert into fin.payment_methods (owner_id, name, name_key, account_id) values ($1,'Bit','bit',$2) returning id", [s.owner, s.bank]);
+    await expense(s, 500, { method: "bank", payment_method_id: bit, account_id: s.bank });
+    await rejects(expense(s, 500, { method: "bank", payment_method_id: bit, account_id: s.cash }), /transactions_payment_method_account_fk/);
+    await rejects(expense(s, 500, { method: "bank", payment_method_id: bit }), /transactions_payment_method_ck/);
+    // another owner's method is unreachable (composite FK on the owner)
+    const other = await seed();
+    await rejects(expense(other, 500, { method: "bank", payment_method_id: bit, account_id: other.bank }), /transactions_payment_method_account_fk/);
+  });
+
+  it("counterparty is 1–120 characters when set", async () => {
+    const s = await seed();
+    await expense(s, 100, { counterparty: "Parents", funding: "third_party" }, { settle: false });
+    await rejects(expense(s, 100, { counterparty: "" }), /transactions_counterparty_ck/);
+  });
+
+  it("favourites and saved views: owner-scoped JSON objects with unique names", async () => {
+    const owner = newOwner();
+    await pg.query("insert into fin.favorites (owner_id, name, name_key, template) values ($1,'Café','cafe','{}')", [owner]);
+    await rejects(pg.query("insert into fin.favorites (owner_id, name, name_key, template) values ($1,'café','cafe','{}')", [owner]), /favorites_owner_name_uq/);
+    await rejects(pg.query("insert into fin.favorites (owner_id, name, name_key, template) values ($1,'X','x','[]')", [owner]), /favorites_template_ck/);
+    await pg.query("insert into fin.favorites (owner_id, name, name_key, template) values ($1,'Café','cafe','{}')", [newOwner()]);
+    await pg.query("insert into fin.saved_views (owner_id, scope, name, name_key, config) values ($1,'transactions','Cartes','cartes','{}')", [owner]);
+    await rejects(pg.query("insert into fin.saved_views (owner_id, scope, name, name_key, config) values ($1,'reports','R','r','{}')", [owner]), /saved_views_scope_ck/);
+  });
+});
