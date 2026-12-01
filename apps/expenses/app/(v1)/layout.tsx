@@ -1,0 +1,56 @@
+/**
+ * Root layout of the V1 interface (route group `(v1)`; the legacy pages
+ * keep their own root layout in `(legacy)`). Everything that affects the
+ * first paint comes from the user's saved preferences and is rendered on the
+ * server: language and direction, theme, privacy level — so no amount ever
+ * flashes and nothing reflows at load.
+ */
+
+import "./v1.css";
+
+import type { Metadata } from "next";
+import { IBM_Plex_Mono, IBM_Plex_Sans, IBM_Plex_Sans_Hebrew } from "next/font/google";
+
+import { AuthProvider } from "@repo/auth/provider";
+
+import { DIR, v1Dictionary } from "@/i18n/v1";
+import { v1Session } from "@/lib/v1/session";
+
+import { PRIVACY_ATTR } from "./_ui/privacy";
+import { V1Providers } from "./_ui/Providers";
+import { Shell } from "./_ui/Shell";
+
+const plexSans = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-plex-sans", display: "swap" });
+const plexHebrew = IBM_Plex_Sans_Hebrew({ subsets: ["hebrew"], weight: ["400", "500", "600"], variable: "--font-plex-hebrew", display: "swap" });
+const plexMono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-plex-mono", display: "swap" });
+
+const ENV_TITLE_PREFIX = process.env.VERCEL_ENV === "preview" ? "[preprod] " : process.env.VERCEL_ENV === "production" ? "" : "[dev] ";
+
+export const metadata: Metadata = { title: `${ENV_TITLE_PREFIX}Expenses` };
+
+export default async function V1RootLayout({ children }: { children: React.ReactNode }) {
+  const { prefs, locale } = await v1Session();
+  const t = v1Dictionary(locale);
+  const saved = prefs.privacy.level;
+  const initial = prefs.privacy.hideAtLaunch && saved === "visible" ? "standard" : saved;
+  return (
+    <html
+      lang={locale}
+      dir={DIR[locale]}
+      data-theme={prefs.theme}
+      data-privacy={PRIVACY_ATTR[initial]}
+      data-density={prefs.display.density}
+      className={`ex-app ${plexSans.variable} ${plexHebrew.variable} ${plexMono.variable}`}
+    >
+      <body>
+        <AuthProvider>
+          <V1Providers locale={locale} privacy={saved} initialLevel={initial} hideAtLaunch={prefs.privacy.hideAtLaunch} showDecimals={prefs.display.showDecimals}>
+            <Shell t={t.shell} reviewCount={0} quickAdd={null}>
+              {children}
+            </Shell>
+          </V1Providers>
+        </AuthProvider>
+      </body>
+    </html>
+  );
+}

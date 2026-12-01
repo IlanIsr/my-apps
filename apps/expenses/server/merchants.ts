@@ -253,7 +253,12 @@ export async function mergeMerchants(
 // ── stores ───────────────────────────────────────────────────────────────────
 
 export const storeInput = z
-  .object({ merchantId: uuid, name: label, kind: z.enum(["physical", "online"]).default("physical") })
+  .object({
+    merchantId: uuid,
+    name: label,
+    kind: z.enum(["physical", "online"]).default("physical"),
+    address: z.string().trim().max(200).nullable().default(null),
+  })
   .strict();
 
 export async function createStore(db: FinDb, ctx: Ctx, raw: z.input<typeof storeInput>): Promise<StoreRow> {
@@ -263,7 +268,7 @@ export async function createStore(db: FinDb, ctx: Ctx, raw: z.input<typeof store
     if (m.mergedIntoId) throw new ServiceError("forbidden-state", "merged merchant");
     const [row] = await tx
       .insert(stores)
-      .values({ ownerId: ctx.ownerId, merchantId: input.merchantId, name: input.name, nameKey: keyOf(input.name), kind: input.kind })
+      .values({ ownerId: ctx.ownerId, merchantId: input.merchantId, name: input.name, nameKey: keyOf(input.name), kind: input.kind, address: input.address || null })
       .returning();
     await audit(tx, ctx, { entity: "store", entityId: row!.id, action: "create", after: row });
     return row!;
@@ -274,9 +279,9 @@ export async function updateStore(
   db: FinDb,
   ctx: Ctx,
   id: string,
-  raw: { name?: string; kind?: "physical" | "online" },
+  raw: { name?: string; kind?: "physical" | "online"; address?: string | null },
 ): Promise<StoreRow> {
-  const input = parse(storeInput.pick({ name: true, kind: true }).partial(), raw);
+  const input = parse(storeInput.pick({ name: true, kind: true, address: true }).partial(), raw);
   return inTransaction(db, async (tx) => {
     const before = await ownedStore(tx, ctx, id);
     if (before.mergedIntoId) throw new ServiceError("forbidden-state", "merged store");

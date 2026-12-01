@@ -28,7 +28,7 @@ function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
 const label = z.string().trim().min(1).max(60);
 
 export const accountInput = z
-  .object({ name: label, type: z.enum(["bank", "cash", "savings", "cibus", "other"]) })
+  .object({ name: label, type: z.enum(["bank", "joint", "cash", "savings", "cibus", "other"]) })
   .strict();
 
 async function ownedAccount(db: Executor, ctx: Ctx, id: string): Promise<AccountRow> {
@@ -62,10 +62,20 @@ export async function updateAccount(db: FinDb, ctx: Ctx, id: string, raw: Partia
   });
 }
 
-/** Archiving hides an account from pickers; its history stays. */
+/**
+ * Archiving hides an account from pickers; its history stays. Refused while
+ * the account still has active (non-archived) cards.
+ */
 export async function setAccountArchived(db: FinDb, ctx: Ctx, id: string, archived: boolean): Promise<AccountRow> {
   return inTransaction(db, async (tx) => {
     const before = await ownedAccount(tx, ctx, id);
+    if (archived) {
+      const [active] = await tx
+        .select({ n: sql<string>`count(*)::text` })
+        .from(cards)
+        .where(and(eq(cards.ownerId, ctx.ownerId), eq(cards.accountId, id), sql`${cards.archivedAt} IS NULL`));
+      if (Number(active!.n) > 0) throw new ServiceError("forbidden-state", "archive the account's cards first");
+    }
     const [row] = await tx
       .update(accounts)
       .set({ archivedAt: archived ? new Date() : null })

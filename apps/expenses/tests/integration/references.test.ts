@@ -134,7 +134,8 @@ describe("merchants and stores", () => {
     await expectCode(createMerchant(db, ctx, { name: "rami-levy" }), "conflict");
     await addMerchantAlias(db, ctx, m.id, "RL");
     await expectCode(addMerchantAlias(db, ctx, m.id, "rl"), "conflict");
-    await createStore(db, ctx, { merchantId: m.id, name: "Talpiot" });
+    const store = await createStore(db, ctx, { merchantId: m.id, name: "Talpiot", address: "Ha-Uman 18, Jerusalem" });
+    expect(store.address).toBe("Ha-Uman 18, Jerusalem");
     await expectCode(createStore(db, ctx, { merchantId: m.id, name: "talpiot" }), "conflict");
   });
 
@@ -233,6 +234,16 @@ describe("accounts and cards", () => {
     await expectCode(createCard(db, ctx, { accountId: foreign.id, name: "V2", config: { debitType: "immediate" } }, today), "not-found");
   });
 
+  it("an account with active cards cannot be archived; joint accounts exist", async () => {
+    const ctx = ctxOf(newOwner());
+    const joint = await createAccount(db, ctx, { name: "Joint", type: "joint" });
+    const { card } = await createCard(db, ctx, { accountId: joint.id, name: "V", config: { debitType: "immediate" } }, today);
+    await expectCode(setAccountArchived(db, ctx, joint.id, true), "forbidden-state");
+    const { setCardArchived } = await import("@/server/accounts");
+    await setCardArchived(db, ctx, card.id, true);
+    expect((await setAccountArchived(db, ctx, joint.id, true)).archivedAt).not.toBeNull();
+  });
+
   it("archiving keeps history", async () => {
     const ctx = ctxOf(newOwner());
     const cat = await createCategory(db, ctx, { kind: "expense", name: "C" });
@@ -251,6 +262,9 @@ describe("preferences", () => {
     const p = await updatePreferences(db, ctx, { privacy: { level: "strict" }, sections: { collapsed: { "overview.kpis": true } } });
     expect(p.privacy).toEqual({ level: "strict", hideAtLaunch: false });
     expect(p.locale).toBe("fr");
+    expect(p.display).toEqual({ density: "comfortable", showDecimals: true });
+    expect(p.register.perspective).toBe("transaction");
+    expect(p.transactionDefaults.kind).toBe("expense");
     await expectCode(updatePreferences(db, ctx, { freshness: { balanceAttentionDays: 40 } }), "invalid");
     await expectCode(updatePreferences(db, ctx, { shortcuts: { quickAdd: "m" } }), "invalid");
     // @ts-expect-error unknown key

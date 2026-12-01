@@ -153,6 +153,12 @@ The cutover is controlled and runs under maintenance mode. Production migrations
 | T-005 | Report PDFs are stored in Postgres (`bytea`) and served through an authenticated route. | Small and private, with no new infrastructure. |
 | T-006 | Durable work goes in a `jobs` table: claimed atomically, processed through `after()`, then swept by a Vercel cron route guarded by `CRON_SECRET`. | Spec §36: no untracked asynchronous work. |
 | T-007 | Icons come from `lucide-react`; charts are hand-built SVG components with a table alternative. | Design: Lucide; no chart library in the repo. |
+| T-008 | Two root layouts via route groups: `app/(legacy)` (the current UI, URLs unchanged) and `app/(v1)` (the new UI). New V1 sections use new URLs (`/statistics`, `/transactions`, `/commerce`, `/review`, `/settings`); the legacy pages are removed at the UI switch. | Build V1 on preprod without breaking the legacy app; a full reload between groups keeps the CSS isolated. |
+| T-009 | Design CSS: the approved `bundle.css` copied as `app/(v1)/ex/components.css`, tokens scoped to `html.ex-app`; the design's `--accent` renamed `--ex-accent` (HeroUI uses `--accent` as its primary colour, mapped to `--brand`). | The exact approved styles, without leaking into legacy pages or fighting HeroUI. |
+| T-010 | Controls stay HeroUI through `@repo/ui` (repo rule) and wear the design's `ex-*` classes; new HeroUI re-exports: dropdown, drawer, tooltip. | CLAUDE.md rule + design fidelity; unlayered `ex-*` CSS wins over HeroUI's layered defaults. |
+| T-011 | Theme, language, direction and privacy level come from the user's preferences (database) and are rendered by the server on `<html>`; masked figures render **no digits** (Amount / Percent / Sensitive), the design CSS gives the mask look. | No flash at load; nothing to copy or read aloud when masked (spec §30); no DOM text replacement. |
+| T-012 | V1 i18n: component-owned `XxxTexts`, dictionaries `i18n/v1/{fr,en,he}.ts` (`satisfies V1Messages`), locale from preferences (rendered by the server). | The repo's i18n pattern, without the legacy localStorage flash. |
+| T-013 | Sections not built yet show an honest placeholder ("coming in a later step"), never a fake screen. | Never claim unimplemented functionality. |
 
 ## Open: requires the prototype source (or a user decision)
 

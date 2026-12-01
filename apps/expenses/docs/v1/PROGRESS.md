@@ -72,6 +72,20 @@ Services:
 - An update-transaction service (with revisions); posting extraction for a period (`postingsForRange`).
 - Reference services: categories, accounts, cards, merchants and stores. These start Phase 2.
 
+## Phase 2 — settings and references
+
+**Done**
+- Domain: `config-history.ts` (versions by effective month, change modes current/next/custom, retroactive months), `references.ts` (name keys, default categories incl. income + financial fees), `format.ts` (money/percent/dates per locale, exact, no bidi marks), `preferences.ts` (schema + defaults, client-safe).
+- Schema `0014_fin_references`, `0015_fin_references_more`: card debit config only in `card_config_versions`; `user_preferences`; one active merchant per name, one active store per name per merchant; store address; joint accounts; transactions follow a moved store (FK `ON UPDATE CASCADE`).
+- Services (all owner-scoped, audited, previews + stale checks for merges/moves): categories, merchants/aliases/stores, accounts/cards, preferences.
+- UI foundation (T-008…T-013): route groups `(legacy)` / `(v1)`, design tokens + approved component CSS scoped to `html.ex-app`, IBM Plex fonts, server-rendered theme/language/direction/privacy, privacy-aware `Amount`/`Percent`/`Sensitive`, shell (3 tabs, À vérifier, privacy eye + level menu, settings, mobile tab bar), HeroUI controls in `ex-*` dress, ConfirmDialog with impact rows, Collapsible, Alert, EmptyState.
+- Settings pages: Général, Catégories, Commerçants et magasins, Comptes et cartes — FR/EN/HE.
+- Tests: 209 green (unit, PGlite, real Neon).
+
+**Remaining before Phase 2 is closed**
+- Visual check of the four settings pages by the user (sign-in is Google-only; I cannot sign in for them) — or an E2E test user (needs the user's OK to create a Clerk test user in the dev instance).
+- Duplicate merchant review shares the Phase 6 detector; « usage and related transactions » per category comes with the register (Phase 3).
+
 ## Open items for the user
 
 - **D-009:** download the design's `project/` folder (artifact Files pane) to a folder outside the repo. That unblocks O-001..O-006.

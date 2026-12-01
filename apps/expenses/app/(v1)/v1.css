@@ -1,0 +1,60 @@
+/*
+ * Expenses V1 stylesheet: Tailwind (layout utilities) + HeroUI (controls) +
+ * the approved design system (tokens + ex-* components), all scoped to the
+ * V1 root layout (`html.ex-app`). The legacy pages have their own root layout
+ * and stylesheet.
+ */
+@import "@repo/tailwind-config";
+@import "@heroui/styles/css";
+@import "./ex/tokens.css";
+@import "./ex/components.css";
+
+/* HeroUI reads its own variables: point them at the design tokens. */
+html.ex-app {
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --accent: var(--brand);
+  --accent-foreground: var(--on-brand);
+  --accent-hover: var(--brand-hover);
+  --muted: var(--ink-muted);
+  --default: var(--surface-sunken);
+  --default-foreground: var(--ink);
+  --field-background: var(--surface);
+  --field-foreground: var(--ink);
+  --field-placeholder: var(--ink-subtle);
+  --field-border: var(--border-strong);
+  --overlay: var(--surface-raised);
+  --overlay-foreground: var(--ink);
+  --segment: var(--surface);
+  --radius: var(--radius-sm);
+  --field-radius: var(--radius-sm);
+  color-scheme: light;
+}
+html.ex-app[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  html.ex-app[data-theme="system"] { color-scheme: dark; }
+}
+
+html.ex-app body { background: var(--bg); color: var(--ink); }
+
+/* Amounts and signed figures never reorder inside Hebrew text. */
+.ex-app .ex-amt, .ex-app .ex-pct, .ex-app .ex-ltr { direction: ltr; unicode-bidi: isolate; }
+
+/* A masked amount renders no digits (Amount component); the design's mask look applies. */
+.ex-app .ex-amt--masked { display: inline-block; width: 5.5ch; }
+.ex-app .ex-pct--masked { display: inline-block; width: 3.5ch; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ex-app *, .ex-app *::before, .ex-app *::after { transition: none !important; animation: none !important; }
+}
+
+/* Settings layout */
+.ex-settings { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: var(--space-6); max-width: var(--content-max); margin-inline: auto; padding: var(--space-6); }
+@media (max-width: 719px) {
+  .ex-settings { grid-template-columns: 1fr; padding: var(--space-4); gap: var(--space-4); }
+}
+.ex-page { max-width: var(--content-max); margin-inline: auto; padding: var(--space-6); }
+@media (max-width: 719px) { .ex-page { padding: var(--space-4); padding-block-end: calc(var(--space-12) + var(--fab)); } }
+
+/* Compact density: tighter rows and controls on desktop (Settings › Général). */
+html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --space-3: 10px; }

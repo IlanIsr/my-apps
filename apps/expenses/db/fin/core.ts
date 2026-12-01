@@ -92,7 +92,7 @@ export const categories = fin.table(
   ],
 );
 
-export type AccountType = "bank" | "cash" | "savings" | "cibus" | "other";
+export type AccountType = "bank" | "joint" | "cash" | "savings" | "cibus" | "other";
 
 /** A financial account: its balance is declared by the user (spec §11). */
 export const accounts = fin.table(
@@ -106,7 +106,7 @@ export const accounts = fin.table(
   },
   (t) => [
     unique("accounts_owner_id_uq").on(t.ownerId, t.id),
-    check("accounts_type_ck", sql`${t.type} IN ('bank','cash','savings','cibus','other')`),
+    check("accounts_type_ck", sql`${t.type} IN ('bank','joint','cash','savings','cibus','other')`),
     index("accounts_owner_idx").on(t.ownerId),
   ],
 );
@@ -213,6 +213,8 @@ export const stores = fin.table(
     name: text("name").notNull(),
     nameKey: text("name_key").notNull(),
     kind: text("kind").$type<StoreKind>().notNull().default("physical"),
+    /** Street address or URL (optional, free text). */
+    address: text("address"),
     mergedIntoId: uuid("merged_into_id"),
     archivedAt: ts("archived_at"),
   },
