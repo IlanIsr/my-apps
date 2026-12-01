@@ -82,6 +82,13 @@ Services:
 - Settings pages: Général, Catégories, Commerçants et magasins, Comptes et cartes — FR/EN/HE.
 - Tests: 209 green (unit, PGlite, real Neon).
 
+**E2E infrastructure (user approval 2026-12-01)**
+- Neon branch `e2e` (`br-round-bread-b9qm7pvx`, endpoint `ep-plain-breeze-b9ukqsty`, created schema-only), guarded by `tests/e2e/target.json` (exact endpoint match; main, preprod and test endpoints forbidden) and refusing anything but Clerk `sk_test_`/`pk_test_` keys. URL in git-ignored `.env.e2e.local`.
+- `playwright.config.ts`: dedicated `next dev` on :3014 with `DATABASE_URL` = e2e branch; projects desktop + mobile (Pixel 7). `pnpm --filter expenses test:e2e`.
+- `tests/e2e/global.setup.ts`: resets the e2e branch (drop schemas, apply every migration) and gets-or-creates the Clerk dev test user by `external_id` (`expenses-e2e-playwright`) — idempotent; `clerkSetup()` testing token. No change to application auth.
+- `tests/e2e/settings.spec.ts`: privacy level saved + server-rendered, language switch FR→EN→HE→FR, sub-category stored under its parent, merchant + Hebrew alias + store, account + deferred card with its debit configuration, mobile tab bar — each asserts the stored rows.
+- **Blocked:** the Clerk development instance is social-only (Google/Apple), so a test user can have no email/username, and Clerk refuses a sign-in ticket for a user without an identifier ("The given token doesn't have an associated identification"). Needs the user to enable one identifier (email, or username) in the **development** instance only — then the setup attaches it to the test user and the journeys run.
+
 **Remaining before Phase 2 is closed**
 - Visual check of the four settings pages by the user (sign-in is Google-only; I cannot sign in for them) — or an E2E test user (needs the user's OK to create a Clerk test user in the dev instance).
 - Duplicate merchant review shares the Phase 6 detector; « usage and related transactions » per category comes with the register (Phase 3).

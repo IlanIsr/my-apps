@@ -1,0 +1,8 @@
+{
+  "comment": "The only database Playwright runs may touch (and reset). Not a secret.",
+  "projectId": "long-cherry-36568461",
+  "branchId": "br-round-bread-b9qm7pvx",
+  "endpointId": "ep-plain-breeze-b9ukqsty",
+  "forbiddenEndpointIds": ["ep-mute-waterfall-b9kkr2sz", "ep-icy-scene-b92ms1av", "ep-fancy-tree-b9bpm6d3", "ep-restless-dust-b9xm02l9"],
+  "testUserExternalId": "expenses-e2e-playwright"
+}

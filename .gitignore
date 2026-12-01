@@ -41,3 +41,6 @@ yarn-error.log*
 .claude
 .agents
 skills-lock.json
+.env.e2e.local
+test-results/
+playwright-report/
