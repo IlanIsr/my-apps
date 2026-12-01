@@ -7,9 +7,10 @@
  * below 720px a compact top bar and the bottom tab bar with the quick-add
  * FAB. Settings is never a tab.
  *
- * Single-key shortcuts (design `SHORTCUTS`): h = privacy, g then t =
- * transactions (n and / arrive with the register). Never while typing, in
- * a dialog or sheet, during IME composition or with a modifier key.
+ * Single-key shortcuts (design `SHORTCUTS`, `domain/shortcuts.ts`): n = quick
+ * add, / = register search, h = privacy, g then t = transactions. Never
+ * while typing, in a dialog, sheet or menu, during IME composition or with
+ * a modifier key.
  */
 
 import { ChartPie, ChevronDown, Eye, EyeOff, Inbox, LayoutGrid, Plus, ReceiptText, Settings, Store } from "lucide-react";
@@ -19,6 +20,8 @@ import { type ReactNode, useEffect, useRef } from "react";
 
 import { Button } from "@repo/ui/button";
 import { Dropdown } from "@repo/ui/dropdown";
+
+import { OVERLAY_SELECTOR, resolveShortcut, TYPING_SELECTOR } from "@/domain/shortcuts";
 
 import { usePrivacy } from "./privacy";
 
@@ -46,11 +49,8 @@ const TABS = [
   { key: "commerce", href: "/commerce", icon: Store },
 ] as const;
 
-function isTypingTarget(t: EventTarget | null): boolean {
-  const el = t as HTMLElement | null;
-  if (!el) return false;
-  return /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable || !!el.closest("form");
-}
+/** Window event the quick-add sheet listens to (shortcut n). */
+export const QUICK_ADD_EVENT = "expenses:quick-add";
 
 function PrivacyControls({ t, compact }: { t: ShellTexts; compact?: boolean }) {
   const { level, eyeLevel, toggle, setEyeLevel } = usePrivacy();
@@ -117,14 +117,31 @@ export function Shell({
 
   useEffect(() => {
     if (!shortcuts) return;
-    let g = 0;
+    let pendingG: number | null = null;
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.key === "Process") return;
-      if (isTypingTarget(e.target) || document.querySelector('[role="dialog"]')) return;
-      if (window.matchMedia("(max-width: 719px)").matches) return;
-      if (e.key === "h") toggle();
-      else if (e.key === "g") g = Date.now();
-      else if (e.key === "t" && Date.now() - g < 1200) router.push("/transactions");
+      const target = e.target instanceof Element ? e.target : null;
+      const r = resolveShortcut({
+        key: e.key,
+        modifiers: e.ctrlKey || e.metaKey || e.altKey,
+        composing: e.isComposing,
+        typing: !!target?.closest(TYPING_SELECTOR) || (target instanceof HTMLElement && target.isContentEditable),
+        overlayOpen: !!document.querySelector(OVERLAY_SELECTOR),
+        enabled: shortcuts,
+        desktop: !window.matchMedia("(max-width: 719px)").matches,
+        pendingG,
+        now: Date.now(),
+      });
+      pendingG = r.pendingG;
+      if (!r.action) return;
+      e.preventDefault();
+      if (r.action === "privacy") toggle();
+      else if (r.action === "goTransactions") router.push("/transactions");
+      else if (r.action === "quickAdd") window.dispatchEvent(new CustomEvent(QUICK_ADD_EVENT));
+      else {
+        const search = document.querySelector<HTMLElement>("[data-shortcut-search]");
+        if (search) search.focus();
+        else router.push("/transactions?focus=search");
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);

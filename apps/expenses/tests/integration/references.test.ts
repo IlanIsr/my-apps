@@ -9,6 +9,8 @@ import {
   createCard,
   createPaymentMethod,
   listPaymentMethods,
+  listAccountsWithCards,
+  updateAccount,
   setAccountArchived,
   setCardArchived,
   setPaymentMethodArchived,
@@ -353,7 +355,7 @@ describe("accounts, cards and payment methods", () => {
     await expectCode(createAccount(db, ctx, { name: "X", type: "bank", numberLast4: "12345678" }), "invalid");
   });
 
-  it("card debit configuration is versioned by effective month (day 1–28)", async () => {
+  it("card debit configuration is versioned by effective month (day 1–31, clamped when the month is shorter)", async () => {
     const ctx = ctxOf(newOwner());
     const bank = await createAccount(db, ctx, { name: "Leumi", type: "bank" });
     const { card } = await createCard(
@@ -369,7 +371,10 @@ describe("accounts, cards and payment methods", () => {
     expect((await cardConfigAt(db, ctx, card.id, "2027-01"))!.debitDay).toBe(10);
     const retro = await changeCardConfig(db, ctx, card.id, { debitType: "immediate" }, { mode: "custom", month: "2026-10" }, today);
     expect(retro.affectedPastMonths).toEqual(["2026-10", "2026-11"]);
-    await expectCode(changeCardConfig(db, ctx, card.id, { debitType: "deferred", debitDay: 30 }, { mode: "next" }, today), "invalid");
+    const end = await changeCardConfig(db, ctx, card.id, { debitType: "deferred", debitDay: 31 }, { mode: "next" }, today);
+    expect(end.config.debitDay).toBe(31);
+    await expectCode(changeCardConfig(db, ctx, card.id, { debitType: "deferred", debitDay: 32 }, { mode: "next" }, today), "invalid");
+    await expectCode(changeCardConfig(db, ctx, card.id, { debitType: "deferred", debitDay: 0 }, { mode: "next" }, today), "invalid");
   });
 
   it("cards need their four last digits", async () => {
@@ -395,6 +400,19 @@ describe("accounts, cards and payment methods", () => {
     await expectCode(setCardArchived(db, ctx, card.id, false), "forbidden-state");
     const foreign = await createAccount(db, ctxOf(newOwner()), { name: "F", type: "bank" });
     await expectCode(createCard(db, ctx, { accountId: foreign.id, name: "V2", last4: "2222", config: { debitType: "immediate" } }, today), "not-found");
+  });
+
+  it("a joint account is a classification only: no shared ownership, no access from another user", async () => {
+    const alice = ctxOf(newOwner());
+    const bob = ctxOf(newOwner());
+    const joint = await createAccount(db, alice, { name: "Compte joint", type: "joint" });
+    expect(joint.ownerId).toBe(alice.ownerId);
+    expect((await listAccountsWithCards(db, bob)).map((x) => x.account.id)).not.toContain(joint.id);
+    await expectCode(createCard(db, bob, { accountId: joint.id, name: "Visa", last4: "1111", config: { debitType: "immediate" } }, today), "not-found");
+    await expectCode(createPaymentMethod(db, bob, { name: "Bit", accountId: joint.id }), "not-found");
+    await expectCode(updateAccount(db, bob, joint.id, { name: "Mine" }), "not-found");
+    await expectCode(setAccountArchived(db, bob, joint.id, true), "not-found");
+    await expectCode(createTransaction(db, bob, { kind: "income", date: "2026-11-10", amount: 100, accountId: joint.id, allocations: [] } as never), "invalid-reference");
   });
 
   it("archiving the default card puts the default payment back to cash", async () => {

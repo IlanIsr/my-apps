@@ -200,7 +200,7 @@ test.describe("desktop", () => {
     await expect(page.locator(`[data-merchant="${m}"]`)).toBeVisible();
   });
 
-  test("accounts: account with last four digits, deferred card validated (day 1–28), payment method made default", async ({ page }) => {
+  test("accounts: account with last four digits, deferred card validated (day 1–31), payment method made default", async ({ page }) => {
     await page.goto("/settings/accounts");
     await expect(page.getByText("4 derniers chiffres", { exact: false }).first()).toBeVisible();
     await page.getByRole("button", { name: "Nouveau compte" }).click();
@@ -218,9 +218,9 @@ test.describe("desktop", () => {
     dialog = page.getByRole("dialog");
     await dialog.getByLabel("Nom").fill("Visa");
     await dialog.getByLabel("4 derniers chiffres").fill("4821");
-    await dialog.getByLabel("Jour de débit").fill("29");
+    await dialog.getByLabel("Jour de débit").fill("32");
     await dialog.getByRole("button", { name: "Ajouter la carte" }).click();
-    await expect(dialog.getByText("Jour entre 1 et 28")).toBeVisible();
+    await expect(dialog.getByText("Jour entre 1 et 31")).toBeVisible();
     await dialog.getByLabel("Jour de débit").fill("10");
     await dialog.getByRole("button", { name: "Ajouter la carte" }).click();
     await expect(dialog).toBeHidden();

@@ -3,6 +3,7 @@
  * declared (Phase 4); here: the accounts, the cards attached to them and
  * each card's debit configuration, versioned by effective month.
  */
+import { DEBIT_DAY_MAX, DEBIT_DAY_MIN } from "@/domain/cards";
 import "server-only";
 
 import { and, asc, eq, sql } from "drizzle-orm";
@@ -111,7 +112,7 @@ export async function setAccountArchived(db: FinDb, ctx: Ctx, id: string, archiv
 }
 
 const debitConfig = z
-  .object({ debitType: z.enum(["immediate", "deferred"]), debitDay: z.int().min(1).max(28).nullable().default(null) })
+  .object({ debitType: z.enum(["immediate", "deferred"]), debitDay: z.int().min(DEBIT_DAY_MIN).max(DEBIT_DAY_MAX).nullable().default(null) })
   .strict()
   .refine((c) => (c.debitType === "deferred") === (c.debitDay !== null), { message: "a deferred card has a debit day, an immediate one none", path: ["debitDay"] });
 

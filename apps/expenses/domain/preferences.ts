@@ -11,6 +11,8 @@
 
 import { z } from "zod";
 
+import { projectionSettingsSchema } from "./projection-settings";
+
 export const PREFERENCES_VERSION = 2;
 
 const days = z.int().min(1).max(365);
@@ -82,6 +84,8 @@ export const preferencesSchema = z
       .refine((f) => f.balanceAttentionDays < f.balanceUnreliableDays, { path: ["balanceUnreliableDays"], message: "order" })
       .refine((f) => f.priceRecentDays < f.priceVerifyDays, { path: ["priceVerifyDays"], message: "order" })
       .prefault({}),
+    /** Projection assumptions (calculation setting, Phase 9 page); see projection-settings.ts. */
+    projection: projectionSettingsSchema.prefault({}),
   })
   .strict();
 

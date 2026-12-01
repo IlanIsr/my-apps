@@ -13,6 +13,7 @@
 import { Archive, ArchiveRestore, CreditCard, EyeOff, History, Info, Landmark, Pencil, Plus, ReceiptText, ShieldCheck, Smartphone, Star, Wallet } from "lucide-react";
 import { useState } from "react";
 
+import { isDebitDay } from "@/domain/cards";
 import { formatMonth } from "@/domain/format";
 
 import {
@@ -318,7 +319,7 @@ export function AccountsView({
     const errs = {
       name: !f.name.trim() ? T.nameRequired : null,
       last4: !/^\d{4}$/.test(f.last4) ? T.last4Invalid : null,
-      day: f.debitType === "deferred" && !(/^\d+$/.test(f.day) && +f.day >= 1 && +f.day <= 28) ? T.dayInvalid : null,
+      day: f.debitType === "deferred" && !(/^\d+$/.test(f.day) && isDebitDay(+f.day)) ? T.dayInvalid : null,
       month: configChanged && f.from === "custom" && !/^\d{4}-(0[1-9]|1[0-2])$/.test(f.month) ? T.monthInvalid : null,
     };
     const set = (p: Partial<CardForm>) => setDlg({ ...dlg, f: { ...f, ...p } });
