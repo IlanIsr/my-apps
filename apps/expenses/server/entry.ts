@@ -11,7 +11,7 @@ import "server-only";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
-import { accounts, auditLog, cardConfigVersions, cards, categories, commitments, merchants, paymentMethods, transactionAllocations, transactions } from "@/db/fin";
+import { accounts, auditLog, cardConfigVersions, cards, categories, commitments, envelopes, merchants, paymentMethods, transactionAllocations, transactions } from "@/db/fin";
 import { versionAt } from "@/domain/config-history";
 import { type IsoDate, isIsoDate, monthOf } from "@/domain/dates";
 import { ENTRY_KINDS, type EntryContext, type EntryDraft, type StoredTransaction, type TransactionDraft, buildEntry } from "@/domain/entry";
@@ -51,6 +51,7 @@ export const entryDraftSchema = z
     counterparty: str(120),
     components: z.object({ principal: str(20), interest: str(20), fees: str(20) }).strict().nullable(),
     installments: z.object({ count: str(4), first: date, fees: str(20) }).strict().nullable(),
+    envelopeId: id.nullable().default(null),
   })
   .strict();
 
@@ -162,6 +163,7 @@ export function storedOf(v: TransactionView): StoredTransaction {
     allocations: v.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount, label: a.label })),
     settlements: v.settlements.map((s) => ({ date: s.date, amount: s.amount, status: s.status, viaCardBill: !!s.viaCardBillId })),
     linkedTo: original?.toId ?? null,
+    envelopeId: t.envelopeId,
   };
 }
 
@@ -208,6 +210,22 @@ async function createCommitment(
 
 const asInput = (t: TransactionDraft) => ({ ...t, allocations: t.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount, ...(a.label ? { label: a.label } : {}) })) });
 
+/** The envelope of an entry: the one chosen (active, the owner's), or a refund's original purchase's. */
+async function envelopeFor(tx: Executor, ctx: Ctx, d: EntryDraft): Promise<string | null> {
+  if (d.kind !== "expense" && d.kind !== "refund") return null;
+  if (d.envelopeId) {
+    const [e] = await tx.select({ archivedAt: envelopes.archivedAt }).from(envelopes).where(and(eq(envelopes.ownerId, ctx.ownerId), eq(envelopes.id, d.envelopeId)));
+    if (!e) throw new ServiceError("invalid-reference", "envelope");
+    if (e.archivedAt) throw new ServiceError("forbidden-state", "archived envelope");
+    return d.envelopeId;
+  }
+  if (d.kind === "refund" && d.linkedTo) {
+    const [o] = await tx.select({ envelopeId: transactions.envelopeId }).from(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, d.linkedTo)));
+    return o?.envelopeId ?? null;
+  }
+  return null;
+}
+
 /** Creates the operation entered in quick add. */
 export async function createEntry(
   db: FinDb,
@@ -232,7 +250,7 @@ export async function insertEntry(
 ): Promise<{ transaction: TransactionView; fees: TransactionView | null }> {
   const { draft, merchantName, commitment: details } = input;
   const merchantId = await resolveMerchant(tx, ctx, draft, merchantName);
-  const d = { ...draft, merchantId };
+  const d = { ...draft, merchantId, envelopeId: await envelopeFor(tx, ctx, draft) };
   const context = await entryContext(tx, ctx, d, today);
   if ((d.kind === "debt_pay" || d.kind === "recv_pay") && d.commitmentId) {
     context.outstanding = await commitmentOutstanding(tx, ctx, d.commitmentId, d.date);

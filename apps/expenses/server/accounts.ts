@@ -116,7 +116,7 @@ const debitConfig = z
   .strict()
   .refine((c) => (c.debitType === "deferred") === (c.debitDay !== null), { message: "a deferred card has a debit day, an immediate one none", path: ["debitDay"] });
 
-const effectiveFrom = z.discriminatedUnion("mode", [
+export const effectiveFrom = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("current") }),
   z.object({ mode: z.literal("next") }),
   z.object({ mode: z.literal("custom"), month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/) }),

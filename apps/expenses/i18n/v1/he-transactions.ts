@@ -17,7 +17,7 @@ const kinds = {
   adjust: { label: "התאמה", hint: "מתקנת יתרה, עם הסבר." },
 } as const;
 
-const keep = { amount: "סכום", category: "קטגוריה", merchant: "בית עסק וחנות", payment: "אמצעי תשלום", accounts: "חשבונות", counterparty: "אדם / משלם", nature: "אופי וחזרתיות", note: "הערה" };
+const keep = { amount: "סכום", category: "קטגוריה", merchant: "בית עסק וחנות", payment: "אמצעי תשלום", accounts: "חשבונות", counterparty: "אדם / משלם", nature: "אופי וחזרתיות", envelope: "מעטפה", note: "הערה" };
 
 const bulk = {
   titles: { category: "שינוי הקטגוריה של {n} פעולות", nature: "קבועה או משתנה · {n} פעולות", note: "הוספת הערה · {n} פעולות", delete: "למחוק {n} פעולות?" },

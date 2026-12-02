@@ -134,6 +134,13 @@
       "when": 1796189142352,
       "tag": "0018_fin_planning",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796206324305,
+      "tag": "0019_fin_budgeting",
+      "breakpoints": true
     }
   ]
 }

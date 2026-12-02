@@ -34,6 +34,7 @@ import {
 import type { OperationKind } from "@/domain/accounting";
 
 import { accounts, cards, categories, commitments, day, fin, merchants, ownedColumns, paymentMethods, stores, ts } from "./core";
+import { envelopes } from "./budgeting";
 
 const money = (name: string) => bigint(name, { mode: "number" });
 
@@ -85,10 +86,16 @@ export const transactions = fin.table(
     note: text("note"),
     /** Legacy statement-import dedup key (kept by the restore; never fabricated). */
     legacyImportKey: text("legacy_import_key"),
+    /** The envelope that funds this purchase (Phase 5). */
+    envelopeId: uuid("envelope_id"),
+    /** Paid by card or bank from a cash envelope: the day its cash went back to the account. */
+    returnedOn: day("returned_on"),
     revision: integer("revision").notNull().default(1),
   },
   (t) => [
     unique("transactions_owner_id_uq").on(t.ownerId, t.id),
+    foreignKey({ columns: [t.ownerId, t.envelopeId], foreignColumns: [envelopes.ownerId, envelopes.id], name: "transactions_envelope_fk" }),
+    check("transactions_envelope_ck", sql`(${t.envelopeId} IS NULL OR (${t.kind} IN ('expense','refund') AND ${t.funding} = 'personal')) AND (${t.returnedOn} IS NULL OR ${t.envelopeId} IS NOT NULL)`),
     unique("transactions_owner_id_kind_uq").on(t.ownerId, t.id, t.kind),
     uniqueIndex("transactions_owner_legacy_key_uq").on(t.ownerId, t.legacyImportKey).where(sql`${t.legacyImportKey} IS NOT NULL`),
     index("transactions_owner_date_idx").on(t.ownerId, t.date),

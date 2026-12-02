@@ -102,6 +102,8 @@ export interface EntryDraft {
   counterparty: string;
   components: { principal: string; interest: string; fees: string } | null;
   installments: { count: string; first: IsoDate; fees: string } | null;
+  /** The envelope funding the purchase (expense, refund); null = none. */
+  envelopeId: string | null;
 }
 
 export function emptyDraft(kind: EntryKind, today: IsoDate, payment: string): EntryDraft {
@@ -128,6 +130,7 @@ export function emptyDraft(kind: EntryKind, today: IsoDate, payment: string): En
     counterparty: "",
     components: null,
     installments: null,
+    envelopeId: null,
   };
 }
 
@@ -193,6 +196,7 @@ export interface TransactionDraft {
   allocations: { categoryId: string | null; amount: Agorot; label: string | null }[];
   settlements: { date: IsoDate | null; amount: Agorot; status: "confirmed" | "expected"; accountId: string | null }[];
   linkedTo: string | null;
+  envelopeId: string | null;
 }
 
 export interface BuiltEntry {
@@ -437,6 +441,8 @@ export function buildEntry(d: EntryDraft, ctx: EntryContext): EntryResult {
     allocations,
     settlements,
     linkedTo: k === "refund" || k === "reimbursement" ? d.linkedTo : null,
+    // an envelope funds the user's own purchases (and their refunds), never a third party's
+    envelopeId: k === "expense" || k === "refund" ? d.envelopeId : null,
   };
 
   const feeTx: TransactionDraft | null =
@@ -495,6 +501,7 @@ export interface StoredTransaction {
   allocations: { categoryId: string | null; amount: Agorot; label: string | null }[];
   settlements: { date: IsoDate | null; amount: Agorot; status: "confirmed" | "expected"; viaCardBill: boolean }[];
   linkedTo: string | null;
+  envelopeId?: string | null;
 }
 
 /** Shekels as the form shows them ("12,30"; "-12,40"). */
@@ -567,6 +574,7 @@ export function draftFromTransaction(t: StoredTransaction, mode: "edit" | "dupli
   d.recurring = t.recurring;
   d.note = t.note ?? "";
   d.counterparty = t.counterparty ?? "";
+  d.envelopeId = t.envelopeId ?? null;
   d.linkedTo = mode === "edit" ? t.linkedTo : null;
   d.expected = t.status === "pending";
   d.commitmentId = kind === "installment" && mode === "duplicate" ? null : t.commitmentId;
@@ -582,7 +590,7 @@ export function draftFromTransaction(t: StoredTransaction, mode: "edit" | "dupli
 }
 
 /** Fields a favourite may retain (never a date, a debit, a receipt or a reconciliation). */
-export const FAVORITE_FIELDS = ["amount", "category", "merchant", "payment", "accounts", "counterparty", "nature", "note"] as const;
+export const FAVORITE_FIELDS = ["amount", "category", "merchant", "payment", "accounts", "counterparty", "nature", "envelope", "note"] as const;
 export type FavoriteField = (typeof FAVORITE_FIELDS)[number];
 
 export interface FavoriteTemplate {
@@ -598,6 +606,7 @@ export interface FavoriteTemplate {
   fixedVariable: "fixed" | "variable" | null;
   recurring: boolean;
   note: string | null;
+  envelopeId?: string | null;
 }
 
 /** A favourite from a form: only the chosen fields; the amount is left out unless asked. */
@@ -616,6 +625,7 @@ export function favoriteFromDraft(d: EntryDraft, keep: readonly FavoriteField[])
     fixedVariable: k.has("nature") ? d.fixedVariable : null,
     recurring: k.has("nature") ? d.recurring : false,
     note: k.has("note") && d.note.trim() ? d.note.trim() : null,
+    envelopeId: k.has("envelope") ? d.envelopeId : null,
   };
 }
 
@@ -632,5 +642,6 @@ export function draftFromFavorite(f: FavoriteTemplate, today: IsoDate, defaultPa
   d.fixedVariable = f.fixedVariable;
   d.recurring = f.recurring;
   d.note = f.note ?? "";
+  d.envelopeId = f.envelopeId ?? null;
   return d;
 }

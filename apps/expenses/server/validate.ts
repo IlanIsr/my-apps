@@ -69,6 +69,7 @@ export const transactionInput = z
     recurring: z.boolean().default(false),
     note: text(300).nullable().default(null),
     counterparty: text(120).min(1).nullable().default(null),
+    envelopeId: z.uuid().nullable().default(null),
     /** Cash paid − exact total, −5…5 agorot (cash expenses only). */
     cashRounding: z.int().min(-5).max(5).default(0),
     litersMilli: z.int().min(1).max(10_000_000).nullable().default(null),

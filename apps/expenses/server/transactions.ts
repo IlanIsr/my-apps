@@ -250,6 +250,7 @@ function columnsOf(input: ValidTransactionInput, commitmentType: string | null) 
     recurring: input.recurring,
     note: input.note,
     counterparty: input.counterparty,
+    envelopeId: input.envelopeId,
     cashRounding: input.cashRounding,
     litersMilli: input.litersMilli,
     pricePerLiter: input.pricePerLiter,

@@ -17,7 +17,7 @@ const kinds = {
   adjust: { label: "Ajustement", hint: "Corrige un solde, avec justification." },
 } as const;
 
-const keep = { amount: "Montant", category: "Catégorie", merchant: "Commerçant et magasin", payment: "Moyen de paiement", accounts: "Comptes", counterparty: "Personne / payeur", nature: "Nature et récurrence", note: "Note" };
+const keep = { amount: "Montant", category: "Catégorie", merchant: "Commerçant et magasin", payment: "Moyen de paiement", accounts: "Comptes", counterparty: "Personne / payeur", nature: "Nature et récurrence", envelope: "Enveloppe", note: "Note" };
 
 const bulk = {
   titles: { category: "Changer la catégorie de {n} opération(s)", nature: "Fixe ou variable · {n} opération(s)", note: "Ajouter une note · {n} opération(s)", delete: "Supprimer {n} opération(s) ?" },

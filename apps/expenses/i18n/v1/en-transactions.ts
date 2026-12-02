@@ -17,7 +17,7 @@ const kinds = {
   adjust: { label: "Adjustment", hint: "Corrects a balance, with a reason." },
 } as const;
 
-const keep = { amount: "Amount", category: "Category", merchant: "Merchant and store", payment: "Payment method", accounts: "Accounts", counterparty: "Person / payer", nature: "Nature and recurrence", note: "Note" };
+const keep = { amount: "Amount", category: "Category", merchant: "Merchant and store", payment: "Payment method", accounts: "Accounts", counterparty: "Person / payer", nature: "Nature and recurrence", envelope: "Envelope", note: "Note" };
 
 const bulk = {
   titles: { category: "Change the category of {n} operation(s)", nature: "Fixed or variable · {n} operation(s)", note: "Add a note · {n} operation(s)", delete: "Delete {n} operation(s)?" },

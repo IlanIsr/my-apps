@@ -314,7 +314,7 @@ describe("back to the form (edit, duplicate, favourites)", () => {
   it("a favourite keeps only chosen fields, no amount by default; it opens a form for today", () => {
     const d = draft({ amount: "18", categoryId: "cafe", merchantId: "aroma", payment: "card:visa", date: "2026-10-01", note: "matin" });
     const fav = favoriteFromDraft(d, ["category", "merchant", "payment"]);
-    expect(fav).toEqual({ kind: "expense", amount: null, categoryId: "cafe", merchantId: "aroma", storeId: null, payment: "card:visa", accountId: null, toAccountId: null, counterparty: null, fixedVariable: null, recurring: false, note: null });
+    expect(fav).toEqual({ kind: "expense", amount: null, categoryId: "cafe", merchantId: "aroma", storeId: null, payment: "card:visa", accountId: null, toAccountId: null, counterparty: null, fixedVariable: null, recurring: false, note: null, envelopeId: null });
     expect(favoriteFromDraft(d, ["amount"]).amount).toBe("18");
     const opened = draftFromFavorite(fav, "2026-11-18", "cash");
     expect(opened).toMatchObject({ date: "2026-11-18", amount: "", categoryId: "cafe", payment: "card:visa", settlementDate: null, linkedTo: null });

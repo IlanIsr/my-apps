@@ -12,7 +12,7 @@ import { PAYMENT_PATTERN } from "@/domain/preferences";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { accounts, cards, categories, favorites, merchants, paymentMethods, stores } from "@/db/fin";
+import { accounts, cards, categories, favorites, merchants, paymentMethods, stores, envelopes } from "@/db/fin";
 import { ENTRY_KINDS, type FavoriteTemplate } from "@/domain/entry";
 import { nameKey } from "@/domain/references";
 
@@ -34,6 +34,7 @@ export const favoriteTemplate = z
     fixedVariable: z.enum(["fixed", "variable"]).nullable().default(null),
     recurring: z.boolean().default(false),
     note: z.string().trim().max(300).nullable().default(null),
+    envelopeId: id,
   })
   .strict();
 
@@ -49,7 +50,7 @@ function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
 
 /** Every id a template names must be the owner's. */
 async function assertReferences(db: Executor, ctx: Ctx, t: FavoriteTemplate) {
-  const check = async (table: typeof categories | typeof merchants | typeof stores | typeof accounts | typeof cards | typeof paymentMethods, ids: (string | null)[], what: string) => {
+  const check = async (table: typeof categories | typeof merchants | typeof stores | typeof accounts | typeof cards | typeof paymentMethods | typeof envelopes, ids: (string | null)[], what: string) => {
     const want = ids.filter((x): x is string => !!x);
     if (!want.length) return;
     const found = await db.select({ id: table.id }).from(table).where(and(eq(table.ownerId, ctx.ownerId), inArray(table.id, want)));
@@ -60,7 +61,8 @@ async function assertReferences(db: Executor, ctx: Ctx, t: FavoriteTemplate) {
     check(categories, [t.categoryId], "category"),
     check(merchants, [t.merchantId], "merchant"),
     check(stores, [t.storeId], "store"),
-    check(accounts, [t.accountId, t.toAccountId], "account"),
+    check(accounts, [t.accountId, t.toAccountId, pay[0] === "bank" ? pay[1]! : null], "account"),
+    check(envelopes, [t.envelopeId ?? null], "envelope"),
     check(cards, [pay[0] === "card" ? pay[1]! : null], "card"),
     check(paymentMethods, [pay[0] === "pm" ? pay[1]! : null], "payment method"),
   ]);
