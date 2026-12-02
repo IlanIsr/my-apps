@@ -58,7 +58,8 @@ export async function createAccount(db: FinDb, ctx: Ctx, raw: z.input<typeof acc
   return inTransaction(db, async (tx) => {
     const [row] = await tx
       .insert(accounts)
-      .values({ ownerId: ctx.ownerId, ...input, liquid: input.liquid ?? input.type !== "savings" })
+      // bank statements are required for coverage by default for current accounts (adjustable)
+      .values({ ownerId: ctx.ownerId, ...input, liquid: input.liquid ?? input.type !== "savings", statementsRequired: input.type === "bank" || input.type === "joint" })
       .returning();
     await audit(tx, ctx, { entity: "account", entityId: row!.id, action: "create", after: row });
     return row!;
@@ -144,7 +145,7 @@ export async function createCard(
     await ownedAccount(tx, ctx, input.accountId);
     const [card] = await tx
       .insert(cards)
-      .values({ ownerId: ctx.ownerId, accountId: input.accountId, name: input.name, last4: input.last4 })
+      .values({ ownerId: ctx.ownerId, accountId: input.accountId, name: input.name, last4: input.last4, statementsRequired: true })
       .returning();
     const [config] = await tx
       .insert(cardConfigVersions)

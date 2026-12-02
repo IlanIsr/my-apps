@@ -8,6 +8,7 @@ import { and, asc, between, eq, inArray, or } from "drizzle-orm";
 
 import {
   commitments,
+  statementLines,
   transactionAllocations,
   transactionLinks,
   transactionSettlements,
@@ -295,6 +296,26 @@ async function lockTransaction(
  * instalment commitment inconsistent. `expectedRevision` guards against
  * deleting a record that changed since it was read.
  */
+/** Settlements (among `ids`) reconciled with an applied statement line. */
+export async function reconciledSettlementIds(db: Executor, ctx: Ctx, ids: readonly string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
+  const rows = await db
+    .select({ id: statementLines.settlementId })
+    .from(statementLines)
+    .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), inArray(statementLines.settlementId, [...ids])));
+  return new Set(rows.flatMap((r) => (r.id ? [r.id] : [])));
+}
+
+/** The transaction is linked to an applied statement line. */
+export async function isReconciled(db: Executor, ctx: Ctx, id: string): Promise<boolean> {
+  const [r] = await db
+    .select({ id: statementLines.id })
+    .from(statementLines)
+    .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), eq(statementLines.transactionId, id)))
+    .limit(1);
+  return !!r;
+}
+
 export async function deleteTransaction(
   db: FinDb,
   ctx: Ctx,
@@ -306,6 +327,8 @@ export async function deleteTransaction(
     const before = await getTransaction(tx, ctx, id);
     // a receipt's transaction is deleted from the receipt, where the choice is explicit (spec §17.6)
     if (before.transaction.receiptId) throw new ServiceError("forbidden-state", "receipt-linked");
+    // a transaction reconciled with a statement line is unreconciled first (explicitly), never deleted under it
+    if (await isReconciled(tx, ctx, id)) throw new ServiceError("forbidden-state", "reconciled");
     await tx.delete(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, id)));
     await audit(tx, ctx, {
       entity: "transaction",
@@ -412,13 +435,20 @@ export async function updateTransaction(
         })),
       );
     }
-    const plain = before.settlements.filter((s) => !s.viaCardBillId).map((s) => s.id);
+    // settlements reconciled with a statement line are verified facts: kept as they are, never replaced (D-018)
+    const reconciled = await reconciledSettlementIds(tx, ctx, before.settlements.map((s) => s.id));
+    const newPlain = input.settlements.filter((s) => !s.viaCardBillId);
+    for (const s of before.settlements.filter((x) => !x.viaCardBillId && reconciled.has(x.id))) {
+      const k = newPlain.findIndex((x) => x.date === s.date && x.amount === s.amount && x.status === s.status && x.accountId === s.accountId);
+      if (k < 0) throw new ServiceError("forbidden-state", "reconciled-settlement");
+      newPlain.splice(k, 1);
+    }
+    const plain = before.settlements.filter((s) => !s.viaCardBillId && !reconciled.has(s.id)).map((s) => s.id);
     if (plain.length > 0) {
       await tx
         .delete(transactionSettlements)
         .where(and(eq(transactionSettlements.ownerId, ctx.ownerId), inArray(transactionSettlements.id, plain)));
     }
-    const newPlain = input.settlements.filter((s) => !s.viaCardBillId);
     if (newPlain.length > 0) {
       await tx.insert(transactionSettlements).values(
         newPlain.map((s) => ({

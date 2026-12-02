@@ -1,0 +1,305 @@
+/**
+ * Phase 7 services (PGlite, real migrations): statement drafts, plans,
+ * apply, idempotence, the deferred-card lifecycle without double counting,
+ * stale previews, conflict-aware rollback, explicit rules, protected
+ * reconciled settlements. Synthetic statements only.
+ */
+import { and, eq } from "drizzle-orm";
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { coveragePeriods, importRules, statementLines, transactionSettlements, transactions } from "@/db/fin";
+import { totals } from "@/domain/accounting";
+import { emptyDraft } from "@/domain/entry";
+import type { Decision } from "@/domain/imports/impact";
+import { proposedDecision } from "@/domain/imports/impact";
+import { createAccount, createCard } from "@/server/accounts";
+import { activeCategories, ensureDefaultCategories } from "@/server/categories";
+import { type Ctx, type FinDb, ServiceError } from "@/server/core";
+import { createEntry, updateEntry } from "@/server/entry";
+import { type ApplyInput, ImportRejected, applyImport, createDraft, draftView, previewImport, rollbackImport, rollbackPreview, updateDraft } from "@/server/imports";
+import { deleteTransaction, getTransaction, postingsForRange } from "@/server/transactions";
+
+import { createTestDb, newOwner } from "../support/pglite";
+
+let db: FinDb;
+beforeAll(async () => {
+  db = (await createTestDb()).db as unknown as FinDb;
+});
+
+const today = "2026-12-20";
+const enc = (s: string) => new TextEncoder().encode(s);
+const cp1255 = (s: string) => Uint8Array.from([...s].map((ch) => (ch >= "א" && ch <= "ת" ? 0xe0 + ch.charCodeAt(0) - 0x5d0 : ch.charCodeAt(0))));
+const CARD_HEAD = "תאריך עסקה,שם בית העסק,קטגוריה,סכום חיוב,תאריך חיוב";
+const BANK_HEAD = "תאריך,תאריך ערך,תיאור,אסמכתא,חובה,זכות";
+const rejects = async (p: Promise<unknown>, code: string, detail?: string) => {
+  const e = await p.then(
+    () => null,
+    (x: unknown) => x,
+  );
+  expect(e).toBeInstanceOf(ServiceError);
+  expect((e as ServiceError).code).toBe(code);
+  if (detail) expect((e as ServiceError).detail).toContain(detail);
+};
+
+async function setup() {
+  const ctx: Ctx = { ownerId: newOwner(), origin: "user" };
+  await ensureDefaultCategories(db, ctx);
+  const cats = await activeCategories(db, ctx);
+  const cat = (key: string) => cats.find((c) => c.defaultKey === key)!.id;
+  const bank = await createAccount(db, ctx, { name: "Leumi", type: "bank" });
+  const savings = await createAccount(db, ctx, { name: "Épargne", type: "savings" });
+  const { card: visa } = await createCard(db, ctx, { accountId: bank.id, name: "Visa", last4: "4821", config: { debitType: "deferred", debitDay: 10 }, effectiveFrom: { mode: "custom", month: "2026-01" } }, today);
+  /** Draft → period → plan → decisions (proposed, plus `extra`) → apply. */
+  const importFile = async (source: { kind: "bank"; accountId: string } | { kind: "card"; cardId: string }, text: string, extra: Record<number, Decision> = {}, opts: { bytes?: Uint8Array; period?: { from: string; to: string } } = {}) => {
+    const id = await createDraft(db, ctx, { source, fileName: "releve.csv", bytes: opts.bytes ?? enc(text) }, today);
+    const v = await draftView(db, ctx, id);
+    const b = await updateDraft(db, ctx, id, v.batch.revision, { period: opts.period ?? { from: v.guess.from!, to: v.guess.to! } });
+    const p = await previewImport(db, ctx, id, today);
+    const decisions = p.lines
+      .filter((l) => l.status !== "already")
+      .flatMap((l) => {
+        const decision = extra[l.line.row] ?? proposedDecision(l);
+        return decision ? [{ row: l.line.row, decision }] : [];
+      });
+    return { id, preview: p, apply: (more: Partial<ApplyInput> = {}) => applyImport(db, ctx, id, { token: p.token, expectedRevision: b.revision, decisions, ...more }, today) };
+  };
+  return { ctx, cat, bank, savings, visa, importFile };
+}
+
+describe("reading statements", () => {
+  it("a Windows-1255 card export: header found, mapping guessed, lines and skipped rows listed", async () => {
+    const s = await setup();
+    const text = `פירוט עסקאות\n${CARD_HEAD}\n05/11/2026,CAFE NOIR,מזון,45.00,10/12/2026\n,סהכ,,45.00,\n`;
+    const id = await createDraft(db, s.ctx, { source: { kind: "card", cardId: s.visa.id }, fileName: "max.csv", bytes: cp1255(text) }, today);
+    const v = await draftView(db, s.ctx, id);
+    expect(v.batch).toMatchObject({ encoding: "windows-1255", headerRow: 1, format: "csv" });
+    expect(v.lines.map((l) => [l.date, l.amount, l.chargeDate])).toEqual([["2026-11-05", -4500, "2026-12-10"]]);
+    expect(v.skipped).toEqual([{ row: 2, reason: "date" }]);
+  });
+  it("a card that belongs to another owner, or a file over the limit, is refused", async () => {
+    const s = await setup();
+    const o = await setup();
+    await rejects(createDraft(db, o.ctx, { source: { kind: "card", cardId: s.visa.id }, fileName: "x.csv", bytes: enc(CARD_HEAD) }, today), "invalid-reference");
+    await rejects(createDraft(db, s.ctx, { source: { kind: "card", cardId: s.visa.id }, fileName: "x.csv", bytes: new Uint8Array(5 * 1024 * 1024 + 1) }, today), "invalid", "file-size");
+  });
+});
+
+describe("the deferred-card lifecycle: purchases counted once, the bank debit once", () => {
+  it("card statement → expected bill with linked purchases; bank debit → bill and purchases confirmed; re-imports change nothing", async () => {
+    const s = await setup();
+    // a purchase typed in before the statement
+    const typed = await createEntry(db, s.ctx, { draft: { ...emptyDraft("expense", "2026-11-05", `card:${s.visa.id}`), amount: "45", categoryId: s.cat("restaurant") }, merchantName: "Cafe Noir" }, today);
+    const cardText = `${CARD_HEAD}\n05/11/2026,CAFE NOIR TLV,מסעדות,45.00,10/12/2026\n06/11/2026,SUPER YUDA,מזון,120.50,10/12/2026\n`;
+    const c = await s.importFile({ kind: "card", cardId: s.visa.id }, cardText, { 2: { action: "create", kind: "purchase", categoryId: s.cat("groceries"), merchantName: "Super Yuda", merchantId: null, counterAccountId: null } });
+    expect(c.preview.lines.map((l) => [l.status, l.proposal.transactionId ?? null])).toEqual([
+      ["match", typed.transaction.transaction.id],
+      ["new", null],
+    ]);
+    await c.apply();
+    const bills = await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")));
+    expect(bills.map((b) => b.amount)).toEqual([16550]);
+    const linked = await db.select().from(transactionSettlements).where(eq(transactionSettlements.viaCardBillId, bills[0]!.id));
+    expect(linked.map((x) => [x.amount, x.status, x.date, x.accountId])).toEqual(
+      expect.arrayContaining([
+        [4500, "expected", "2026-12-10", null],
+        [12050, "expected", "2026-12-10", null],
+      ]),
+    );
+    expect(await db.select().from(coveragePeriods).where(eq(coveragePeriods.ownerId, s.ctx.ownerId))).toHaveLength(1);
+
+    // the same file again: every line « already », nothing created
+    const again = await s.importFile({ kind: "card", cardId: s.visa.id }, cardText);
+    expect(again.preview.lines.map((l) => l.status)).toEqual(["already", "already"]);
+    await again.apply();
+
+    // the bank debit pays the bill: confirmed, its purchases confirmed on the debit date
+    const b = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n10/12/2026,10/12/2026,ישראכרט,7001,165.50,\n`);
+    expect(b.preview.lines[0]).toMatchObject({ kind: "card_bill", status: "bill", proposal: { transactionId: bills[0]!.id } });
+    await b.apply();
+    const after = await db.select().from(transactionSettlements).where(eq(transactionSettlements.viaCardBillId, bills[0]!.id));
+    expect(after.every((x) => x.status === "confirmed" && x.date === "2026-12-10")).toBe(true);
+
+    // accounting: 165.50 of expenses (once), 165.50 out of the bank account (once, the bill)
+    const p = await postingsForRange(db, s.ctx, "2026-11-01", "2026-12-31");
+    expect(totals(p.postings).grossExpense).toBe(16550);
+    const cash = p.postings.filter((x) => x.measure === "account_cash" && x.accountId === s.bank.id && x.certainty === "confirmed").reduce((a, x) => a + x.amount, 0);
+    expect(cash).toBe(-16550);
+    expect(p.postings.filter((x) => x.measure === "external_cash" && x.unreconciled)).toHaveLength(0);
+  });
+
+  it("the bank debit first: a new bill with the card's pending purchases attached; the card statement then links to it", async () => {
+    const s = await setup();
+    const typed = await createEntry(db, s.ctx, { draft: { ...emptyDraft("expense", "2026-11-05", `card:${s.visa.id}`), amount: "45", categoryId: s.cat("restaurant") }, merchantName: "Cafe Noir" }, today);
+    const b = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n10/12/2026,10/12/2026,ישראכרט,7001,165.50,\n`);
+    const pending = typed.transaction.settlements[0]!.id;
+    expect(b.preview.lines[0]).toMatchObject({ status: "bill-new", proposal: { cardId: s.visa.id, attach: [pending] } });
+    await b.apply();
+    const [bill] = await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")));
+    // the rest of the debit is shown as not yet justified (consolidated, never a second expense)
+    let p = await postingsForRange(db, s.ctx, "2026-12-01", "2026-12-31");
+    expect(p.postings.filter((x) => x.measure === "external_cash" && x.unreconciled).map((x) => x.amount)).toEqual([-12050]);
+    const c = await s.importFile({ kind: "card", cardId: s.visa.id }, `${CARD_HEAD}\n05/11/2026,CAFE NOIR,מסעדות,45.00,10/12/2026\n06/11/2026,SUPER YUDA,מזון,120.50,10/12/2026\n`, {
+      2: { action: "create", kind: "purchase", categoryId: s.cat("groceries"), merchantName: "Super Yuda", merchantId: null, counterAccountId: null },
+    });
+    await c.apply();
+    const linked = await db.select().from(transactionSettlements).where(eq(transactionSettlements.viaCardBillId, bill!.id));
+    expect(linked.map((x) => [x.amount, x.status]).sort()).toEqual([
+      [12050, "confirmed"],
+      [4500, "confirmed"],
+    ]);
+    expect(await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")))).toHaveLength(1);
+    p = await postingsForRange(db, s.ctx, "2026-11-01", "2026-12-31");
+    expect(totals(p.postings).grossExpense).toBe(16550);
+    expect(p.postings.filter((x) => x.measure === "external_cash" && x.unreconciled)).toHaveLength(0);
+  });
+});
+
+describe("idempotence and identical transactions", () => {
+  it("two identical purchases stay two; an overlapping statement adds only what is new", async () => {
+    const s = await setup();
+    const r = (rows: string[]) => `${CARD_HEAD}\n${rows.join("\n")}\n`;
+    const coffee = "07/11/2026,CAFE X,מסעדות,12.00,10/12/2026";
+    const create = (row: number): Record<number, Decision> => ({ [row]: { action: "create", kind: "purchase", categoryId: s.cat("restaurant"), merchantName: "Cafe X", merchantId: null, counterAccountId: null } });
+    const a = await s.importFile({ kind: "card", cardId: s.visa.id }, r([coffee, coffee]), { ...create(1), ...create(2) }, { period: { from: "2026-11-01", to: "2026-11-07" } });
+    await a.apply();
+    expect(await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "expense")))).toHaveLength(2);
+    // overlapping statement: the two coffees again (reordered) plus a new line
+    const b = await s.importFile({ kind: "card", cardId: s.visa.id }, r(["09/11/2026,BOOKS,ספרים,30.00,10/12/2026", coffee, coffee]), create(1));
+    expect(b.preview.lines.map((l) => l.status)).toEqual(["new", "already", "already"]);
+    await b.apply();
+    expect(await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "expense")))).toHaveLength(3);
+  });
+});
+
+describe("decisions, signed credits and rules", () => {
+  it("an unknown bank credit must be decided; income created with its category; a rule only when confirmed explicitly", async () => {
+    const s = await setup();
+    const text = `${BANK_HEAD}\n01/12/2026,01/12/2026,SALARY ACME LTD,9001,,9000.00\n`;
+    const a = await s.importFile({ kind: "bank", accountId: s.bank.id }, text);
+    expect(a.preview.lines[0]).toMatchObject({ kind: "unknown", status: "review" });
+    const err = await a.apply().catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ImportRejected);
+    const cats = await activeCategories(db, s.ctx);
+    const salary = cats.find((c) => c.kind === "income")!.id;
+    const b = await s.importFile({ kind: "bank", accountId: s.bank.id }, text, { 1: { action: "create", kind: "income", categoryId: salary, merchantName: null, merchantId: null, counterAccountId: null } });
+    await b.apply();
+    // a one-time decision: no rule was created
+    expect(await db.select().from(importRules).where(eq(importRules.ownerId, s.ctx.ownerId))).toHaveLength(0);
+    const [t] = await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "income")));
+    expect([t!.amount, t!.accountId]).toEqual([900000, s.bank.id]);
+    // the next salary with an explicit rule
+    const c = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n01/01/2027,01/01/2027,SALARY ACME LTD,9002,,9000.00\n`, {
+      1: { action: "create", kind: "income", categoryId: salary, merchantName: null, merchantId: null, counterAccountId: null },
+    });
+    await c.apply({ rules: [{ pattern: "salary acme", sourceKind: "bank", kind: "income", merchantId: null, categoryId: salary }] });
+    const d = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n01/02/2027,01/02/2027,SALARY ACME LTD,9003,,9000.00\n`);
+    expect(d.preview.lines[0]).toMatchObject({ kind: "income", status: "new", categoryId: salary });
+  });
+
+  it("a transfer between own accounts needs its counter account; it is one transfer, not an expense", async () => {
+    const s = await setup();
+    const a = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n03/12/2026,03/12/2026,העברה לחיסכון,9101,500.00,\n`, {
+      1: { action: "create", kind: "transfer", categoryId: null, merchantName: null, merchantId: null, counterAccountId: s.savings.id },
+    });
+    await a.apply();
+    const [t] = await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "transfer")));
+    expect([t!.accountId, t!.counterAccountId, t!.amount]).toEqual([s.bank.id, s.savings.id, 50000]);
+    const p = await postingsForRange(db, s.ctx, "2026-12-01", "2026-12-31");
+    expect(totals(p.postings).grossExpense).toBe(0);
+  });
+});
+
+describe("stale previews and protected reconciliation", () => {
+  it("a candidate edited after the preview makes the plan stale; a reconciled settlement cannot be changed or deleted silently", async () => {
+    const s = await setup();
+    const typed = await createEntry(db, s.ctx, { draft: { ...emptyDraft("expense", "2026-12-02", `bank:${s.bank.id}`), amount: "80", categoryId: s.cat("groceries") }, merchantName: "Shufersal" }, today);
+    const text = `${BANK_HEAD}\n02/12/2026,02/12/2026,SHUFERSAL DEAL,9201,80.00,\n`;
+    const a = await s.importFile({ kind: "bank", accountId: s.bank.id }, text);
+    expect(a.preview.lines[0]).toMatchObject({ status: "match" });
+    // an edit between the preview and the apply
+    const t0 = await getTransaction(db, s.ctx, typed.transaction.transaction.id);
+    await updateEntry(db, s.ctx, t0.transaction.id, t0.transaction.revision, { draft: { ...emptyDraft("expense", "2026-12-02", `bank:${s.bank.id}`), amount: "80", categoryId: s.cat("restaurant") }, merchantName: "Shufersal" }, today);
+    await rejects(a.apply(), "stale");
+    const b = await s.importFile({ kind: "bank", accountId: s.bank.id }, text);
+    await b.apply();
+    const t1 = await getTransaction(db, s.ctx, t0.transaction.id);
+    // the amount is verified by the statement now: changing it is refused, deleting it too
+    await rejects(updateEntry(db, s.ctx, t1.transaction.id, t1.transaction.revision, { draft: { ...emptyDraft("expense", "2026-12-02", `bank:${s.bank.id}`), amount: "81", categoryId: s.cat("restaurant") }, merchantName: "Shufersal" }, today), "forbidden-state", "reconciled-settlement");
+    await rejects(deleteTransaction(db, s.ctx, t1.transaction.id), "forbidden-state", "reconciled");
+    // a category change keeps the settlement: allowed
+    await updateEntry(db, s.ctx, t1.transaction.id, t1.transaction.revision, { draft: { ...emptyDraft("expense", "2026-12-02", `bank:${s.bank.id}`), amount: "80", categoryId: s.cat("groceries") }, merchantName: "Shufersal" }, today);
+  });
+});
+
+describe("conflict-aware rollback", () => {
+  it("created transactions are removed, matched ones restored; a later edit needs an explicit « keep »; lines stay as history", async () => {
+    const s = await setup();
+    const typed = await createEntry(db, s.ctx, { draft: { ...emptyDraft("expense", "2026-12-02", `bank:${s.bank.id}`), amount: "80", categoryId: s.cat("groceries") }, merchantName: "Shufersal" }, today);
+    const before = (await getTransaction(db, s.ctx, typed.transaction.transaction.id)).settlements[0]!;
+    const a = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n02/12/2026,03/12/2026,SHUFERSAL DEAL,9301,80.00,\n04/12/2026,04/12/2026,PHARM,9302,25.00,\n`, {
+      2: { action: "create", kind: "expense", categoryId: s.cat("health"), merchantName: "Pharm", merchantId: null, counterAccountId: null },
+    });
+    const applied = await a.apply();
+    const created = await db.select().from(statementLines).where(and(eq(statementLines.batchId, a.id), eq(statementLines.outcome, "created")));
+    // a later edit of the created transaction (its category)
+    const ct = await getTransaction(db, s.ctx, created[0]!.transactionId!);
+    await db.update(transactions).set({ note: "edited later" }).where(eq(transactions.id, ct.transaction.id));
+    const pv = await rollbackPreview(db, s.ctx, a.id);
+    const conflicted = pv.items.filter((i) => i.conflicts.length);
+    expect(conflicted.map((i) => [i.effect, i.conflicts])).toEqual([["created", ["edited"]]]);
+    await rejects(rollbackImport(db, s.ctx, a.id, applied.batch.revision, []), "conflict", "rollback-conflicts");
+    await rollbackImport(db, s.ctx, a.id, applied.batch.revision, conflicted.map((i) => i.effectId));
+    // the edited one is kept; the matched settlement is back as it was; lines kept as history
+    expect((await getTransaction(db, s.ctx, ct.transaction.id)).transaction.note).toBe("edited later");
+    const restored = (await getTransaction(db, s.ctx, typed.transaction.transaction.id)).settlements[0]!;
+    expect([restored.date, restored.status]).toEqual([before.date, before.status]);
+    const lines = await db.select().from(statementLines).where(eq(statementLines.batchId, a.id));
+    expect(lines.map((l) => l.state)).toEqual(["rolled_back", "rolled_back"]);
+    expect(await db.select().from(coveragePeriods).where(and(eq(coveragePeriods.ownerId, s.ctx.ownerId), eq(coveragePeriods.active, true)))).toHaveLength(0);
+    // after a rollback the same statement can be imported again
+    const again = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n02/12/2026,03/12/2026,SHUFERSAL DEAL,9301,80.00,\n`);
+    expect(again.preview.lines[0]!.status).not.toBe("already");
+  });
+});
+
+describe("partial reconciliation, card credits, third-party purchases", () => {
+  it("a card credit is a refund of its original (here a purchase of the same statement): money in, never income", async () => {
+    const s = await setup();
+    const a = await s.importFile({ kind: "card", cardId: s.visa.id }, `${CARD_HEAD}\n05/11/2026,ZARA,אופנה,200.00,10/12/2026\n08/11/2026,ZARA,אופנה,-50.00,10/12/2026\n`, {
+      1: { action: "create", kind: "purchase", categoryId: s.cat("clothing"), merchantName: "Zara", merchantId: null, counterAccountId: null },
+    });
+    expect(a.preview.lines.map((l) => [l.kind, l.line.amount])).toEqual([
+      ["purchase", -20000],
+      ["refund", 5000],
+    ]);
+    expect(a.preview.lines[1]).toMatchObject({ status: "new", proposal: { linkedToRow: 1 } });
+    const r = await a.apply();
+    expect(r.impact.counts).toMatchObject({ created: 2 });
+    const p = await postingsForRange(db, s.ctx, "2026-11-01", "2026-11-30");
+    expect(totals(p.postings)).toMatchObject({ grossExpense: 20000, refunds: 5000, netExpense: 15000, income: 0 });
+  });
+
+  it("lines left « later » are applied as unresolved history (partial reconciliation)", async () => {
+    const s = await setup();
+    const a = await s.importFile({ kind: "card", cardId: s.visa.id }, `${CARD_HEAD}\n05/11/2026,ZARA,אופנה,200.00,10/12/2026\n06/11/2026,BOOKS,ספרים,30.00,10/12/2026\n`, {
+      1: { action: "later" },
+      2: { action: "create", kind: "purchase", categoryId: s.cat("books"), merchantName: "Books", merchantId: null, counterAccountId: null },
+    });
+    const r = await a.apply();
+    expect(r.impact.counts).toMatchObject({ later: 1, created: 1 });
+    const lines = await db.select().from(statementLines).where(eq(statementLines.batchId, a.id));
+    expect(lines.map((l) => l.outcome).sort()).toEqual(["created", "later"]);
+  });
+
+  it("a purchase paid by someone else is never a candidate, and the database refuses to reconcile it", async () => {
+    const s = await setup();
+    await createEntry(db, s.ctx, { draft: { ...emptyDraft("thirdparty", "2026-12-02", "cash"), amount: "80", categoryId: s.cat("groceries"), counterparty: "Maman" }, merchantName: "Shufersal" }, today);
+    const a = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n02/12/2026,02/12/2026,SHUFERSAL,9401,80.00,\n`, {
+      1: { action: "create", kind: "expense", categoryId: s.cat("groceries"), merchantName: "Shufersal", merchantId: null, counterAccountId: null },
+    });
+    expect(a.preview.lines[0]).toMatchObject({ status: "new", candidates: [] });
+    await a.apply();
+    const [tp] = await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.funding, "third_party")));
+    await expect(db.update(statementLines).set({ transactionId: tp!.id, settlementId: null }).where(eq(statementLines.batchId, a.id))).rejects.toThrow();
+  });
+});

@@ -27,7 +27,7 @@ import { type FinalizeError, type ReceiptDraft, type ReceiptKind, type ReceiptLi
 import { type Ctx, type Executor, type FinDb, type FinTx, ServiceError, audit, inTransaction } from "./core";
 import { EntryRejected, asInput, entryContext } from "./entry";
 import { barcodeSchema, insertProduct, learnLabels } from "./products";
-import { getTransaction, insertTransaction, updateTransaction } from "./transactions";
+import { getTransaction, insertTransaction, isReconciled, updateTransaction } from "./transactions";
 import { isoDate } from "./validate";
 
 export class ReceiptRejected extends ServiceError {
@@ -562,7 +562,12 @@ async function fundingConflicts(db: Executor, ctx: Ctx, transactionId: string): 
       .innerJoin(recurringRules, and(eq(recurringRules.ownerId, recurringOccurrences.ownerId), eq(recurringRules.id, recurringOccurrences.ruleId)))
       .where(and(eq(recurringOccurrences.ownerId, ctx.ownerId), eq(recurringOccurrences.transactionId, transactionId))),
   ]);
-  return { refunds, occurrence: occ[0] ?? null, envelope: !!view.transaction.envelopeId, reconciled: view.settlements.some((x) => x.viaCardBillId) };
+  return {
+    refunds,
+    occurrence: occ[0] ?? null,
+    envelope: !!view.transaction.envelopeId,
+    reconciled: view.settlements.some((x) => x.viaCardBillId) || (await isReconciled(db, ctx, transactionId)),
+  };
 }
 
 const resolutionsInput = z

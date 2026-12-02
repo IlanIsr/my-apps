@@ -109,6 +109,10 @@ export const accounts = fin.table(
     numberLast4: text("number_last4"),
     /** Counted in available liquidity and projections (savings accounts: no by default). */
     liquid: boolean("liquid").notNull().default(true),
+    /** Its statements are required for a month's data coverage (spec §20.7). */
+    statementsRequired: boolean("statements_required").notNull().default(false),
+    /** Coverage is required from this day (null = always: earlier months stay uncovered until imported). */
+    statementsFrom: day("statements_from"),
     position: integer("position").notNull().default(0),
     archivedAt: ts("archived_at"),
   },
@@ -130,6 +134,9 @@ export const cards = fin.table(
     accountId: uuid("account_id").notNull(),
     name: text("name").notNull(),
     last4: text("last4"),
+    /** Its statements are required for a month's data coverage (spec §20.7). */
+    statementsRequired: boolean("statements_required").notNull().default(false),
+    statementsFrom: day("statements_from"),
     archivedAt: ts("archived_at"),
   },
   (t) => [

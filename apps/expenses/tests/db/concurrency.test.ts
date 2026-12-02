@@ -13,6 +13,7 @@ import { emptyDraft } from "@/domain/entry";
 import { createEntry } from "@/server/entry";
 import { closeEnvelopeMonth, createEnvelope } from "@/server/envelopes";
 import { confirmOccurrence, createRule } from "@/server/recurring";
+import { applyImport, createDraft, draftView, previewImport, updateDraft } from "@/server/imports";
 import { saveReceipt } from "@/server/receipts";
 import { allocateSavings } from "@/server/savings";
 import { createTransaction, getTransaction, updateTransaction } from "@/server/transactions";
@@ -57,7 +58,7 @@ suite("real Postgres (Neon test branch)", () => {
 
   it("applies every migration from scratch", async () => {
     const r = await one<{ n: number }>(pool, "select count(*)::int n from information_schema.tables where table_schema = 'fin' and table_type = 'BASE TABLE'");
-    expect(r.n).toBe(41);
+    expect(r.n).toBe(47);
   });
 
   it("neon-http batch is atomic: one failing statement rolls back the others", async () => {
@@ -296,5 +297,30 @@ suite("real Postgres (Neon test branch)", () => {
     await expect(pool.query("update fin.transactions set receipt_id = $1, receipt_kind = 'personal' where id = $2", [draft, t])).rejects.toThrow(/receipt-draft-linked/);
     // a final personal receipt keeps its one transaction: deleting it alone is refused
     await expect(pool.query("delete from fin.transactions where receipt_id = $1", [rid])).rejects.toThrow(/receipt-transaction-missing/);
+  });
+
+  it("imports: the same statement applied twice at once creates its lines and transactions once; the other is refused", async () => {
+    const o = owner();
+    const db = drizzle(pool, { schema: fin }) as unknown as FinDb;
+    const ctx = { ownerId: o, origin: "user" as const };
+    const [cat] = await db.insert(fin.categories).values({ ownerId: o, kind: "expense", name: "C" }).returning();
+    const [bank] = await db.insert(fin.accounts).values({ ownerId: o, name: "B", type: "bank" }).returning();
+    const text = "תאריך,תאריך ערך,תיאור,אסמכתא,חובה,זכות\n02/12/2026,02/12/2026,SHOP,1,80.00,\n03/12/2026,03/12/2026,SHOP,2,80.00,\n";
+    const prepare = async () => {
+      const id = await createDraft(db, ctx, { source: { kind: "bank", accountId: bank!.id }, fileName: "b.csv", bytes: new TextEncoder().encode(text) }, "2026-12-20");
+      const b = await updateDraft(db, ctx, id, (await draftView(db, ctx, id)).batch.revision, { period: { from: "2026-12-01", to: "2026-12-31" } });
+      const p = await previewImport(db, ctx, id, "2026-12-20");
+      const decisions = p.lines.map((l) => ({ row: l.line.row, decision: { action: "create" as const, kind: "expense" as const, categoryId: cat!.id, merchantName: "Shop", merchantId: null, counterAccountId: null } }));
+      return () => applyImport(db, ctx, id, { token: p.token, expectedRevision: b.revision, decisions }, "2026-12-20");
+    };
+    const runs = await Promise.allSettled([await prepare(), await prepare(), await prepare()].map((f) => f()));
+    expect(runs.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    for (const r of runs.filter((x) => x.status === "rejected")) expect(["stale", "conflict"]).toContain(((r as PromiseRejectedResult).reason as ServiceError).code);
+    const counts = await one<{ l: number; t: number }>(
+      pool,
+      "select (select count(*)::int from fin.statement_lines where owner_id = $1 and state = 'applied') l, (select count(*)::int from fin.transactions where owner_id = $1) t",
+      [o],
+    );
+    expect(counts).toEqual({ l: 2, t: 2 });
   });
 });
