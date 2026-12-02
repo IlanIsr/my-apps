@@ -11,7 +11,10 @@ import { createAccount, createCard, createPaymentMethod } from "@/server/account
 import { activeCategories, createCategory, ensureDefaultCategories } from "@/server/categories";
 import { type Ctx, type FinDb, ServiceError } from "@/server/core";
 import { EntryRejected, createEntry, storedOf, updateEntry } from "@/server/entry";
+import { applyBulk, previewBulk } from "@/server/bulk";
+import { createFavorite, deleteFavorite, duplicateFavorite, listFavorites, reorderFavorites } from "@/server/favorites";
 import { queryRegister } from "@/server/register";
+import { createView, deleteView, duplicateView, listViews, updateView } from "@/server/views";
 import { getTransaction } from "@/server/transactions";
 
 import { createTestDb, newOwner } from "../support/pglite";
@@ -176,5 +179,75 @@ describe("queryRegister", () => {
     await createEntry(db, s.ctx, { draft: draft({ amount: "20", categoryId: s.cat("groceries") }) }, today);
     const other = await setup();
     expect((await queryRegister(db, other.ctx, {}, label)).total.count).toBe(0);
+  });
+});
+
+describe("bulk edits", () => {
+  it("recategorise: preview with months and origins, split and other kinds skipped with their reason, amounts unchanged", async () => {
+    const s = await setup();
+    const a = await createEntry(db, s.ctx, { draft: draft({ amount: "20", categoryId: s.cat("groceries"), date: "2026-10-05" }) }, today);
+    const b = await createEntry(db, s.ctx, { draft: draft({ amount: "30", categoryId: s.cat("restaurant") }) }, today);
+    const split = await createEntry(db, s.ctx, { draft: draft({ amount: "50", categoryId: null, split: [{ categoryId: s.cat("groceries"), amount: "25" }, { categoryId: s.cat("home"), amount: "25" }] }) }, today);
+    const inc = await createEntry(db, s.ctx, { draft: { ...emptyDraft("income", today, "cash"), amount: "100", categoryId: s.cat("salary"), accountId: s.bank.id } }, today);
+    const ids = [a, b, split, inc].map((x) => x.transaction.transaction.id);
+    const change = { type: "category" as const, categoryId: s.cat("leisure") };
+    const p = await previewBulk(db, s.ctx, ids, change);
+    expect(p.eligible).toEqual(ids.slice(0, 2));
+    expect(p.total).toBe(5000);
+    expect(p.byMonth).toEqual([
+      { month: "2026-10", amount: 2000, count: 1 },
+      { month: "2026-11", amount: 3000, count: 1 },
+    ]);
+    expect(p.skipped).toEqual([
+      { id: ids[2], reason: "split" },
+      { id: ids[3], reason: "category-kind" },
+    ]);
+    await applyBulk(db, s.ctx, ids, change, { eligible: 2, total: 5000 });
+    const after = await getTransaction(db, s.ctx, ids[0]!);
+    expect(after.allocations.map((x) => x.categoryId)).toEqual([s.cat("leisure")]);
+    expect(after.transaction.amount).toBe(2000);
+    // a preview that no longer matches is refused
+    await expect(applyBulk(db, s.ctx, ids, { type: "category", categoryId: s.cat("home") }, { eligible: 1, total: 5000 })).rejects.toSatisfy((e: unknown) => e instanceof ServiceError && e.code === "stale");
+    // another owner's ids are reported as not found, never touched
+    const other = await setup();
+    expect((await previewBulk(db, other.ctx, ids, { type: "recurring", value: true })).skipped.every((x) => x.reason === "not-found")).toBe(true);
+  });
+
+  it("nature and recurring flags", async () => {
+    const s = await setup();
+    const a = await createEntry(db, s.ctx, { draft: draft({ amount: "20", categoryId: s.cat("housing") }) }, today);
+    const id = a.transaction.transaction.id;
+    const p = await previewBulk(db, s.ctx, [id], { type: "nature", value: "fixed" });
+    await applyBulk(db, s.ctx, [id], { type: "nature", value: "fixed" }, { eligible: p.eligible.length, total: p.total });
+    expect((await getTransaction(db, s.ctx, id)).transaction.fixedVariable).toBe("fixed");
+  });
+});
+
+describe("favourites and saved views", () => {
+  it("favourites: references checked, duplicate, reorder, delete", async () => {
+    const s = await setup();
+    const fav = await createFavorite(db, s.ctx, "Café", { kind: "expense", categoryId: s.cat("restaurant"), payment: `card:${s.visa.id}` });
+    expect(fav.template).toMatchObject({ amount: null, recurring: false });
+    const copy = await duplicateFavorite(db, s.ctx, fav.id, "copie");
+    expect(copy.name).toBe("Café (copie)");
+    expect((await listFavorites(db, s.ctx)).map((f) => f.name)).toEqual(["Café", "Café (copie)"]);
+    await reorderFavorites(db, s.ctx, [copy.id, fav.id]);
+    expect((await listFavorites(db, s.ctx)).map((f) => f.id)).toEqual([copy.id, fav.id]);
+    await deleteFavorite(db, s.ctx, copy.id);
+    const other = await setup();
+    await expect(createFavorite(db, other.ctx, "X", { kind: "expense", categoryId: s.cat("restaurant") })).rejects.toSatisfy((e: unknown) => e instanceof ServiceError && e.code === "invalid-reference");
+    await expect(createFavorite(db, s.ctx, "Y", { kind: "expense", date: "2026-11-01" })).rejects.toSatisfy((e: unknown) => e instanceof ServiceError && e.code === "invalid");
+  });
+
+  it("saved views: config validated, renamed, pinned, duplicated, deleted", async () => {
+    const s = await setup();
+    const v = await createView(db, s.ctx, "Cartes non rapprochées", { group: "week", range: "cur", filters: { reconciliation: "unreconciled" } });
+    expect(v.config).toMatchObject({ v: 1, group: "week", range: "cur", sort: "date_desc" });
+    const r = await updateView(db, s.ctx, v.id, { name: "Cartes", pinned: true });
+    expect(r).toMatchObject({ name: "Cartes", pinned: true });
+    expect((await duplicateView(db, s.ctx, v.id, "copie")).name).toBe("Cartes (copie)");
+    await deleteView(db, s.ctx, v.id);
+    expect((await listViews(db, s.ctx)).map((x) => x.name)).toEqual(["Cartes (copie)"]);
+    await expect(createView(db, s.ctx, "Bad", { group: "year" })).rejects.toBeInstanceOf(ServiceError);
   });
 });
