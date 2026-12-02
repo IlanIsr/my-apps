@@ -13,6 +13,7 @@
 
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   date,
@@ -262,9 +263,21 @@ export const commitments = fin.table(
     expectedEndDate: day("expected_end_date"),
     archivedAt: ts("archived_at"),
     closed: boolean("closed").notNull().default(false),
+    /** Loans: initial principal (informative; the outstanding of reference is declared). */
+    initialPrincipal: bigint("initial_principal", { mode: "number" }),
+    /** Loans: current monthly payment declared by the lender. */
+    monthlyPayment: bigint("monthly_payment", { mode: "number" }),
+    /** Account the commitment is paid from / into (optional). */
+    accountId: uuid("account_id"),
+    /** Agreed plan, free text (« 500 ₪ le 1er »): a reminder, never computed. */
+    plan: text("plan"),
+    revision: integer("revision").notNull().default(1),
   },
   (t) => [
     unique("commitments_owner_id_uq").on(t.ownerId, t.id),
+    foreignKey({ columns: [t.ownerId, t.accountId], foreignColumns: [accounts.ownerId, accounts.id], name: "commitments_account_fk" }),
+    check("commitments_principal_ck", sql`(${t.initialPrincipal} IS NULL OR ${t.initialPrincipal} > 0) AND (${t.monthlyPayment} IS NULL OR ${t.monthlyPayment} > 0)`),
+    check("commitments_name_ck", sql`char_length(${t.name}) BETWEEN 1 AND 120`),
     unique("commitments_owner_id_type_uq").on(t.ownerId, t.id, t.type),
     check("commitments_type_ck", sql`${t.type} IN ('loan','debt','receivable','installment')`),
     check("commitments_dates_ck", sql`${t.expectedEndDate} IS NULL OR ${t.startDate} IS NULL OR ${t.expectedEndDate} >= ${t.startDate}`),

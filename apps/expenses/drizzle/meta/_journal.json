@@ -127,6 +127,13 @@
       "when": 1796168701486,
       "tag": "0017_fin_entry",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796189142352,
+      "tag": "0018_fin_planning",
+      "breakpoints": true
     }
   ]
 }

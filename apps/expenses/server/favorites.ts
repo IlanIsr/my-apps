@@ -7,6 +7,8 @@
  */
 import "server-only";
 
+import { PAYMENT_PATTERN } from "@/domain/preferences";
+
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
@@ -25,7 +27,7 @@ export const favoriteTemplate = z
     categoryId: id,
     merchantId: id,
     storeId: id,
-    payment: z.string().regex(/^(cash|cibus|card:[0-9a-f-]{36}|pm:[0-9a-f-]{36})$/).nullable().default(null),
+    payment: z.string().regex(PAYMENT_PATTERN).nullable().default(null),
     accountId: id,
     toAccountId: id,
     counterparty: z.string().trim().max(120).nullable().default(null),

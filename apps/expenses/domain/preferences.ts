@@ -18,7 +18,9 @@ export const PREFERENCES_VERSION = 2;
 const days = z.int().min(1).max(365);
 
 /** Default payment source of a new entry: cash, Cibus, one card or one custom payment method. */
-export const paymentSource = z.string().regex(/^(cash|cibus|card:[0-9a-f-]{36}|pm:[0-9a-f-]{36})$/);
+/** How an expense is paid: `cash` | `cibus` | `card:<id>` | `pm:<id>` | `bank:<account id>` (direct debit / transfer). */
+export const PAYMENT_PATTERN = /^(cash|cibus|card:[0-9a-f-]{36}|pm:[0-9a-f-]{36}|bank:[0-9a-f-]{36})$/;
+export const paymentSource = z.string().regex(PAYMENT_PATTERN);
 
 export const preferencesSchema = z
   .object({

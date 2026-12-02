@@ -80,7 +80,7 @@ export interface EntryDraft {
   categoryId: string | null;
   merchantId: string | null;
   storeId: string | null;
-  /** `cash` | `cibus` | `card:<id>` | `pm:<id>` (expense, refund, instalment purchase). */
+  /** `cash` | `cibus` | `card:<id>` | `pm:<id>` | `bank:<account id>` (expense, refund, instalment purchase). */
   payment: string;
   /** Credited / debited account (income, transfer source, reimbursement, loans, debts, adjustment). */
   accountId: string | null;
@@ -138,10 +138,14 @@ export interface EntryContext {
   methods: { id: string; accountId: string }[];
   cashAccountId: string | null;
   cibusAccountId: string | null;
+  /** Active accounts an expense can be debited from directly (direct debit, transfer). */
+  bankAccountIds?: readonly string[];
   /** The purchase a refund / reimbursement is linked to. */
   original: { id: string; amount: Agorot; allocations: { categoryId: string | null; amount: Agorot }[] } | null;
   /** « Intérêts & frais financiers »: repayment interest and fees, instalment financing fees. */
   feesCategoryId: string | null;
+  /** Personal debt / receivable being repaid: what is outstanding at the entry date (null = unknown). */
+  outstanding?: Agorot | null;
 }
 
 export type EntryError =
@@ -159,7 +163,8 @@ export type EntryError =
   | "installments"
   | "payment"
   | "commitment"
-  | "components";
+  | "components"
+  | "exceedsOutstanding";
 
 export interface TransactionDraft {
   kind: "income" | "expense" | "refund" | "reimbursement" | "transfer" | "borrowing" | "repayment" | "lending" | "collection" | "adjustment";
@@ -231,6 +236,10 @@ function paymentOf(payment: string, ctx: EntryContext): Paid | null {
   };
   if (payment === "cash") return { method: "cash", cardId: null, paymentMethodId: null, accountId: ctx.cashAccountId, settle: onDay(ctx.cashAccountId), card: null };
   if (payment === "cibus") return { method: "cibus", cardId: null, paymentMethodId: null, accountId: ctx.cibusAccountId, settle: onDay(ctx.cibusAccountId), card: null };
+  if (payment.startsWith("bank:")) {
+    const id = payment.slice(5);
+    return ctx.bankAccountIds?.includes(id) ? { method: "bank", cardId: null, paymentMethodId: null, accountId: id, settle: onDay(id), card: null } : null;
+  }
   if (payment.startsWith("pm:")) {
     const m = ctx.methods.find((x) => x.id === payment.slice(3));
     return m ? { method: "bank", cardId: null, paymentMethodId: m.id, accountId: m.accountId, settle: onDay(m.accountId), card: null } : null;
@@ -284,7 +293,10 @@ export function buildEntry(d: EntryDraft, ctx: EntryContext): EntryResult {
     const p = c ? nonNegative(c.principal) : null;
     const i = c ? nonNegative(c.interest) : null;
     const f = c ? nonNegative(c.fees) : null;
+    // the amount field, when typed, is the amount debited: the split must add up to it
+    const debited = d.amount.trim() ? parseShekels(d.amount) : null;
     if (p === null || i === null || f === null || p + i + f <= 0) errs.add("components");
+    else if (d.amount.trim() && debited !== p + i + f) errs.add("components");
     else {
       components = { principal: p, interest: i, fees: f };
       gross = p + i + f;
@@ -351,6 +363,8 @@ export function buildEntry(d: EntryDraft, ctx: EntryContext): EntryResult {
     } else errs.add("commitment");
   }
   if (k === "adjust" && !d.note.trim()) errs.add("reason");
+  // a person is never repaid more than what is outstanding (when it is known)
+  if ((k === "debt_pay" || k === "recv_pay") && amount !== null && ctx.outstanding != null && amount > ctx.outstanding) errs.add("exceedsOutstanding");
 
   // ── accounts ──
   const needsAccount = ["income", "transfer", "loan_in", "loan_pay", "debt_in", "debt_pay", "lent", "recv_pay", "adjust"].includes(k) || (k === "reimbursement" && !d.expected);
@@ -375,7 +389,7 @@ export function buildEntry(d: EntryDraft, ctx: EntryContext): EntryResult {
   }
 
   if (errs.size > 0 || amount === null) {
-    const order: EntryError[] = ["amount", "date", "liters", "lines", "split", "category", "accounts", "original", "refundTooLarge", "counterparty", "reason", "installments", "payment", "commitment", "components"];
+    const order: EntryError[] = ["amount", "date", "liters", "lines", "split", "category", "accounts", "original", "refundTooLarge", "counterparty", "reason", "installments", "payment", "commitment", "components", "exceedsOutstanding"];
     return { ok: false, errors: order.filter((e) => errs.has(e)) };
   }
 
@@ -521,6 +535,7 @@ function paymentOfStored(t: StoredTransaction): string {
   if (t.cardId) return `card:${t.cardId}`;
   if (t.paymentMethodId) return `pm:${t.paymentMethodId}`;
   if (t.method === "cibus") return "cibus";
+  if (t.method === "bank" && t.accountId && (t.kind === "expense" || t.kind === "refund")) return `bank:${t.accountId}`;
   return "cash";
 }
 

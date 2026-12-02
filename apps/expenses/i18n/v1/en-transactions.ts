@@ -186,7 +186,8 @@ export const enTransactions = {
       installments: "At least 2 instalments, with a first date",
       payment: "Choose a payment method (a card for an instalment purchase)",
       commitment: "Choose the loan or debt",
-      components: "Enter principal, interest and fees",
+      components: "Enter principal, interest and fees; they must add up to the amount debited",
+      exceedsOutstanding: "More than what is still owed",
     },
     footer: {
       saveFavorite: "Save as a favourite",

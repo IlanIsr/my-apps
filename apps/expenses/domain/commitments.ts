@@ -1,0 +1,181 @@
+/**
+ * Commitments (spec §12): loans, personal debts, receivables, instalment
+ * purchases. Pure, client-safe.
+ *
+ * - Rates are integers: percent × 10 000 (6,25 % = 62 500). A loan's terms
+ *   are effective-dated (fixed rate, or a reference + margin); the reference
+ *   (Prime) has its own history, entered and confirmed by the user — never
+ *   fetched. An unknown rate is null, never 0.
+ * - No amortisation engine (V1): the outstanding of reference is what the
+ *   institution or the person declares; the estimate is the latest active
+ *   declaration plus the principal movements recorded after it. A
+ *   reconciliation stores the declared figure and its gap with the estimate
+ *   (with a reason); it never invents a repayment or an expense.
+ */
+import { MoneySum, mulDiv } from "./money";
+import { type IsoDate, compareDates } from "./dates";
+
+export const RATE_SCALE = 10_000;
+
+/** "6,25" → 62 500 (percent × 10 000); up to 4 decimals, −100…100 %; null when invalid. */
+export function parseRate(input: string): number | null {
+  const s = input.trim().replace(/\s|%/g, "").replace(",", ".");
+  const m = /^(-?)(\d{1,3})(?:\.(\d{1,4}))?$/.exec(s);
+  if (!m) return null;
+  const v = Number(m[2]) * RATE_SCALE + Number((m[3] ?? "").padEnd(4, "0"));
+  if (v > 100 * RATE_SCALE) return null;
+  return m[1] ? -v : v;
+}
+
+export function formatRate(rate: number, locale: string): string {
+  const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format(rate / RATE_SCALE);
+  return locale.startsWith("fr") ? `${n} %` : `${n}%`;
+}
+
+export type RateKind = "fixed" | "variable";
+export type Reference = "prime";
+
+export interface RateTerms {
+  effectiveDate: IsoDate;
+  kind: RateKind;
+  fixedRate: number | null;
+  margin: number | null;
+  reference: Reference | null;
+}
+
+export interface ReferenceRate {
+  reference: Reference;
+  effectiveDate: IsoDate;
+  rate: number;
+}
+
+function latestAt<T extends { effectiveDate: IsoDate }>(rows: readonly T[], date: IsoDate): T | null {
+  let best: T | null = null;
+  for (const r of rows) {
+    if (compareDates(r.effectiveDate, date) > 0) continue;
+    if (!best || compareDates(r.effectiveDate, best.effectiveDate) > 0) best = r;
+  }
+  return best;
+}
+
+export interface EffectiveRate {
+  rate: number | null;
+  kind: RateKind | null;
+  reference: number | null;
+  margin: number | null;
+  termsFrom: IsoDate | null;
+  referenceFrom: IsoDate | null;
+}
+
+export function effectiveRate(terms: readonly RateTerms[], refs: readonly ReferenceRate[], date: IsoDate): EffectiveRate {
+  const t = latestAt(terms, date);
+  if (!t) return { rate: null, kind: null, reference: null, margin: null, termsFrom: null, referenceFrom: null };
+  if (t.kind === "fixed") return { rate: t.fixedRate, kind: "fixed", reference: null, margin: null, termsFrom: t.effectiveDate, referenceFrom: null };
+  const r = latestAt(
+    refs.filter((x) => x.reference === t.reference),
+    date,
+  );
+  return {
+    rate: r && t.margin !== null ? r.rate + t.margin : null,
+    kind: "variable",
+    reference: r?.rate ?? null,
+    margin: t.margin,
+    termsFrom: t.effectiveDate,
+    referenceFrom: r?.effectiveDate ?? null,
+  };
+}
+
+/** Effective rate of each variable loan before and after a new reference value, from its date. */
+export function rateChangePreview(
+  loans: readonly { id: string; terms: readonly RateTerms[] }[],
+  refs: readonly ReferenceRate[],
+  next: ReferenceRate,
+): { id: string; before: number | null; after: number | null }[] {
+  const out: { id: string; before: number | null; after: number | null }[] = [];
+  for (const l of loans) {
+    const t = latestAt(l.terms, next.effectiveDate);
+    if (!t || t.kind !== "variable" || t.reference !== next.reference) continue;
+    out.push({ id: l.id, before: effectiveRate(l.terms, refs, next.effectiveDate).rate, after: effectiveRate(l.terms, [...refs, next], next.effectiveDate).rate });
+  }
+  return out;
+}
+
+/** One month of interest at this rate (estimate for projections only): outstanding × rate / 12. */
+export function monthlyInterestEstimate(outstanding: number, rate: number | null): number | null {
+  if (rate === null) return null;
+  return mulDiv(outstanding, rate, 100 * RATE_SCALE * 12);
+}
+
+export interface DeclaredOutstanding {
+  id: string;
+  date: IsoDate;
+  amount: number;
+  supersededBy: string | null;
+}
+
+export interface PrincipalMovement {
+  date: IsoDate;
+  /** Signed agorot: + the commitment grows, − it shrinks. */
+  amount: number;
+}
+
+export interface Outstanding {
+  amount: number | null;
+  basis: "declared" | "movements" | "unknown";
+  from: { date: IsoDate; amount: number } | null;
+  /** Movements counted after the declaration (or all of them). */
+  after: number;
+}
+
+export function outstandingAt(declared: readonly DeclaredOutstanding[], moves: readonly PrincipalMovement[], date: IsoDate): Outstanding {
+  let base: DeclaredOutstanding | null = null;
+  for (const d of declared) {
+    if (d.supersededBy || compareDates(d.date, date) > 0) continue;
+    if (!base || compareDates(d.date, base.date) > 0) base = d;
+  }
+  const sum = new MoneySum();
+  let after = 0;
+  for (const m of moves) {
+    if (compareDates(m.date, date) > 0) continue;
+    if (base && compareDates(m.date, base.date) <= 0) continue;
+    sum.add(m.amount);
+    after++;
+  }
+  if (base) return { amount: sum.add(base.amount).value(), basis: "declared", from: { date: base.date, amount: base.amount }, after };
+  if (after === 0) return { amount: null, basis: "unknown", from: null, after: 0 };
+  return { amount: sum.value(), basis: "movements", from: null, after };
+}
+
+/** Institution's (or person's) figure vs the estimate: the gap is kept, and explained when there is one. */
+export function reconcile(estimate: number | null, declared: number, reason: string): { gap: number | null; needsReason: boolean; ok: boolean } {
+  if (estimate === null) return { gap: null, needsReason: false, ok: true };
+  const gap = declared - estimate;
+  const needsReason = gap !== 0;
+  return { gap, needsReason, ok: !needsReason || reason.trim().length > 0 };
+}
+
+export function checkRepayment(outstanding: number | null, amount: number): "ok" | "exceeds" {
+  return outstanding !== null && amount > outstanding ? "exceeds" : "ok";
+}
+
+export interface ScheduleSettlement {
+  id: string;
+  date: IsoDate | null;
+  amount: number;
+  status: "expected" | "confirmed";
+}
+
+export type InstallmentState = "settled" | "due" | "future" | "unknown";
+
+export function installmentSchedule(settlements: readonly ScheduleSettlement[], today: IsoDate) {
+  const sorted = [...settlements].sort((a, b) => (a.date === null ? 1 : b.date === null ? -1 : compareDates(a.date, b.date)) || a.id.localeCompare(b.id));
+  const settled = new MoneySum();
+  const outstanding = new MoneySum();
+  const lines = sorted.map((s, i) => {
+    const state: InstallmentState =
+      s.status === "confirmed" ? "settled" : s.date === null ? "unknown" : compareDates(s.date, today) <= 0 ? "due" : "future";
+    (state === "settled" ? settled : outstanding).add(s.amount);
+    return { index: i + 1, id: s.id, date: s.date, amount: s.amount, state };
+  });
+  return { lines, count: lines.length, settled: settled.value(), outstanding: outstanding.value() };
+}

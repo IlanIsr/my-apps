@@ -487,6 +487,8 @@ export interface PeriodPostings {
    * an invented date.
    */
   undated: Posting[];
+  /** Recognition date of each operation that has undated postings. */
+  recognisedOn: Record<string, IsoDate>;
 }
 
 /**
@@ -529,16 +531,20 @@ export async function postingsForRange(db: Executor, ctx: Ctx, from: IsoDate, to
 
   const postings: Posting[] = [];
   const undated: Posting[] = [];
+  const recognisedOn: Record<string, IsoDate> = {};
   for (const v of views) {
     const op = toOperation(v);
     const ps = postingsOf(op, op.kind === "card_settlement" ? { cardBillOps: billOps.get(op.id) ?? [] } : {});
     for (const p of ps) {
       if (p.date === null) {
-        if (recognisedIds.has(v.transaction.id)) undated.push(p);
+        if (recognisedIds.has(v.transaction.id)) {
+          undated.push(p);
+          recognisedOn[v.transaction.id] = v.transaction.date;
+        }
       } else if (compareDates(p.date, from) >= 0 && compareDates(p.date, to) <= 0) {
         postings.push(p);
       }
     }
   }
-  return { postings, undated };
+  return { postings, undated, recognisedOn };
 }

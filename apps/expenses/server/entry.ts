@@ -15,9 +15,11 @@ import { accounts, auditLog, cardConfigVersions, cards, categories, commitments,
 import { versionAt } from "@/domain/config-history";
 import { type IsoDate, isIsoDate, monthOf } from "@/domain/dates";
 import { ENTRY_KINDS, type EntryContext, type EntryDraft, type StoredTransaction, type TransactionDraft, buildEntry } from "@/domain/entry";
+import { PAYMENT_PATTERN } from "@/domain/preferences";
 import { nameKey } from "@/domain/references";
 
 import { type Ctx, type Executor, type FinDb, ServiceError, audit, inTransaction } from "./core";
+import { commitmentOutstanding } from "./commitments";
 import { findMerchantByName } from "./merchants";
 import { type TransactionView, getTransaction, insertTransaction, updateTransaction } from "./transactions";
 
@@ -33,7 +35,7 @@ export const entryDraftSchema = z
     categoryId: id.nullable(),
     merchantId: id.nullable(),
     storeId: id.nullable(),
-    payment: z.string().regex(/^(cash|cibus|card:[0-9a-f-]{36}|pm:[0-9a-f-]{36})$/),
+    payment: z.string().regex(PAYMENT_PATTERN),
     accountId: id.nullable(),
     toAccountId: id.nullable(),
     settlementDate: date.nullable(),
@@ -57,6 +59,12 @@ export const entryInput = z
     draft: entryDraftSchema,
     /** A merchant typed in the form that is not in the list yet: found by name or alias, else created. */
     merchantName: z.string().trim().min(1).max(80).nullable().default(null),
+    /** A new personal debt / receivable: the agreed plan and expected end (free text, never computed). */
+    commitment: z
+      .object({ plan: z.string().trim().max(200).nullable(), expectedEndDate: date.nullable() })
+      .strict()
+      .nullable()
+      .default(null),
   })
   .strict();
 export type EntryInput = z.input<typeof entryInput>;
@@ -117,6 +125,7 @@ export async function entryContext(
     methods: ms.filter((m) => usable(m, keep.paymentMethodId)).map((m) => ({ id: m.id, accountId: m.accountId })),
     cashAccountId: as.find((a) => a.type === "cash")?.id ?? null,
     cibusAccountId: as.find((a) => a.type === "cibus")?.id ?? null,
+    bankAccountIds: as.filter((a) => a.type !== "cash" && a.type !== "cibus").map((a) => a.id),
     original,
     feesCategoryId: fees[0]?.id ?? null,
   };
@@ -170,10 +179,28 @@ async function resolveMerchant(tx: Executor, ctx: Ctx, draft: EntryDraft, name: 
   return row!.id;
 }
 
-async function createCommitment(tx: Executor, ctx: Ctx, spec: { type: "loan" | "debt" | "receivable" | "installment"; name: string | null; counterparty: string | null }, fallbackName: string, date: IsoDate) {
+async function createCommitment(
+  tx: Executor,
+  ctx: Ctx,
+  spec: { type: "loan" | "debt" | "receivable" | "installment"; name: string | null; counterparty: string | null },
+  fallbackName: string,
+  date: IsoDate,
+  details: { plan: string | null; expectedEndDate: IsoDate | null } | null = null,
+  accountId: string | null = null,
+) {
+  if (details?.expectedEndDate && details.expectedEndDate < date) throw new EntryRejected(["date"]);
   const [row] = await tx
     .insert(commitments)
-    .values({ ownerId: ctx.ownerId, type: spec.type, name: (spec.name ?? fallbackName).slice(0, 80), counterparty: spec.counterparty, startDate: date })
+    .values({
+      ownerId: ctx.ownerId,
+      type: spec.type,
+      name: (spec.name ?? fallbackName).slice(0, 80),
+      counterparty: spec.counterparty,
+      startDate: date,
+      plan: details?.plan || null,
+      expectedEndDate: details?.expectedEndDate ?? null,
+      accountId: spec.type === "installment" ? null : accountId,
+    })
     .returning();
   await audit(tx, ctx, { entity: "commitment", entityId: row!.id, action: "create", after: row });
   return row!.id;
@@ -192,21 +219,34 @@ export async function createEntry(
 ): Promise<{ transaction: TransactionView; fees: TransactionView | null }> {
   const parsed = entryInput.safeParse(raw);
   if (!parsed.success) throw new ServiceError("invalid", parsed.error.issues[0]?.path.join(".") || "entry");
-  const { draft, merchantName } = parsed.data;
-  return inTransaction(db, async (tx) => {
-    const merchantId = await resolveMerchant(tx, ctx, draft, merchantName);
-    const d = { ...draft, merchantId };
-    const built = buildEntry(d, await entryContext(tx, ctx, d, today));
-    if (!built.ok) throw new EntryRejected(built.errors);
-    const { transaction, fees, commitment } = built.value;
-    if (commitment) {
-      const [m] = merchantId ? await tx.select({ name: merchants.name }).from(merchants).where(and(eq(merchants.ownerId, ctx.ownerId), eq(merchants.id, merchantId))) : [];
-      transaction.commitmentId = await createCommitment(tx, ctx, commitment, m?.name ?? commitmentFallback, d.date);
-    }
-    const view = await insertTransaction(tx, ctx, asInput(transaction));
-    const feeView = fees ? await insertTransaction(tx, ctx, asInput(fees)) : null;
-    return { transaction: view, fees: feeView };
-  });
+  return inTransaction(db, (tx) => insertEntry(tx, ctx, parsed.data, today, commitmentFallback));
+}
+
+/** The quick-add write inside the caller's transaction (recurring confirmations use it with their own decision row). */
+export async function insertEntry(
+  tx: Executor,
+  ctx: Ctx,
+  input: z.output<typeof entryInput>,
+  today: IsoDate,
+  commitmentFallback = "—",
+): Promise<{ transaction: TransactionView; fees: TransactionView | null }> {
+  const { draft, merchantName, commitment: details } = input;
+  const merchantId = await resolveMerchant(tx, ctx, draft, merchantName);
+  const d = { ...draft, merchantId };
+  const context = await entryContext(tx, ctx, d, today);
+  if ((d.kind === "debt_pay" || d.kind === "recv_pay") && d.commitmentId) {
+    context.outstanding = await commitmentOutstanding(tx, ctx, d.commitmentId, d.date);
+  }
+  const built = buildEntry(d, context);
+  if (!built.ok) throw new EntryRejected(built.errors);
+  const { transaction, fees, commitment } = built.value;
+  if (commitment) {
+    const [m] = merchantId ? await tx.select({ name: merchants.name }).from(merchants).where(and(eq(merchants.ownerId, ctx.ownerId), eq(merchants.id, merchantId))) : [];
+    transaction.commitmentId = await createCommitment(tx, ctx, commitment, m?.name ?? commitmentFallback, d.date, details, transaction.accountId);
+  }
+  const view = await insertTransaction(tx, ctx, asInput(transaction));
+  const feeView = fees ? await insertTransaction(tx, ctx, asInput(fees)) : null;
+  return { transaction: view, fees: feeView };
 }
 
 /** Saves the quick-add form opened on an existing transaction (stale revisions are refused). */

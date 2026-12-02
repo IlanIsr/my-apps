@@ -14,6 +14,7 @@ const ctx: EntryContext = {
   methods: [{ id: "bit", accountId: "leumi" }],
   cashAccountId: "wallet",
   cibusAccountId: "cibus",
+  bankAccountIds: ["leumi"],
   original: null,
   feesCategoryId: "fees",
 };
@@ -380,3 +381,31 @@ function parseShekelsStrict(s: string): number {
   if (v === null) throw new Error(s);
   return v;
 }
+
+describe("Phase 4 entry checks", () => {
+  it("a loan repayment's split must add up to the debited amount when it is typed", () => {
+    const base = { kind: "loan_pay" as const, accountId: "a1", commitmentId: "l1", components: { principal: "3 205,80", interest: "902,20", fees: "12" } };
+    expect(buildEntry(draft({ ...base, amount: "" }), ctx).ok).toBe(true);
+    expect(buildEntry(draft({ ...base, amount: "4 120" }), ctx).ok).toBe(true);
+    const r = buildEntry(draft({ ...base, amount: "4 100" }), ctx);
+    expect(r.ok ? [] : r.errors).toEqual(["components"]);
+  });
+
+  it("a personal debt is never repaid beyond what is outstanding (unknown outstanding: no check)", () => {
+    const d = draft({ kind: "debt_pay", amount: "600", accountId: "a1", commitmentId: "d1" });
+    const r = buildEntry(d, { ...ctx, outstanding: 50000 });
+    expect(r.ok ? [] : r.errors).toEqual(["exceedsOutstanding"]);
+    expect(buildEntry(d, { ...ctx, outstanding: 60000 }).ok).toBe(true);
+    expect(buildEntry(d, { ...ctx, outstanding: null }).ok).toBe(true);
+  });
+});
+
+describe("direct debit / transfer from an account (method « bank »)", () => {
+  it("settles on the account on the day; an unknown or cash account is refused; round-trips through the form", () => {
+    const t = ok(draft({ amount: "180", categoryId: "g", payment: "bank:leumi" })).transaction;
+    expect(t).toMatchObject({ method: "bank", accountId: "leumi", cardId: null, paymentMethodId: null, cashRounding: 0 });
+    expect(t.settlements).toEqual([{ date: "2026-11-18", amount: 18000, status: "confirmed", accountId: "leumi" }]);
+    const bad = buildEntry(draft({ amount: "180", categoryId: "g", payment: "bank:wallet" }), ctx);
+    expect(bad.ok ? [] : bad.errors).toEqual(["payment"]);
+  });
+});

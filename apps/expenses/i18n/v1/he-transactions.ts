@@ -186,7 +186,8 @@ export const heTransactions = {
       installments: "לפחות 2 תשלומים, עם תאריך ראשון",
       payment: "בחרו אמצעי תשלום (כרטיס לרכישה בתשלומים)",
       commitment: "בחרו את ההלוואה או החוב",
-      components: "הזינו קרן, ריבית ועמלות",
+      components: "הזינו קרן, ריבית ועמלות; הסכום שלהם חייב להיות שווה לסכום שחויב",
+      exceedsOutstanding: "יותר ממה שנותר לתשלום",
     },
     footer: {
       saveFavorite: "שמירה כמועדף",

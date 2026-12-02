@@ -186,7 +186,8 @@ export const frTransactions = {
       installments: "Au moins 2 échéances, avec une première date",
       payment: "Choisissez un moyen de paiement (une carte pour un achat échelonné)",
       commitment: "Choisissez le prêt ou la dette",
-      components: "Indiquez capital, intérêts et frais",
+      components: "Indiquez capital, intérêts et frais ; leur total doit égaler le montant débité",
+      exceedsOutstanding: "Plus que ce qui reste dû",
     },
     footer: {
       saveFavorite: "Enregistrer comme favori",
