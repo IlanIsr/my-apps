@@ -11,8 +11,9 @@ The continuation point for every session; update it at the end of each work bloc
 |---|---|
 | 0: Audit and preparation | ✅ done (design source received 2026-12-02, D-009 closed) |
 | 1: Financial foundations | ✅ approved and closed by the user |
-| 2: Settings and references | ✅ complete — awaiting the user's approval of the completion report (2026-12-02) |
-| 3–13 | ⬜ — Phase 3 does not start before that approval |
+| 2: Settings and references | ✅ approved by the user (2026-12-02) |
+| 3: Transactions | ✅ complete — awaiting the user's approval of the completion report and the D-011 checkpoint (2026-12-02) |
+| 4–13 | ⬜ — Phase 4 does not start before that approval |
 
 ## Phase 0: audit and preparation (done)
 
@@ -70,7 +71,7 @@ Services:
 
 **Closed (approved by the user):** production fin client (`db/fin-client.ts`, Pool), atomic update service with stale-revision protection, period postings (`postingsForRange`).
 
-## Phase 2 — settings and references (complete, awaiting approval)
+## Phase 2 — settings and references (approved 2026-12-02)
 
 **Foundations (first cut, commits 8458481 / e5611d5)**
 - Domain: `config-history.ts`, `references.ts`, `format.ts`, `preferences.ts`; schema `0014`, `0015`; owner-scoped, audited services with previews and stale checks; route groups `(legacy)` / `(v1)`, design tokens and component CSS, server-rendered theme / language / direction / privacy.
@@ -101,6 +102,29 @@ Services:
 - Declared balances in Accounts → Phase 4. Receipts / price observations rows in merge previews → Phase 6.
 - Category merge preview grows with rules, favourites, recurring rules, budgets, envelopes, goals and views as they land (SET-06 stays 🟡).
 - Real-device checks (iOS keyboard, screen readers), contrast audit and 320–1440 px sweep → Phase 11.
+
+## Phase 3 — transactions (complete, awaiting approval)
+
+**Phase 2 follow-ups (D-010, commit d672322):** card debit day 1–31 clamped with its anchor (`domain/cards.ts`), joint account = classification only (isolation test), pure shortcut resolver (`domain/shortcuts.ts`), projection defaults centralised (`domain/projection-settings.ts`, stored in preferences).
+
+**Domain (TDD):** `domain/entry.ts` — the 14 quick-add types → one transaction input (cash rounding, litres, detail lines, split, deferred / immediate debit, refunds inheriting categories, expected reimbursements, loans and debts, instalments with fees, third-party purchases, adjustments), back to the form (edit / duplicate round-trip) and favourites; `domain/register.ts` — visibility, 15 filters, sort, groups, whole-group subtotals by direction, pagination; `domain/views.ts` — relative / fixed ranges.
+
+**Data:** migration `0017_fin_entry` — `transactions.payment_method_id` (composite FK with its account), `recurring`, `cash_rounding` (CHECK: −5…5, cash expenses only), `counterparty`; tables `favorites`, `saved_views` (owner-scoped JSON, unique names).
+
+**Services:** `server/entry.ts` (merchant / commitment / transaction / fees in one transaction), `server/register.ts`, `server/bulk.ts` (preview + stale-checked apply: category, nature, note, delete, recurring), `server/favorites.ts`, `server/views.ts`; `insertTransaction` reusable inside a caller's transaction.
+
+**UI:** global quick add (header « Ajouter », mobile button, `n`; favourites, type menu, tools, advanced fields, « Ce que cette opération change »); `/transactions` register with sub-tabs (Opérations prévues and Imports are honest placeholders until Phases 4 and 7), filters with chips, groups, perspectives, mobile selection mode, bulk dialog, saved views; detail panel (side panel / bottom sheet) with edit, duplicate, refund, favourite, delete; Settings › Favoris de saisie, Vues et analyses enregistrées, Recatégorisation en masse. FR / EN / HE. Compared with the prototype cards (TransactionsDesktop / Mobile, QuickAddDesktop / Sheet, TransactionDetailDesktop, FavoritesSettings) on desktop, mobile, Hebrew RTL, dark and strict masking.
+
+**Bugs found and fixed:** quick add showed (and let the user type into) the previous form while loading, then overwrote it; the register reloaded at mount in development (double effects) and cleared a selection; the bulk dialog now freezes the selection.
+
+**Validation (2026-12-02):** unit + PGlite 287 green; real Neon `test` branch 8 green; Playwright 15 journeys green (8 settings + 7 transactions: shortcut quick add with cash rounding, card / litres / split with validation, instalments + debit-date perspective, register toggles / filter chips / detail refund / edit / delete, bulk with split skipped, favourites + saved views, mobile quick add + bottom sheet), each asserting stored rows; `pnpm lint` and `pnpm check-types` 11/11, `next build` green; Vercel preview Ready; preprod 18 migrations, 18 `fin` tables, 12 legacy tables untouched; production untouched (`main` = 358c262).
+
+**Remaining limitations (by phase plan):** recurring rules and occurrences, loan creation with terms (Phase 4); envelope funding and « À remettre sur le compte » (Phase 5); receipt entry points and links (Phase 6); reconciliation and imports (Phase 7); cross-module navigation banners (Phase 8); closing and revalidation in bulk previews (Phase 10); real-device keyboard checks (Phase 11).
+
+## Open items for the user
+
+- Approve the Phase 3 completion report (Phase 4 waits for it).
+- Phase 3 checkpoint (D-011): the cash-rounding model (transaction = amount paid) and the refund rule as implemented.
 
 ## Commands
 
