@@ -35,6 +35,7 @@ import type { OperationKind } from "@/domain/accounting";
 
 import { accounts, cards, categories, commitments, day, fin, merchants, ownedColumns, paymentMethods, stores, ts } from "./core";
 import { envelopes } from "./budgeting";
+import { receipts } from "./commerce";
 
 const money = (name: string) => bigint(name, { mode: "number" });
 
@@ -90,6 +91,9 @@ export const transactions = fin.table(
     envelopeId: uuid("envelope_id"),
     /** Paid by card or bank from a cash envelope: the day its cash went back to the account. */
     returnedOn: day("returned_on"),
+    /** The receipt this purchase is the total of (personal or third_party only — never external). */
+    receiptId: uuid("receipt_id"),
+    receiptKind: text("receipt_kind").$type<"personal" | "third_party">(),
     revision: integer("revision").notNull().default(1),
   },
   (t) => [
@@ -97,6 +101,15 @@ export const transactions = fin.table(
     foreignKey({ columns: [t.ownerId, t.envelopeId], foreignColumns: [envelopes.ownerId, envelopes.id], name: "transactions_envelope_fk" }),
     check("transactions_envelope_ck", sql`(${t.envelopeId} IS NULL OR (${t.kind} IN ('expense','refund') AND ${t.funding} = 'personal')) AND (${t.returnedOn} IS NULL OR ${t.envelopeId} IS NOT NULL)`),
     unique("transactions_owner_id_kind_uq").on(t.ownerId, t.id, t.kind),
+    // an external receipt can never carry a transaction; a linked receipt cannot become external (spec §17.1)
+    foreignKey({ columns: [t.ownerId, t.receiptId, t.receiptKind], foreignColumns: [receipts.ownerId, receipts.id, receipts.kind], name: "transactions_receipt_fk" }).onUpdate("restrict"),
+    uniqueIndex("transactions_receipt_uq").on(t.ownerId, t.receiptId).where(sql`${t.receiptId} IS NOT NULL`),
+    check(
+      "transactions_receipt_ck",
+      sql`(${t.receiptId} IS NULL AND ${t.receiptKind} IS NULL)
+          OR (${t.receiptId} IS NOT NULL AND ${t.kind} = 'expense'
+              AND ((${t.receiptKind} = 'personal' AND ${t.funding} = 'personal') OR (${t.receiptKind} = 'third_party' AND ${t.funding} = 'third_party')))`,
+    ),
     uniqueIndex("transactions_owner_legacy_key_uq").on(t.ownerId, t.legacyImportKey).where(sql`${t.legacyImportKey} IS NOT NULL`),
     index("transactions_owner_date_idx").on(t.ownerId, t.date),
     index("transactions_owner_kind_date_idx").on(t.ownerId, t.kind, t.date),

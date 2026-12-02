@@ -55,8 +55,8 @@ suite("real Postgres (Neon test branch)", () => {
   });
 
   it("applies every migration from scratch", async () => {
-    const r = await one<{ n: number }>(pool, "select count(*)::int n from information_schema.tables where table_schema = 'fin'");
-    expect(r.n).toBe(34);
+    const r = await one<{ n: number }>(pool, "select count(*)::int n from information_schema.tables where table_schema = 'fin' and table_type = 'BASE TABLE'");
+    expect(r.n).toBe(41);
   });
 
   it("neon-http batch is atomic: one failing statement rolls back the others", async () => {

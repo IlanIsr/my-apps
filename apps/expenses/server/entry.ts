@@ -208,7 +208,7 @@ async function createCommitment(
   return row!.id;
 }
 
-const asInput = (t: TransactionDraft) => ({ ...t, allocations: t.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount, ...(a.label ? { label: a.label } : {}) })) });
+export const asInput = (t: TransactionDraft) => ({ ...t, allocations: t.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount, ...(a.label ? { label: a.label } : {}) })) });
 
 /** The envelope of an entry: the one chosen (active, the owner's), or a refund's original purchase's. */
 async function envelopeFor(tx: Executor, ctx: Ctx, d: EntryDraft): Promise<string | null> {
@@ -275,6 +275,8 @@ export async function updateEntry(db: FinDb, ctx: Ctx, id: string, expectedRevis
   return inTransaction(db, async (tx) => {
     const before = await getTransaction(tx, ctx, id);
     if (before.transaction.kind === "card_settlement") throw new ServiceError("forbidden-state", "a card bill changes through reconciliation");
+    // a receipt's total and categories change from the receipt itself
+    if (before.transaction.receiptId) throw new ServiceError("forbidden-state", "receipt-linked");
     const merchantId = await resolveMerchant(tx, ctx, draft, merchantName);
     const d = { ...draft, merchantId, commitmentId: draft.commitmentId ?? (draft.kind === "installment" ? before.transaction.commitmentId : null) };
     const built = buildEntry(

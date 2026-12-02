@@ -165,7 +165,7 @@ export async function insertTransaction(tx: Executor, ctx: Ctx, raw: Transaction
 
     const [row] = await tx
       .insert(transactions)
-      .values({ ownerId: ctx.ownerId, ...columnsOf(input, commitmentType) })
+      .values({ ownerId: ctx.ownerId, ...columnsOf(input, commitmentType), receiptId: input.receiptId, receiptKind: input.receiptKind })
       .returning({ id: transactions.id });
     const id = row!.id;
 
@@ -304,6 +304,8 @@ export async function deleteTransaction(
   await inTransaction(db, async (tx) => {
     await lockTransaction(tx, ctx, id, "update", expectedRevision);
     const before = await getTransaction(tx, ctx, id);
+    // a receipt's transaction is deleted from the receipt, where the choice is explicit (spec §17.6)
+    if (before.transaction.receiptId) throw new ServiceError("forbidden-state", "receipt-linked");
     await tx.delete(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, id)));
     await audit(tx, ctx, {
       entity: "transaction",

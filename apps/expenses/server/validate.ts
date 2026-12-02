@@ -78,6 +78,9 @@ export const transactionInput = z
     settlements: z.array(settlementInput).max(120).default([]),
     /** Original purchase of a refund / reimbursement. */
     linkedTo: uuid.nullable().default(null),
+    /** The receipt this purchase totals (set by the receipts service only; never changed by an update). */
+    receiptId: uuid.nullable().default(null),
+    receiptKind: z.enum(["personal", "third_party"]).nullable().default(null),
   })
   .strict();
 

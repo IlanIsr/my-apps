@@ -88,6 +88,23 @@ export const preferencesSchema = z
       .prefault({}),
     /** Projection assumptions (calculation setting, Phase 9 page); see projection-settings.ts. */
     projection: projectionSettingsSchema.prefault({}),
+    /** Shopping optimisation (calculation setting, design `LIST_CFG`): never changes an observed price. */
+    shopping: z
+      .object({
+        mode: z.enum(["single", "balanced", "lowest"]).default("balanced"),
+        /** Balanced: at most this many stores. */
+        maxStores: z.int().min(1).max(5).default(2),
+        favorites: z.array(z.uuid()).max(50).default([]),
+        excluded: z.array(z.uuid()).max(200).default([]),
+        /** Saving (agorot) another store must bring: 15 ₪. */
+        minSaving: z.int().min(0).max(100_000).default(1500),
+        /** Older prices are not used (unknown, never 0). */
+        maxAgeDays: days.default(90),
+        ref: z.enum(["regular", "latest", "avg"]).default("regular"),
+        usePromos: z.boolean().default(true),
+      })
+      .strict()
+      .prefault({}),
   })
   .strict();
 
