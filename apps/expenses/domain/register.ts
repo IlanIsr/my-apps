@@ -1,0 +1,287 @@
+/**
+ * The transaction register (spec §24, design `txn-model.js`): visibility,
+ * filters, sort, grouping and subtotals — pure and deterministic. The server
+ * builds the owner's lines, applies these, and sends one page plus the
+ * subtotals of every *whole* group (never only of the loaded page).
+ *
+ * - Defaults: date descending, grouped by day, expenses shown, incoming
+ *   operations hidden («Afficher les entrées»), transfers and other
+ *   non-budgetary operations hidden (their own toggle). An explicit type
+ *   filter shows exactly those types.
+ * - Perspective: by transaction date one line per transaction; by debit
+ *   date one line per settlement (an instalment purchase shows its debits,
+ *   an unknown debit date is its own group), never the purchase itself.
+ * - Subtotals never mix directions: out, in and internal are summed apart.
+ */
+
+import { type IsoDate, addDays, compareDates, isoWeekday } from "./dates";
+import { type EntryKind, entryDirection } from "./entry";
+import { MoneySum } from "./money";
+
+export type LineKind = EntryKind | "card_bill";
+export type LineDirection = "in" | "out" | "neutral" | "none";
+
+export interface RegisterLine {
+  /** Transaction id. */
+  id: string;
+  /** Unique line key (the transaction id, or the settlement id by debit date). */
+  key: string;
+  /** null = unknown debit date (debit-date perspective only). */
+  date: IsoDate | null;
+  amount: number;
+  kind: LineKind;
+  direction: LineDirection;
+  status: "confirmed" | "pending";
+  /** Every category of the allocation lines (a parent's children included by the caller when filtering). */
+  categoryIds: (string | null)[];
+  /** The largest allocation's category (sorting / grouping by category). */
+  primaryCategoryId: string | null;
+  merchantId: string | null;
+  storeId: string | null;
+  /** `cash` | `cibus` | `card:<id>` | `pm:<id>` | `bank` | null */
+  payment: string | null;
+  accountIds: string[];
+  cardId: string | null;
+  fixedVariable: "fixed" | "variable" | null;
+  recurring: boolean;
+  settlement: "confirmed" | "expected" | "unknown" | "none";
+  reconciliation: "reconciled" | "unreconciled" | null;
+  /** Searchable text: merchant, store, categories, note, counterparty, labels (already lower-cased). */
+  text: string;
+}
+
+export interface RegisterFilters {
+  q: string;
+  from: IsoDate | null;
+  to: IsoDate | null;
+  min: number | null;
+  max: number | null;
+  /** Categories (with their sub-categories expanded by the caller). */
+  categoryIds: string[];
+  merchantIds: string[];
+  /** A store, or `none` = merchant only (branch not specified). */
+  store: string | null;
+  payments: string[];
+  accountIds: string[];
+  cardIds: string[];
+  kinds: LineKind[];
+  nature: "fixed" | "variable" | null;
+  recurring: "yes" | "no" | null;
+  settlement: "confirmed" | "expected" | "unknown" | null;
+  reconciliation: "reconciled" | "unreconciled" | null;
+}
+
+export const EMPTY_FILTERS: RegisterFilters = {
+  q: "",
+  from: null,
+  to: null,
+  min: null,
+  max: null,
+  categoryIds: [],
+  merchantIds: [],
+  store: null,
+  payments: [],
+  accountIds: [],
+  cardIds: [],
+  kinds: [],
+  nature: null,
+  recurring: null,
+  settlement: null,
+  reconciliation: null,
+};
+
+export type GroupBy = "day" | "week" | "month" | "category" | "merchant" | "none";
+export type SortKey = "date_desc" | "date_asc" | "amount_desc" | "amount_asc" | "category_asc" | "category_desc";
+
+export interface RegisterOptions {
+  showIncoming: boolean;
+  showNonBudgetary: boolean;
+}
+
+/** Budgetary operations count in budgets; the rest (transfers, loans, debts, card bills, adjustments) does not. */
+export function isBudgetary(kind: LineKind): boolean {
+  return kind === "expense" || kind === "income" || kind === "refund" || kind === "reimbursement" || kind === "installment";
+}
+
+export function lineDirection(kind: LineKind, adjustment: "in" | "out" | null): LineDirection {
+  if (kind === "card_bill") return "out";
+  return entryDirection(kind, adjustment === "out" ? -1 : 1);
+}
+
+/** Default visibility (design `filtered`): an explicit type filter wins. */
+export function isVisible(l: RegisterLine, o: RegisterOptions, kinds: readonly LineKind[]): boolean {
+  if (kinds.length > 0) return kinds.includes(l.kind);
+  if (l.kind === "thirdparty") return o.showNonBudgetary;
+  if (!isBudgetary(l.kind)) return o.showNonBudgetary;
+  if (l.direction === "in") return o.showIncoming;
+  return true;
+}
+
+export function matches(l: RegisterLine, f: RegisterFilters): boolean {
+  if (f.from && (!l.date || compareDates(l.date, f.from) < 0)) return false;
+  if (f.to && (!l.date || compareDates(l.date, f.to) > 0)) return false;
+  if (f.min !== null && l.amount < f.min) return false;
+  if (f.max !== null && l.amount > f.max) return false;
+  if (f.categoryIds.length && !l.categoryIds.some((c) => c !== null && f.categoryIds.includes(c))) return false;
+  if (f.merchantIds.length && !(l.merchantId && f.merchantIds.includes(l.merchantId))) return false;
+  if (f.store === "none" ? l.storeId !== null : f.store !== null && l.storeId !== f.store) return false;
+  if (f.payments.length && !(l.payment && f.payments.includes(l.payment))) return false;
+  if (f.accountIds.length && !l.accountIds.some((a) => f.accountIds.includes(a))) return false;
+  if (f.cardIds.length && !(l.cardId && f.cardIds.includes(l.cardId))) return false;
+  if (f.nature && l.fixedVariable !== f.nature) return false;
+  if (f.recurring && l.recurring !== (f.recurring === "yes")) return false;
+  if (f.settlement && l.settlement !== f.settlement) return false;
+  if (f.reconciliation && l.reconciliation !== f.reconciliation) return false;
+  const q = f.q.trim().toLowerCase();
+  if (q) {
+    const amountText = `${Math.floor(l.amount / 100)},${String(l.amount % 100).padStart(2, "0")}`;
+    if (!l.text.includes(q) && !amountText.includes(q.replace(".", ","))) return false;
+  }
+  return true;
+}
+
+/** Number of active filters (the collapsed filter bar keeps them visible). */
+export function activeFilterCount(f: RegisterFilters): number {
+  return [
+    f.q.trim() !== "",
+    f.from !== null || f.to !== null,
+    f.min !== null || f.max !== null,
+    f.categoryIds.length > 0,
+    f.merchantIds.length > 0,
+    f.store !== null,
+    f.payments.length > 0,
+    f.accountIds.length > 0,
+    f.cardIds.length > 0,
+    f.kinds.length > 0,
+    f.nature !== null,
+    f.recurring !== null,
+    f.settlement !== null,
+    f.reconciliation !== null,
+  ].filter(Boolean).length;
+}
+
+const byDate = (a: RegisterLine, b: RegisterLine) => {
+  if (a.date === b.date) return 0;
+  if (a.date === null) return 1; // unknown dates after known ones
+  if (b.date === null) return -1;
+  return compareDates(a.date, b.date);
+};
+
+/**
+ * Sorts lines; `categoryRank` gives each category its display order (by
+ * label). Ties: date descending, then key — the order is always total.
+ */
+export function sortLines(lines: RegisterLine[], sort: SortKey, categoryRank: (id: string | null) => number): RegisterLine[] {
+  const tie = (a: RegisterLine, b: RegisterLine) => -byDate(a, b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  const cmp: Record<SortKey, (a: RegisterLine, b: RegisterLine) => number> = {
+    date_desc: (a, b) => -byDate(a, b) || tie(a, b),
+    date_asc: (a, b) => byDate(a, b) || tie(a, b),
+    amount_desc: (a, b) => b.amount - a.amount || tie(a, b),
+    amount_asc: (a, b) => a.amount - b.amount || tie(a, b),
+    category_asc: (a, b) => categoryRank(a.primaryCategoryId) - categoryRank(b.primaryCategoryId) || tie(a, b),
+    category_desc: (a, b) => categoryRank(b.primaryCategoryId) - categoryRank(a.primaryCategoryId) || tie(a, b),
+  };
+  return [...lines].sort(cmp[sort]);
+}
+
+export function weekStart(date: IsoDate): IsoDate {
+  return addDays(date, 1 - isoWeekday(date));
+}
+
+export function groupKeyOf(l: RegisterLine, by: GroupBy): string {
+  switch (by) {
+    case "day":
+      return l.date ?? "unknown";
+    case "week":
+      return l.date ? weekStart(l.date) : "unknown";
+    case "month":
+      return l.date ? l.date.slice(0, 7) : "unknown";
+    case "category":
+      return l.primaryCategoryId ?? "none";
+    case "merchant":
+      return l.merchantId ?? "none";
+    case "none":
+      return "all";
+  }
+}
+
+export interface Subtotals {
+  count: number;
+  out: number;
+  in: number;
+  neutral: number;
+}
+
+export function subtotals(lines: readonly RegisterLine[]): Subtotals {
+  const out = new MoneySum();
+  const inn = new MoneySum();
+  const neutral = new MoneySum();
+  for (const l of lines) {
+    if (l.direction === "out") out.add(l.amount);
+    else if (l.direction === "in") inn.add(l.amount);
+    else if (l.direction === "neutral") neutral.add(l.amount);
+  }
+  return { count: lines.length, out: out.value(), in: inn.value(), neutral: neutral.value() };
+}
+
+export interface RegisterGroup extends Subtotals {
+  key: string;
+}
+
+export interface RegisterPage {
+  lines: RegisterLine[];
+  /** Every group with lines matching, in display order, with whole-group subtotals. */
+  groups: RegisterGroup[];
+  total: Subtotals;
+  offset: number;
+  hasMore: boolean;
+}
+
+/**
+ * Groups (deterministic order) then sorts within each group; the page is a
+ * slice of that flattened order. Time groups follow the date direction of
+ * the sort (descending unless sorted by date ascending); category and
+ * merchant groups follow `groupRank`; "unknown" / "none" groups go last.
+ */
+export function buildRegister(
+  lines: readonly RegisterLine[],
+  args: {
+    filters: RegisterFilters;
+    options: RegisterOptions;
+    sort: SortKey;
+    group: GroupBy;
+    offset: number;
+    limit: number;
+    categoryRank: (id: string | null) => number;
+    merchantRank: (id: string | null) => number;
+  },
+): RegisterPage {
+  const kept = lines.filter((l) => isVisible(l, args.options, args.filters.kinds) && matches(l, args.filters));
+  const sorted = sortLines(kept, args.sort, args.categoryRank);
+  const buckets = new Map<string, RegisterLine[]>();
+  for (const l of sorted) {
+    const k = groupKeyOf(l, args.group);
+    const b = buckets.get(k);
+    if (b) b.push(l);
+    else buckets.set(k, [l]);
+  }
+  const last = (k: string) => k === "unknown" || k === "none";
+  const timeAsc = args.sort === "date_asc";
+  const keys = [...buckets.keys()].sort((a, b) => {
+    if (last(a) !== last(b)) return last(a) ? 1 : -1;
+    if (args.group === "category") return args.categoryRank(a) - args.categoryRank(b) || (a < b ? -1 : 1);
+    if (args.group === "merchant") return args.merchantRank(a) - args.merchantRank(b) || (a < b ? -1 : 1);
+    return timeAsc ? (a < b ? -1 : a > b ? 1 : 0) : a < b ? 1 : a > b ? -1 : 0;
+  });
+  const ordered = keys.flatMap((k) => buckets.get(k)!);
+  const groups = keys.map((k) => ({ key: k, ...subtotals(buckets.get(k)!) }));
+  const limit = Math.max(1, Math.min(args.limit, 500));
+  const offset = Math.max(0, args.offset);
+  return {
+    lines: ordered.slice(offset, offset + limit),
+    groups,
+    total: subtotals(kept),
+    offset,
+    hasMore: offset + limit < ordered.length,
+  };
+}
