@@ -30,7 +30,9 @@ describe("estimated balance", () => {
   const s = snap("a", "2026-11-10", 100000);
   it("declared + confirmed movements after the declaration up to today; never overwrites the declaration", () => {
     const e = estimateBalance(s, [mv("2026-11-10", -5000), mv("2026-11-12", -2000), mv("2026-11-15", 30000), mv("2026-11-20", -1000)], "2026-11-18", thresholds);
-    expect(e).toMatchObject({ declared: { amount: 100000, date: "2026-11-10" }, estimated: 128000, included: 2, reliability: "complete", gaps: [] });
+    // the declaration's own day (-5000) is in the end-of-day balance; shown as an uncertainty
+    expect(e).toMatchObject({ declared: { amount: 100000, date: "2026-11-10" }, estimated: 128000, included: 2, reliability: "partial", gaps: [{ kind: "same-day", count: 1, amount: -5000 }] });
+    expect(estimateBalance(s, [mv("2026-11-12", -2000)], "2026-11-18", thresholds)).toMatchObject({ estimated: 98000, reliability: "complete", gaps: [] });
   });
 
   it("lists its gaps instead of assuming zero: unknown debit dates, past-due unconfirmed debits, an old declaration", () => {
@@ -85,5 +87,22 @@ describe("estimate gaps known only to the service", () => {
     const two = estimateBalance(s, [mv(null, -100, "unknown")], "2026-11-18", thresholds, { unassigned: { count: 2, amount: -5000 }, coverageEnd: null });
     expect(two.reliability).toBe("unreliable");
     expect(two.gaps.map((g) => g.kind)).toEqual(["unknown-date", "no-account", "no-statement"]);
+  });
+});
+
+describe("end-of-day declarations (D-013, approved)", () => {
+  const s = snap("a", "2026-11-10", 100000);
+  it("movements dated on the declaration's day are taken as included, but shown as an uncertainty, never silently", () => {
+    const e = estimateBalance(s, [mv("2026-11-10", -5000, "confirmed", "same"), mv("2026-11-10", 2000, "confirmed", "same2"), mv("2026-11-11", -1000)], "2026-11-18", thresholds);
+    expect(e.estimated).toBe(99000);
+    expect(e.included).toBe(1);
+    expect(e.gaps).toEqual([{ kind: "same-day", count: 2, amount: -3000 }]);
+    expect(e.reliability).toBe("partial");
+  });
+
+  it("every signed confirmed movement counts: credits and incoming transfers as well as debits", () => {
+    const e = estimateBalance(s, [mv("2026-11-11", 1740000), mv("2026-11-12", 200000), mv("2026-11-13", -412000), mv("2026-11-14", -50000)], "2026-11-18", thresholds);
+    expect(e.estimated).toBe(100000 + 1740000 + 200000 - 412000 - 50000);
+    expect(e.included).toBe(4);
   });
 });

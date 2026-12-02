@@ -105,7 +105,7 @@ describe("declared, estimated and projected balances", () => {
     const [b] = await accountBalances(db, s.ctx, today, "2026-12-31", s.bank.id);
     expect(b!.declared).toMatchObject({ date: "2026-11-10", amount: 1000000 });
     expect(b!.estimate).toMatchObject({ estimated: 1050000, included: 1, reliability: "partial" });
-    expect(b!.estimate.gaps.map((g) => g.kind)).toEqual(["no-statement"]);
+    expect(b!.estimate.gaps.map((g) => g.kind)).toEqual(["same-day", "no-statement"]);
     // 25 Nov −180, 2 Dec −300, 25 Dec −180
     expect(b!.projection).toMatchObject({ start: 1050000, projected: 1050000 - 18000 - 30000 - 18000, occurrences: 2 });
   });
@@ -402,5 +402,74 @@ describe("recurring rules and occurrences", () => {
     const before = (await db.select().from(recurringOccurrences).where(eq(recurringOccurrences.ownerId, s.ctx.ownerId))).length;
     await expect(createEntryWithRule(db, s.ctx, { draft: draft({ amount: "", categoryId: s.cat("leisure") }), merchantName: null }, today, "m1", "x")).rejects.toBeInstanceOf(ServiceError);
     expect(await db.select().from(recurringOccurrences).where(eq(recurringOccurrences.ownerId, s.ctx.ownerId))).toHaveLength(before);
+  });
+});
+
+describe("Phase 4 checks (approved with clarifications)", () => {
+  const rule = (s: Awaited<ReturnType<typeof setup>>, over: Record<string, unknown>) =>
+    createRule(db, s.ctx, {
+      name: "Netflix",
+      endDate: null,
+      version: {
+        kind: "expense",
+        amount: 5490,
+        amountKnown: true,
+        frequency: "m1",
+        day: 5,
+        anchor: "2026-11-05",
+        categoryId: s.cat("leisure"),
+        merchantId: null,
+        payment: { kind: "card", accountId: null, cardId: s.visa.id, methodId: null },
+        commitmentId: null,
+        ...over,
+      },
+    });
+
+  it("the estimate counts every signed confirmed movement: incomes, incoming and outgoing transfers, debits", async () => {
+    const s = await setup();
+    await declareBalance(db, s.ctx, { accountId: s.bank.id, date: "2026-11-10", amount: 100000 }, today);
+    await declareBalance(db, s.ctx, { accountId: s.wallet.id, date: "2026-11-10", amount: 10000 }, today);
+    await createEntry(db, s.ctx, { draft: draft({ kind: "income", amount: "1000", date: "2026-11-11", accountId: s.bank.id, categoryId: s.cat("salary") }), merchantName: null }, today);
+    await createEntry(db, s.ctx, { draft: draft({ kind: "transfer", amount: "200", date: "2026-11-12", accountId: s.bank.id, toAccountId: s.wallet.id }), merchantName: null }, today);
+    await createEntry(db, s.ctx, { draft: draft({ amount: "30", date: "2026-11-13", categoryId: s.cat("groceries"), payment: `bank:${s.bank.id}` }), merchantName: null }, today);
+    const [bank, wallet] = await Promise.all([accountBalances(db, s.ctx, today, undefined, s.bank.id), accountBalances(db, s.ctx, today, undefined, s.wallet.id)]);
+    expect(bank[0]!.estimate).toMatchObject({ estimated: 100000 + 100000 - 20000 - 3000, included: 3 });
+    expect(wallet[0]!.estimate).toMatchObject({ estimated: 10000 + 20000, included: 1 });
+  });
+
+  it("movements of the declaration's own day are taken as included and shown as an uncertainty", async () => {
+    const s = await setup();
+    await createEntry(db, s.ctx, { draft: draft({ amount: "30", date: "2026-11-10", categoryId: s.cat("groceries"), payment: `bank:${s.bank.id}` }), merchantName: null }, today);
+    await declareBalance(db, s.ctx, { accountId: s.bank.id, date: "2026-11-10", amount: 100000 }, today);
+    const [b] = await accountBalances(db, s.ctx, today, undefined, s.bank.id);
+    expect(b!.estimate.estimated).toBe(100000);
+    expect(b!.estimate.gaps[0]).toEqual({ kind: "same-day", count: 1, amount: -3000 });
+  });
+
+  it("an expected card debit and the occurrence it already is are counted once in the projected balance", async () => {
+    const s = await setup();
+    await declareBalance(db, s.ctx, { accountId: s.bank.id, date: "2026-11-15", amount: 100000 }, today);
+    await rule(s, {});
+    // 5 Dec occurrence, debited on 2 Jan: not in a December projection; the 5 Jan one is debited 2 Feb
+    // the user already entered the December charge by card (not matched): its expected debit (2 Jan) counts, the occurrence does not
+    await createEntry(db, s.ctx, { draft: draft({ amount: "54,90", date: "2026-12-05", categoryId: s.cat("leisure"), payment: `card:${s.visa.id}` }), merchantName: null }, "2026-12-05");
+    const [b] = await accountBalances(db, s.ctx, today, "2027-01-31", s.bank.id);
+    // expected debits: 2 Jan (the entered purchase) only; the 5 Dec occurrence is that purchase, the 5 Jan one is debited 2 Feb
+    expect(b!.projection).toMatchObject({ start: 100000, projected: 100000 - 5490, possiblyEntered: 1 });
+    // without the entered transaction the occurrence itself would count, still once
+    const s2 = await setup();
+    await declareBalance(db, s2.ctx, { accountId: s2.bank.id, date: "2026-11-15", amount: 100000 }, today);
+    await rule(s2, {});
+    const [b2] = await accountBalances(db, s2.ctx, today, "2027-01-31", s2.bank.id);
+    expect(b2!.projection).toMatchObject({ projected: 100000 - 5490, possiblyEntered: 0, occurrences: 1 });
+  });
+
+  it("a repayment rule points at a commitment of its own kind", async () => {
+    const s = await setup();
+    const { transaction } = await createEntry(db, s.ctx, { draft: draft({ kind: "debt_in", amount: "100", accountId: s.bank.id, counterparty: "Yossi" }), merchantName: null }, today);
+    await rejects(
+      rule(s, { kind: "loan_pay", categoryId: null, payment: { kind: "account", accountId: s.bank.id, cardId: null, methodId: null }, commitmentId: transaction.transaction.commitmentId }),
+      "invalid",
+    );
   });
 });

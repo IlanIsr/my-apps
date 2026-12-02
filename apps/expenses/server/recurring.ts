@@ -15,7 +15,7 @@ import "server-only";
 import { and, asc, between, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { merchants, recurringOccurrences, recurringRuleVersions, recurringRules, transactionAllocations, transactions } from "@/db/fin";
+import { commitments, merchants, recurringOccurrences, recurringRuleVersions, recurringRules, transactionAllocations, transactions } from "@/db/fin";
 import { type IsoDate, addDays, compareDates, isIsoDate, monthOf } from "@/domain/dates";
 import { type EntryDraft, emptyDraft, formatInput } from "@/domain/entry";
 import { FREQUENCIES } from "@/domain/recurrence";
@@ -29,6 +29,7 @@ import {
   type RuleVersion,
   type StoredOccurrence,
   directionOfRecurring,
+  likelyEntered,
   listOccurrences,
   matchCandidates,
   nextOccurrence,
@@ -69,6 +70,17 @@ export const versionInput = z
   .strict();
 
 export const ruleInput = z.object({ name: z.string().trim().min(1).max(80), endDate: date.nullable(), version: versionInput }).strict();
+
+const COMMITMENT_OF: Partial<Record<RecurringKind, "loan" | "debt" | "receivable">> = { loan_pay: "loan", debt_pay: "debt", recv_pay: "receivable" };
+
+/** A loan repayment rule points at a loan, a debt repayment at a debt, a receivable at a receivable. */
+async function checkCommitment(tx: Executor, ctx: Ctx, v: z.output<typeof versionInput>) {
+  const type = COMMITMENT_OF[v.kind];
+  if (!type || !v.commitmentId) return;
+  const [c] = await tx.select({ type: commitments.type }).from(commitments).where(and(eq(commitments.ownerId, ctx.ownerId), eq(commitments.id, v.commitmentId)));
+  if (!c) throw new ServiceError("invalid-reference", "commitment");
+  if (c.type !== type) throw new ServiceError("invalid", "commitment");
+}
 
 /** A confirmed occurrence becomes a transaction: expenses and income need their category, like any entry. */
 function checkTemplate(v: z.output<typeof versionInput>) {
@@ -176,6 +188,7 @@ export async function createRule(db: FinDb, ctx: Ctx, raw: z.input<typeof ruleIn
   checkTemplate(input.version);
   if (input.endDate && compareDates(input.endDate, input.version.anchor) < 0) throw new ServiceError("invalid", "endDate");
   return inTransaction(db, async (tx) => {
+    await checkCommitment(tx, ctx, input.version);
     const [row] = await tx.insert(recurringRules).values({ ownerId: ctx.ownerId, name: input.name, endDate: input.endDate }).returning();
     const [v] = await tx
       .insert(recurringRuleVersions)
@@ -203,6 +216,7 @@ export async function updateRule(db: FinDb, ctx: Ctx, rid: string, expectedRevis
     const [before] = await tx.select().from(recurringRules).where(and(eq(recurringRules.ownerId, ctx.ownerId), eq(recurringRules.id, rid))).for("update");
     if (!before) throw new ServiceError("not-found", "rule");
     if (before.revision !== expectedRevision) throw new ServiceError("stale", "rule");
+    if (input.version) await checkCommitment(tx, ctx, input.version.template);
     const versions = await tx.select().from(recurringRuleVersions).where(and(eq(recurringRuleVersions.ownerId, ctx.ownerId), eq(recurringRuleVersions.ruleId, rid)));
     const first = versions.reduce((a, b) => (compareDates(a.effectiveDate, b.effectiveDate) <= 0 ? a : b));
     let version: VersionRow | null = null;
@@ -683,4 +697,46 @@ export async function createEntryWithRule(
     await audit(tx, ctx, { entity: "recurring_rule", entityId: rule!.id, action: "create", after: { rule, version: v, occurrence }, months: [monthOf(t.date)] });
     return r;
   });
+}
+
+/**
+ * Upcoming occurrences that an unlinked transaction very probably already
+ * is (see `likelyEntered`): occurrence key → transaction id. Each
+ * transaction explains at most one occurrence.
+ */
+export async function likelyEnteredOccurrences(db: Executor, ctx: Ctx, occ: readonly PlannedOccurrence[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (occ.length === 0) return out;
+  const dates = occ.map((o) => o.date).sort();
+  const linked = db.select({ id: recurringOccurrences.transactionId }).from(recurringOccurrences).where(and(eq(recurringOccurrences.ownerId, ctx.ownerId), sql`${recurringOccurrences.transactionId} IS NOT NULL`));
+  const rows = await db
+    .select({ id: transactions.id, date: transactions.date, amount: transactions.amount, kind: transactions.kind, merchantId: transactions.merchantId, commitmentId: transactions.commitmentId })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.ownerId, ctx.ownerId),
+        inArray(transactions.kind, ["expense", "income", "repayment", "collection"]),
+        between(transactions.date, addDays(dates[0]!, -MATCH_WINDOW_DAYS), addDays(dates.at(-1)!, MATCH_WINDOW_DAYS)),
+        notInArray(transactions.id, linked),
+      ),
+    );
+  if (rows.length === 0) return out;
+  const allocs = await db
+    .select({ transactionId: transactionAllocations.transactionId, categoryId: transactionAllocations.categoryId })
+    .from(transactionAllocations)
+    .where(and(eq(transactionAllocations.ownerId, ctx.ownerId), inArray(transactionAllocations.transactionId, rows.map((r) => r.id))))
+    .orderBy(asc(transactionAllocations.position));
+  const used = new Set<string>();
+  for (const o of [...occ].sort((a, b) => compareDates(a.date, b.date))) {
+    const dir = directionOfRecurring(o.kind);
+    const txs: CandidateTx[] = rows
+      .filter((r) => !used.has(r.id) && FAMILY[o.kind].includes(r.kind) && (!o.commitmentId || r.commitmentId === o.commitmentId))
+      .map((r) => ({ id: r.id, date: r.date, amount: r.amount, direction: dir, categoryId: allocs.find((a) => a.transactionId === r.id)?.categoryId ?? null, merchantId: r.merchantId }));
+    const hit = likelyEntered({ date: o.date, amount: o.amount, direction: dir, categoryId: o.categoryId, merchantId: o.merchantId }, txs);
+    if (hit) {
+      used.add(hit);
+      out.set(`${o.ruleId}:${o.dueDate}`, hit);
+    }
+  }
+  return out;
 }

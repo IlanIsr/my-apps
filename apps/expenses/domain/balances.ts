@@ -4,8 +4,10 @@
  * - **Declared**: the latest active snapshot the user confirmed — the only
  *   authoritative balance; a correction supersedes a snapshot, never erases
  *   it, and nothing computed ever overwrites one.
- * - **Estimated**: declared + the account's *confirmed* movements dated
- *   after the declaration up to today. Its gaps are listed, never assumed
+ * - **Estimated**: declared + the account's *confirmed* movements (signed:
+ *   debits, credits, transfers) dated strictly after the declaration up to
+ *   today. A declaration is the end-of-day balance of its date: that day's
+ *   movements are taken as included and listed as a « same-day » gap. Its gaps are listed, never assumed
  *   zero: movements with an unknown debit date, past-due debits still
  *   unconfirmed, an old declaration (statement coverage joins in Phase 7).
  *   Never declared → no estimate (null), not zero.
@@ -59,7 +61,7 @@ export function freshness(s: Snapshot | null, today: IsoDate, t: Thresholds): { 
   return { status: ageDays > t.unreliableDays ? "old" : ageDays > t.attentionDays ? "attention" : "recent", ageDays };
 }
 
-export type GapKind = "unknown-date" | "unconfirmed" | "no-account" | "no-statement" | "coverage-ends" | "old-declaration" | "never-declared";
+export type GapKind = "same-day" | "unknown-date" | "unconfirmed" | "no-account" | "no-statement" | "coverage-ends" | "old-declaration" | "never-declared";
 
 /** Gaps that may hide a movement of this account (≥ 2 → unreliable); the others only qualify the estimate. */
 const WARNING_GAPS: readonly GapKind[] = ["unknown-date", "unconfirmed", "no-account"];
@@ -91,12 +93,19 @@ export function estimateBalance(s: Snapshot | null, movements: readonly BalanceM
   let included = 0;
   const unknown = { count: 0, sum: new MoneySum() };
   const unconfirmed = { count: 0, sum: new MoneySum() };
+  const sameDay = { count: 0, sum: new MoneySum() };
   for (const m of movements) {
     if (m.date === null) {
       if (m.certainty !== "confirmed") {
         unknown.count++;
         unknown.sum.add(m.amount);
       }
+      continue;
+    }
+    // a declaration is the end-of-day balance: its own day's movements are in it — an assumption shown, not hidden
+    if (m.date === s.date && m.certainty === "confirmed") {
+      sameDay.count++;
+      sameDay.sum.add(m.amount);
       continue;
     }
     if (compareDates(m.date, s.date) <= 0 || compareDates(m.date, today) > 0) continue;
@@ -109,6 +118,7 @@ export function estimateBalance(s: Snapshot | null, movements: readonly BalanceM
     }
   }
   const gaps: Estimate["gaps"] = [];
+  if (sameDay.count) gaps.push({ kind: "same-day", count: sameDay.count, amount: sameDay.sum.value() });
   if (unknown.count) gaps.push({ kind: "unknown-date", count: unknown.count, amount: unknown.sum.value() });
   if (unconfirmed.count) gaps.push({ kind: "unconfirmed", count: unconfirmed.count, amount: unconfirmed.sum.value() });
   if (opts.unassigned && opts.unassigned.count > 0) gaps.push({ kind: "no-account", count: opts.unassigned.count, amount: opts.unassigned.amount });

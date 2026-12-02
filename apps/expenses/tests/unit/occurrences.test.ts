@@ -4,6 +4,7 @@ import {
   type RecurringRule,
   type RuleVersion,
   type StoredOccurrence,
+  likelyEntered,
   listOccurrences,
   matchCandidates,
   occurrenceMovement,
@@ -111,5 +112,16 @@ describe("cash effect of an unresolved occurrence (for projected balances)", () 
   });
   it("unknown account: no invented movement", () => {
     expect(occurrenceMovement(version({ payment: { kind: "account", accountId: null, cardId: null, methodId: null } }), "2026-11-10", 5000, ctx)).toBeNull();
+  });
+});
+
+describe("an occurrence already entered is not projected twice", () => {
+  const occ = { date: "2026-12-05", amount: 5490, direction: "out" as const, categoryId: "c-fun", merchantId: "m-netflix" };
+  const tx = (over: Partial<Parameters<typeof likelyEntered>[1][number]>) => ({ id: "t", date: "2026-12-05", amount: 5490, direction: "out" as const, categoryId: null, merchantId: null, ...over });
+  it("same amount and date (or merchant) → taken as entered; a loose resemblance is not", () => {
+    expect(likelyEntered(occ, [tx({})])).toBe("t");
+    expect(likelyEntered(occ, [tx({ date: "2026-12-12", merchantId: "m-netflix" })])).toBe("t");
+    expect(likelyEntered(occ, [tx({ amount: 5000, date: "2026-12-12" })])).toBeNull();
+    expect(likelyEntered(occ, [tx({ direction: "in" })])).toBeNull();
   });
 });

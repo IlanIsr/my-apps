@@ -40,6 +40,7 @@ export interface FinanceTexts {
     projected: string;
     projectedMeta: (date: string, n: number) => string;
     awaitingExcluded: (n: number) => string;
+    possiblyEntered: (n: number) => string;
     unknownExcluded: (n: number) => string;
     reliability: Record<"complete" | "partial" | "unreliable", string>;
     complete: string;

@@ -112,7 +112,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
               ? b.liquid
                 ? a.needsDeclared
                 : t.accounts.notLiquid
-              : [a.projectedMeta(day(p.until), p.occurrences), p.awaitingExcluded ? a.awaitingExcluded(p.awaitingExcluded) : null, p.unknownExcluded ? a.unknownExcluded(p.unknownExcluded) : null]
+              : [a.projectedMeta(day(p.until), p.occurrences), p.awaitingExcluded ? a.awaitingExcluded(p.awaitingExcluded) : null, p.possiblyEntered ? a.possiblyEntered(p.possiblyEntered) : null, p.unknownExcluded ? a.unknownExcluded(p.unknownExcluded) : null]
                   .filter(Boolean)
                   .join(" · ")}
           </span>

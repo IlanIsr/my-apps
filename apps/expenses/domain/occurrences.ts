@@ -219,3 +219,20 @@ export function nextOccurrence(rule: RecurringRule, stored: readonly StoredOccur
   const list = listOccurrences(rule, stored, addDays(today, -400), addDays(today, horizonDays), today);
   return list.find((o) => o.state === "awaiting") ?? list.find((o) => o.state === "upcoming") ?? null;
 }
+
+/** Score from which an unlinked transaction is taken as the occurrence already entered (amount + date, or amount + merchant). */
+export const LIKELY_ENTERED_SCORE = 80;
+
+/**
+ * An unresolved occurrence that an existing, unlinked transaction very
+ * probably is: the projection leaves it out (the transaction's own expected
+ * settlement already counts) and lists it « à associer », so one obligation
+ * is never counted twice.
+ */
+export function likelyEntered(
+  occ: { date: IsoDate; amount: number; direction: "in" | "out"; categoryId: string | null; merchantId: string | null },
+  txs: readonly CandidateTx[],
+): string | null {
+  const best = matchCandidates(occ, txs)[0];
+  return best && best.score >= LIKELY_ENTERED_SCORE ? best.id : null;
+}

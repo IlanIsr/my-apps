@@ -21,7 +21,7 @@ import { type Ctx, type Executor, type FinDb, ServiceError, audit, inTransaction
 import { entryContext } from "./entry";
 import { emptyDraft } from "@/domain/entry";
 import { getPreferences } from "./preferences";
-import { loadRules, planned } from "./recurring";
+import { likelyEnteredOccurrences, loadRules, planned } from "./recurring";
 import { postingsForRange } from "./transactions";
 
 export type SnapshotRow = typeof balanceSnapshots.$inferSelect;
@@ -96,7 +96,7 @@ export interface AccountBalance {
   archived: boolean;
   declared: { id: string; date: IsoDate; amount: number; source: string; note: string | null } | null;
   estimate: Estimate;
-  projection: Projection & { until: IsoDate; occurrences: number; awaitingExcluded: number };
+  projection: Projection & { until: IsoDate; occurrences: number; awaitingExcluded: number; possiblyEntered: number };
   /** Confirmed movements included in the estimate (newest first). */
   moves: { sourceId: string; date: IsoDate; amount: number }[];
   /** Every declaration, newest first, corrections included. */
@@ -124,13 +124,17 @@ export async function accountBalances(db: Executor, ctx: Ctx, today: IsoDate, un
   const toSnap = (s: SnapshotRow): Snapshot => ({ id: s.id, date: s.date, amount: s.amount, supersededBy: s.supersededById });
   const latest = new Map(accs.map((a) => [a.id, snapshotAt(snaps.filter((s) => s.accountId === a.id).map(toSnap), today)]));
   const starts = [...latest.values()].filter((s): s is Snapshot => !!s).map((s) => s.date);
-  const from = starts.length ? addDays(starts.reduce((a, b) => (compareDates(a, b) <= 0 ? a : b)), 1) : today;
+  // from the earliest declaration's own day: its same-day movements are shown as an uncertainty
+  const from = starts.length ? starts.reduce((a, b) => (compareDates(a, b) <= 0 ? a : b)) : today;
   const ledger = compareDates(from, until) <= 0 ? await postingsForRange(db, ctx, from, until) : { postings: [], undated: [], recognisedOn: {} };
   const cash = ledger.postings.filter((p) => p.measure === "account_cash");
 
   // occurrences still expected, as movements of their account
   const payCtx = await entryContext(db, ctx, emptyDraft("expense", today, "cash"), today);
-  const occ = planned(rules, addDays(today, 1), until, today).filter((o) => o.state === "upcoming");
+  const upcoming = planned(rules, addDays(today, 1), until, today).filter((o) => o.state === "upcoming");
+  // an occurrence already entered as a transaction (not yet matched) is counted once, through that transaction
+  const entered = await likelyEnteredOccurrences(db, ctx, upcoming);
+  const occ = upcoming.filter((o) => !entered.has(`${o.ruleId}:${o.dueDate}`));
   const awaiting = planned(rules, today, today, today).filter((o) => o.state === "awaiting");
   const occMoves = occ.flatMap((o) => {
     const rule = rules.find((r) => r.row.id === o.ruleId)!;
@@ -171,7 +175,13 @@ export async function accountBalances(db: Executor, ctx: Ctx, today: IsoDate, un
       projection: {
         ...projection,
         until,
-        occurrences: occMoves.filter((m) => m.accountId === a.id).length,
+        // occurrences whose debit falls inside the projection (a card's debit may come after the horizon)
+        occurrences: occMoves.filter((m) => m.accountId === a.id && compareDates(m.date, today) > 0 && compareDates(m.date, until) <= 0).length,
+        possiblyEntered: upcoming.filter((o) => {
+          if (!entered.has(`${o.ruleId}:${o.dueDate}`)) return false;
+          const rule = rules.find((r) => r.row.id === o.ruleId)!;
+          return occurrenceMovement(rule.rule.versions[o.version]!, o.date, o.amount, payCtx)?.accountId === a.id;
+        }).length,
         awaitingExcluded: awaiting.filter((o) => {
           const rule = rules.find((r) => r.row.id === o.ruleId)!;
           return occurrenceMovement(rule.rule.versions[o.version]!, o.date, o.amount, payCtx)?.accountId === a.id;
