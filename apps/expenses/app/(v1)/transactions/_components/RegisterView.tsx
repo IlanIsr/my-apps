@@ -172,7 +172,7 @@ export function RegisterView({
   const setBulk = (kind: "category" | "nature" | "note" | "delete" | null) => setBulkState(kind ? { kind, ids: [...selected] } : null);
   const [saveView, setSaveView] = useState<{ name: string; range: ViewRange } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const first = useRef(true);
+  const loadedFor = useRef(initialState);
   const [qText, setQText] = useState(initialState.filters.q);
 
   const load = useCallback(
@@ -188,11 +188,10 @@ export function RegisterView({
     [],
   );
 
+  // reload only when the state really changed (effects may run twice on mount in development)
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (loadedFor.current === state) return;
+    loadedFor.current = state;
     load(state);
   }, [state, load]);
 
