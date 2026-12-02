@@ -13,7 +13,7 @@ import { z } from "zod";
 
 import { categories, envelopeCategories, envelopeClosings, envelopeVersions, envelopes, merchants, savingsAllocations, transactions } from "@/db/fin";
 import { type EffectiveFrom, effectiveMonthFor, planVersionChange, versionAt } from "@/domain/config-history";
-import { type IsoDate, type IsoMonth, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
+import { type IsoDate, type IsoMonth, addDays, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import { type ClosingInput, DEFICIT_POLICIES, type EnvelopeClosingRow, type Resolution, SURPLUS_POLICIES, closeEnvelopes, closingDrift, envelopeMonth, sameClosing } from "@/domain/envelopes";
 import { nameKey } from "@/domain/references";
 import { allocatedSavings } from "@/domain/savings";
@@ -164,6 +164,33 @@ async function envelopeActivity(db: Executor, ctx: Ctx, from: IsoMonth, to: IsoM
   return { spent: (m: IsoMonth, id: string) => spent.get(`${m}|${id}`) ?? 0, toReturn: (m: IsoMonth, id: string) => toReturn.get(`${m}|${id}`) ?? 0 };
 }
 
+/** Closed months whose effective closing no longer matches the data (to revalidate; shown as such, never as valid). */
+export async function staleClosedMonths(db: Executor, ctx: Ctx): Promise<IsoMonth[]> {
+  const closings = await effectiveClosings(db, ctx);
+  const months = [...new Set(closings.map((c) => c.month))].sort();
+  const out: IsoMonth[] = [];
+  for (const m of months) {
+    const { input } = await closingInput(db, ctx, m, {}, closings);
+    const drift = closingDrift(
+      closings.filter((c) => c.month === m).map(toRow),
+      input.envelopes.map((e) => ({ envelopeId: e.id, carriedIn: e.carriedIn, allocation: e.version.allocation, spent: e.spent, surplus: e.version.surplus, deficit: e.version.deficit })),
+    );
+    if (drift.length) out.push(m);
+  }
+  return out;
+}
+
+/** Purchases marked as put back in the last `days` days (an incorrect mark can be undone, audited). */
+export async function recentReturns(db: Executor, ctx: Ctx, today: IsoDate, days = 60) {
+  return db
+    .select({ id: transactions.id, date: transactions.date, returnedOn: transactions.returnedOn, amount: transactions.amount, envelope: envelopes.name, merchant: merchants.name })
+    .from(transactions)
+    .innerJoin(envelopes, and(eq(envelopes.ownerId, transactions.ownerId), eq(envelopes.id, transactions.envelopeId)))
+    .leftJoin(merchants, and(eq(merchants.ownerId, transactions.ownerId), eq(merchants.id, transactions.merchantId)))
+    .where(and(eq(transactions.ownerId, ctx.ownerId), isNotNull(transactions.returnedOn), gte(transactions.returnedOn, addDays(today, -days))))
+    .orderBy(desc(transactions.returnedOn));
+}
+
 /** Every purchase whose cash is still to go back to the account (legacy « À remettre sur le compte »), oldest first. */
 export async function pendingReturns(db: Executor, ctx: Ctx) {
   return db
@@ -285,6 +312,8 @@ export async function envelopeMonthView(db: Executor, ctx: Ctx, month: IsoMonth,
         surplus: e.version.surplus,
         deficit: e.version.deficit,
         toReturn: activity.toReturn(month, e.id),
+        // the previous month's closing decides the carry: until then it is pending (applied as 0, never guessed)
+        carryPending: !closings.some((c) => c.month === shiftMonth(month, -1) && c.envelopeId === e.id) && !!versionAt(meta.versions, shiftMonth(month, -1)),
         preview: preview.rows.find((r) => r.envelopeId === e.id)!,
         closed: stored.find((c) => c.envelopeId === e.id) ? toRow(stored.find((c) => c.envelopeId === e.id)!) : null,
       };

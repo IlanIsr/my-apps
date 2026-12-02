@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type BudgetDef, budgetLines, budgetTotals, projectBudget } from "@/domain/budgets";
+import { type BudgetDef, IRREGULAR_MONTHS, budgetLines, budgetTotals, projectBudget, usableHistoryMonths } from "@/domain/budgets";
 
 const cats = [
   { id: "food", parentId: null },
@@ -93,5 +93,15 @@ describe("pace and month-end projection", () => {
     expect(projectBudget({ ...base, pace: "linear", spent: 90000, month: "2026-10" })).toMatchObject({ method: "final", value: 90000, final: true });
     expect(projectBudget({ ...base, pace: "linear", spent: 0, month: "2026-12" })).toMatchObject({ value: null, reason: "future" });
     expect(projectBudget({ ...base, pace: "none", spent: 5000 })).toMatchObject({ method: "none", value: null });
+  });
+});
+
+describe("usable history: coverage, not the mere existence of transactions (D-014)", () => {
+  it("a month counts only when the tracked period covers it entirely", () => {
+    expect(usableHistoryMonths("2026-11", "2026-08-01")).toEqual(["2026-10", "2026-09", "2026-08"]);
+    // tracking started mid-August: August is partial
+    expect(usableHistoryMonths("2026-11", "2026-08-12")).toEqual(["2026-10", "2026-09"]);
+    expect(usableHistoryMonths("2026-11", null)).toEqual([]);
+    expect(usableHistoryMonths("2026-11", "2025-01-01").length).toBe(IRREGULAR_MONTHS);
   });
 });

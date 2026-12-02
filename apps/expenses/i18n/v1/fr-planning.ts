@@ -438,6 +438,7 @@ export const frPlanning = {
       late: (n) => `${n} j de retard`,
       kinds: { expense: "Dépense", income: "Revenu", loan_pay: "Mensualité de prêt", debt_pay: "Remboursement de dette", recv_pay: "Remboursement reçu" },
       estimatedAmount: "montant estimé",
+      probable: "peut-être déjà saisie · à associer",
       adjusted: "ajustée",
       dueOn: (d) => `prévue le ${d}`,
       on: (d) => `le ${d}`,

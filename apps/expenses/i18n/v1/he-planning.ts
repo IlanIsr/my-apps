@@ -435,6 +435,7 @@ export const hePlanning = {
       late: (n) => `באיחור של ${n} ימים`,
       kinds: { expense: "הוצאה", income: "הכנסה", loan_pay: "החזר הלוואה", debt_pay: "החזר חוב", recv_pay: "החזר שהתקבל" },
       estimatedAmount: "סכום משוער",
+      probable: "כנראה כבר הוזן · לקישור",
       adjusted: "הותאם",
       dueOn: (d) => `צפוי ב־${d}`,
       on: (d) => `ב־${d}`,

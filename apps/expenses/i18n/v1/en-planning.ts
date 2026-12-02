@@ -438,6 +438,7 @@ export const enPlanning = {
       late: (n) => `${n} d late`,
       kinds: { expense: "Expense", income: "Income", loan_pay: "Loan payment", debt_pay: "Debt repayment", recv_pay: "Repayment received" },
       estimatedAmount: "estimated amount",
+      probable: "probably already entered · to match",
       adjusted: "adjusted",
       dueOn: (d) => `expected ${d}`,
       on: (d) => `on ${d}`,

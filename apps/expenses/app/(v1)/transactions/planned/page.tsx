@@ -4,7 +4,7 @@ import { accounts, cards, categories, merchants, paymentMethods, transactions } 
 import { addDays, compareDates, isIsoMonth, monthEnd, monthOf, monthStart } from "@/domain/dates";
 import { v1Dictionary } from "@/i18n/v1";
 import { v1Session } from "@/lib/v1/session";
-import { loadRules, planned } from "@/server/recurring";
+import { likelyEnteredOccurrences, loadRules, planned } from "@/server/recurring";
 
 import { categoryLabel } from "../../settings/_components/labels";
 import { frequencyLabel } from "./_components/labels";
@@ -20,6 +20,8 @@ export default async function PlannedPage({ searchParams }: { searchParams: Prom
   const to = [addDays(s.today, 30), monthEnd(month)].sort((a, b) => compareDates(b, a))[0]!;
   const rules = await loadRules(s.db, s.ctx);
   const occ = planned(rules, from, to, s.today);
+  // a probable match is an uncertainty shown to the user, never a link (D-015)
+  const probable = await likelyEnteredOccurrences(s.db, s.ctx, occ.filter((o) => o.state === "upcoming" || o.state === "awaiting"));
   const ids = <K extends string>(f: (r: (typeof rules)[number]["rule"]["versions"][number]) => K | null) => [...new Set(rules.flatMap((r) => r.rule.versions.map(f)).filter((x): x is K => !!x))];
   const txIds = [...new Set(occ.flatMap((o) => (o.transactionId ? [o.transactionId] : [])))];
   const own = s.ctx.ownerId;
@@ -76,6 +78,7 @@ export default async function PlannedPage({ searchParams }: { searchParams: Prom
       pay: payLabel(o.payment),
       reason: o.reason,
       tx: tx ? { id: tx.id, date: tx.date, amount: tx.amount, label: tx.merchant ?? tx.counterparty ?? o.ruleName } : null,
+      probable: probable.has(`${o.ruleId}:${o.dueDate}`),
     };
   });
   return (

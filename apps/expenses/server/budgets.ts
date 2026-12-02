@@ -6,11 +6,11 @@
  */
 import "server-only";
 
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { budgetVersions, budgets, categories, envelopeClosings } from "@/db/fin";
-import { type BudgetDef, type Pace, PACES, budgetLines, budgetState, budgetTotals, projectBudget } from "@/domain/budgets";
+import { budgetVersions, budgets, categories, envelopeClosings, transactions } from "@/db/fin";
+import { type BudgetDef, type Pace, PACES, budgetLines, budgetState, budgetTotals, projectBudget, usableHistoryMonths, IRREGULAR_MONTHS } from "@/domain/budgets";
 import { type EffectiveFrom, effectiveMonthFor, planVersionChange } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, compareDates, dayOfMonth, daysInMonth, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 
@@ -145,7 +145,9 @@ export async function budgetMonth(db: Executor, ctx: Ctx, month: IsoMonth, today
   const current = monthOf(today);
   const occ = month === current ? planned(rules, today, monthEnd(month), today).filter((o) => o.state === "upcoming" || o.state === "awaiting") : [];
   // irregular: spent after the same day in the previous complete months that have data
-  const firstDataMonth = [...spending.entries()].filter(([, m]) => [...m.values()].some((v) => v !== 0)).map(([m]) => m).sort()[0] ?? null;
+  // usable history = months the tracked period covers entirely (from the first recorded operation)
+  const [first] = await db.select({ d: sql<string | null>`min(${transactions.date})::text` }).from(transactions).where(eq(transactions.ownerId, ctx.ownerId));
+  const usable = usableHistoryMonths(month, first?.d ?? null);
   const needsHistory = month === current && lines.some((l) => l.pace === "irregular");
   const toDay = needsHistory ? await Promise.all([1, 2, 3].map((k) => spentToDay(db, ctx, shiftMonth(month, -k), dayOfMonth(today)))) : [];
   const sumFor = (map: ReadonlyMap<string, number> | undefined, ids: string[]) => ids.reduce((s, id) => s + (map?.get(id) ?? 0), 0);
@@ -153,9 +155,9 @@ export async function budgetMonth(db: Executor, ctx: Ctx, month: IsoMonth, today
     const ids = l.parentBudgetId ? [l.categoryId] : childrenOf(l.categoryId);
     const upcoming = occ.filter((o) => o.categoryId && ids.includes(o.categoryId) && o.kind === "expense");
     const history = [1, 2, 3]
-      .map((k) => shiftMonth(month, -k))
-      .filter((m) => firstDataMonth !== null && m >= firstDataMonth)
-      .map((m, i) => ({ total: sumFor(spending.get(m), ids), toDate: sumFor(toDay[i], ids) }));
+      .map((k, i) => ({ m: shiftMonth(month, -k), i }))
+      .filter(({ m }) => usable.includes(m))
+      .map(({ m, i }) => ({ total: sumFor(spending.get(m), ids), toDate: sumFor(toDay[i], ids) }));
     const projection = projectBudget({
       pace: l.pace,
       amount: l.amount,
@@ -195,8 +197,8 @@ export async function budgetMonth(db: Executor, ctx: Ctx, month: IsoMonth, today
   };
 }
 
-/** Lookback months loaded for history and irregular projections. */
-const IRREGULAR_LOOKBACK = 3;
+/** Lookback months loaded for history and irregular projections (the domain threshold). */
+const IRREGULAR_LOOKBACK = IRREGULAR_MONTHS;
 
 /** Spending of the month in categories with no budget at any level (shown, never hidden). */
 function sumUnbudgeted(spent: ReadonlyMap<string, number> | undefined, cats: readonly { id: string; parentId: string | null }[], lines: readonly { categoryId: string }[]): number {

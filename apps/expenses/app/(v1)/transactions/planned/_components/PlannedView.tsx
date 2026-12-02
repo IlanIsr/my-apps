@@ -61,6 +61,8 @@ export interface PlannedItem {
   pay: string;
   reason: string | null;
   tx: { id: string; date: string; amount: number; label: string } | null;
+  /** An unlinked transaction very probably is this occurrence: uncertain, to match by the user. */
+  probable: boolean;
 }
 
 export interface PlannedTexts {
@@ -68,6 +70,7 @@ export interface PlannedTexts {
   late: (days: number) => string;
   kinds: Record<PlannedItem["kind"], string>;
   estimatedAmount: string;
+  probable: string;
   adjusted: string;
   dueOn: (date: string) => string;
   on: (date: string) => string;
@@ -211,6 +214,7 @@ export function PlannedView({
               </>
             ) : null}
             {o.adjusted && o.state !== "confirmed" ? <Badge tone="warning">{t.adjusted}</Badge> : null}
+            {o.probable ? <Badge tone="info">{t.probable}</Badge> : null}
             {o.tx ? (
               <>
                 <span className="ex-dot-sep" />

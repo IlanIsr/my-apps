@@ -92,6 +92,8 @@ export interface BudgetingTexts {
     done: (n: number) => string;
     undo: string;
     undone: string;
+    recent: string;
+    returnedOn: (date: string) => string;
   };
   savings: {
     title: string;
@@ -104,6 +106,7 @@ export interface BudgetingTexts {
     actualUnknown: string;
     actualMissing: (n: number) => string;
     notAdded: string;
+    stale: string;
     history: string;
     cols: { month: string; envelopes: string; manual: string; balance: string };
     allocate: string;

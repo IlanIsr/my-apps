@@ -13,7 +13,7 @@
  *   average spent after the same day in the last three months), none.
  *   Unknown projections are null with a reason, never 0.
  */
-import { type IsoDate, type IsoMonth, dayOfMonth, daysInMonth, monthOf } from "./dates";
+import { type IsoDate, type IsoMonth, dayOfMonth, daysInMonth, monthOf, monthStart, shiftMonth } from "./dates";
 import { mulDiv } from "./money";
 import { versionAt } from "./config-history";
 
@@ -155,4 +155,20 @@ export function projectBudget(i: ProjectionInput): BudgetProjection {
     default:
       return none("none");
   }
+}
+
+/**
+ * The previous months usable as history for `month` (newest first, at most
+ * `IRREGULAR_MONTHS`): only months the tracked period covers entirely —
+ * from the first day the ledger is complete (`trackingStart`), not merely
+ * months that happen to contain a transaction. null = nothing tracked yet.
+ */
+export function usableHistoryMonths(month: IsoMonth, trackingStart: IsoDate | null, count = IRREGULAR_MONTHS): IsoMonth[] {
+  if (!trackingStart) return [];
+  const out: IsoMonth[] = [];
+  for (let k = 1; k <= count; k++) {
+    const m = shiftMonth(month, -k);
+    if (monthStart(m) >= trackingStart) out.push(m);
+  }
+  return out;
 }

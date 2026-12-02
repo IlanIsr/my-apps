@@ -7,14 +7,14 @@
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { envelopeClosings, transactions } from "@/db/fin";
+import { auditLog, envelopeClosings, transactions } from "@/db/fin";
 import { emptyDraft, type EntryDraft } from "@/domain/entry";
 import { createAccount, createCard } from "@/server/accounts";
 import { budgetMonth, setBudget } from "@/server/budgets";
 import { activeCategories, createCategory, ensureDefaultCategories } from "@/server/categories";
 import { type Ctx, type FinDb, ServiceError } from "@/server/core";
 import { createEntry } from "@/server/entry";
-import { closeEnvelopeMonth, createEnvelope, envelopeMonthView, markReturned, pendingReturns, setEnvelopeVersion } from "@/server/envelopes";
+import { closeEnvelopeMonth, createEnvelope, envelopeMonthView, markReturned, pendingReturns, recentReturns, setEnvelopeVersion, unmarkReturned } from "@/server/envelopes";
 import { createRule } from "@/server/recurring";
 import { allocateSavings, createGoal, goalsView, savingsView } from "@/server/savings";
 
@@ -205,5 +205,39 @@ describe("goals and the derived cash savings goal", () => {
     const g = (await goalsView(db, s.ctx, "2026-11", today)).goals[0]!;
     expect(g).toMatchObject({ kind: "debt", current: 60000 });
     expect((g as { ratio: number | null }).ratio).toBe(0.4);
+  });
+});
+
+describe("D-014 clarifications", () => {
+  it("an earlier month closed late: its carry is pending until then, the later month is to revalidate, and re-closing it never duplicates", async () => {
+    const s = await setup();
+    const e = await createEnvelope(db, s.ctx, { name: "Report", allocation: 30000, surplus: "carry_over", effectiveFrom: { mode: "custom", month: "2026-09" } }, today);
+    await s.spend("100", "2026-09-10", { envelopeId: e.id });
+    await s.spend("100", "2026-10-10", { envelopeId: e.id });
+    // October first: September not closed → carry pending (applied as 0)
+    const oct = await envelopeMonthView(db, s.ctx, "2026-10", today);
+    expect(oct.envelopes[0]).toMatchObject({ carriedIn: 0, carryPending: true });
+    await closeEnvelopeMonth(db, s.ctx, { month: "2026-10" }, today);
+    // September closed late: October's closing no longer holds
+    expect((await closeEnvelopeMonth(db, s.ctx, { month: "2026-09" }, today)).toRevalidate).toEqual(["2026-10"]);
+    expect((await envelopeMonthView(db, s.ctx, "2026-10", today)).envelopes[0]).toMatchObject({ carriedIn: 20000, carryPending: false });
+    expect(await savingsView(db, s.ctx, "2026-10", today).then((v) => v.history.find((h) => h.month === "2026-10")!.stale)).toBe(true);
+    const r = await closeEnvelopeMonth(db, s.ctx, { month: "2026-10" }, today);
+    expect(r).toMatchObject({ changed: true, revision: 2 });
+    const rows = await db.select().from(envelopeClosings).where(and(eq(envelopeClosings.ownerId, s.ctx.ownerId), eq(envelopeClosings.month, "2026-10"), eq(envelopeClosings.effective, true)));
+    expect(rows.map((x) => [x.carriedIn, x.carryOut])).toEqual([[20000, 40000]]);
+    expect(await savingsView(db, s.ctx, "2026-10", today).then((v) => v.history.find((h) => h.month === "2026-10")!.stale)).toBe(false);
+  });
+
+  it("an incorrect « put back » mark is undone, audited, and the purchase is to return again", async () => {
+    const s = await setup();
+    const e = await createEnvelope(db, s.ctx, { name: "Annul", allocation: 10000 }, today);
+    const t = await s.spend("50", "2026-11-03", { payment: `card:${s.visa.id}`, envelopeId: e.id });
+    await markReturned(db, s.ctx, { ids: [t.transaction.transaction.id], date: today }, today);
+    expect(await recentReturns(db, s.ctx, today)).toHaveLength(1);
+    await unmarkReturned(db, s.ctx, t.transaction.transaction.id);
+    expect((await pendingReturns(db, s.ctx)).map((x) => x.id)).toEqual([t.transaction.transaction.id]);
+    const trail = await db.select().from(auditLog).where(and(eq(auditLog.ownerId, s.ctx.ownerId), eq(auditLog.entityId, t.transaction.transaction.id)));
+    expect(trail.map((a) => a.action)).toEqual(expect.arrayContaining(["cash-returned", "cash-return-undone"]));
   });
 });

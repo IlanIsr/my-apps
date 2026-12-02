@@ -21,7 +21,7 @@ import { effectiveFrom } from "./accounts";
 import { budgetMonth } from "./budgets";
 import { commitmentOutstanding } from "./commitments";
 import { type Ctx, type Executor, type FinDb, ServiceError, audit, inTransaction } from "./core";
-import { pendingReturns, savingsEntries } from "./envelopes";
+import { pendingReturns, savingsEntries, staleClosedMonths } from "./envelopes";
 import { postingsForRange } from "./transactions";
 import { type EffectiveFrom, effectiveMonthFor } from "@/domain/config-history";
 
@@ -70,11 +70,14 @@ export async function savingsView(db: Executor, ctx: Ctx, month: IsoMonth, today
     ),
   );
   const actual = declared.some((d) => d) ? declared.reduce((s, d) => s + (d?.amount ?? 0), 0) : null;
+  const stale = await staleClosedMonths(db, ctx);
   const history = Array.from({ length: 12 }, (_, i) => shiftMonth(month, -i)).map((m) => ({
     month: m,
     envelopes: entries.filter((e) => e.month === m && e.source === "envelope").reduce((s, e) => s + e.amount, 0),
     manual: entries.filter((e) => e.month === m && e.source === "manual").reduce((s, e) => s + e.amount, 0),
     balance: allocatedSavings(entries, m),
+    /** The month's envelope closing no longer matches the data: its allocation is not presented as final. */
+    stale: stale.includes(m),
   }));
   return {
     month,

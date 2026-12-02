@@ -29,7 +29,7 @@ import { Section } from "../../../_ui/Section";
 import type { CommonTexts } from "../../../settings/_components/common";
 import { Kpi } from "../../finances/_components/head";
 import { MoneyInput, agorotOf, useRun } from "../../finances/_components/kit";
-import { allocateSavingsAction, closeEnvelopesAction, markReturnedAction } from "../actions";
+import { allocateSavingsAction, closeEnvelopesAction, markReturnedAction, unmarkReturnedAction } from "../actions";
 import type { BudgetingTexts } from "./texts";
 
 type Budgets = Awaited<ReturnType<typeof budgetMonth>>;
@@ -44,6 +44,7 @@ export interface BudgetsViewProps {
   budgets: Omit<Budgets, "lines"> & { lines: (Omit<Budgets["lines"][number], "ratio"> & { label: string; ratio: number | null })[] };
   envelopes: Envelopes;
   returns: { id: string; date: string; amount: number; envelope: string; merchant: string | null; method: string | null }[];
+  returned: { id: string; returnedOn: string | null; amount: number; envelope: string; merchant: string | null }[];
   goals: Goals;
   savings: Savings;
   c: CommonTexts;
@@ -293,7 +294,7 @@ function EnvelopesSection({ envelopes, month, locale, fig, c, t }: BudgetsViewPr
                       <Amount value={x.allocation} t={fig} />
                     </dd>
                     <dt>{t.envelopes.carriedIn}</dt>
-                    <dd>{x.carriedIn ? <Amount value={x.carriedIn} t={fig} sign="always" /> : e.previousClosed ? "—" : t.envelopes.notClosed}</dd>
+                    <dd>{x.carryPending ? <span className="ex-amt ex-amt--unknown">{t.envelopes.notClosed}</span> : x.carriedIn ? <Amount value={x.carriedIn} t={fig} sign="always" /> : "—"}</dd>
                     <dt>{t.envelopes.spent}</dt>
                     <dd>
                       <Amount value={x.spent} t={fig} />
@@ -411,7 +412,7 @@ function CloseDialog({ envelopes: e, monthName, onClose, t, c, fig, locale }: { 
   );
 }
 
-function ReturnsSection({ returns, fig, c, today, t, day }: BudgetsViewProps & { t: BudgetingTexts; day: (d: string) => string }) {
+function ReturnsSection({ returns, returned, fig, c, today, t, day }: BudgetsViewProps & { t: BudgetingTexts; day: (d: string) => string }) {
   const { run, pending } = useRun(c);
   const total = returns.reduce((s, r) => s + r.amount, 0);
   return (
@@ -447,6 +448,27 @@ function ReturnsSection({ returns, fig, c, today, t, day }: BudgetsViewProps & {
           </div>
         </>
       )}
+      {returned.length ? (
+        <>
+          <div className="title-sm" style={{ padding: "8px 16px 0" }}>
+            {t.returns.recent}
+          </div>
+          {returned.map((r) => (
+            <div className="ov-li" key={r.id} data-testid="returned">
+              <span className="ov-li__main">
+                <span className="ov-li__t">{r.merchant ?? r.envelope}</span>
+                <span className="ex-subtle" style={{ fontSize: 12 }}>
+                  {t.returns.returnedOn(r.returnedOn ? day(r.returnedOn) : "—")}
+                </span>
+              </span>
+              <Amount value={r.amount} t={fig} />
+              <Button variant="ghost" size="sm" disabled={pending} onClick={() => void run(() => unmarkReturnedAction(r.id), t.returns.undone)}>
+                {t.returns.undo}
+              </Button>
+            </div>
+          ))}
+        </>
+      ) : null}
     </Section>
   );
 }
@@ -621,7 +643,9 @@ function SavingsSection({ savings, fig, month, locale, c, t }: BudgetsViewProps 
                 .filter((h) => h.envelopes || h.manual || h.month === month)
                 .map((h) => (
                   <tr key={h.month}>
-                    <td>{formatMonth(h.month, locale)}</td>
+                    <td>
+                      {formatMonth(h.month, locale)} {h.stale ? <Badge tone="warning">{t.savings.stale}</Badge> : null}
+                    </td>
                     <td className="ex-num">{h.envelopes ? <Amount value={h.envelopes} t={fig} sign="always" /> : "—"}</td>
                     <td className="ex-num">{h.manual ? <Amount value={h.manual} t={fig} sign="always" /> : "—"}</td>
                     <td className="ex-num">
