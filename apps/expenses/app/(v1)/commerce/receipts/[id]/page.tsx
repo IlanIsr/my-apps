@@ -10,20 +10,21 @@ import { ServiceError } from "@/server/core";
 import { draftOf, getReceipt } from "@/server/receipts";
 import { listProducts } from "@/server/products";
 
-import { UUID, expenseCategories } from "../../_components/load";
+import { UUID, editorOptions, expenseCategories } from "../../_components/load";
 import { ReceiptDetail } from "../../_components/ReceiptDetail";
 
 export default async function ReceiptPage({ params }: { params: Promise<{ id: string }> }) {
   const [s, { id }] = await Promise.all([v1Session(), params]);
   if (!UUID.test(id)) notFound();
   const t = v1Dictionary(s.locale);
-  const [g, cats, prods] = await Promise.all([
+  const [g, cats, prods, opts] = await Promise.all([
     getReceipt(s.db, s.ctx, id).catch((e: unknown) => {
       if (e instanceof ServiceError && e.code === "not-found") notFound();
       throw e;
     }),
     expenseCategories(s),
     listProducts(s.db, s.ctx, { archived: true }),
+    editorOptions(s),
   ]);
   const cat = (cid: string | null) => (cid ? (cats.find((c) => c.id === cid)?.label ?? "—") : null);
   const name = new Map(prods.map((p) => [p.id, p.name]));
@@ -41,6 +42,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
       c={t.common}
       fig={t.common.figures}
       today={s.today}
+      payments={opts.payments}
       d={{
         id,
         revision: g.receipt.revision,

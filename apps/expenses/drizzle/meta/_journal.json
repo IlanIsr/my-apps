@@ -148,6 +148,13 @@
       "when": 1796219912884,
       "tag": "0020_fin_commerce",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796227695909,
+      "tag": "0021_fin_labels",
+      "breakpoints": true
     }
   ]
 }

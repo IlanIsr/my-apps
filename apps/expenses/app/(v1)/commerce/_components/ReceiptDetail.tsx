@@ -16,7 +16,7 @@ import { formatDay, formatMoney } from "@/domain/format";
 import type { FinalizeError, ReceiptKind } from "@/domain/receipts";
 
 import { useCommerceTexts } from "../../_ui/commerce-texts";
-import { Button, Select } from "../../_ui/controls";
+import { Button, Checkbox, Select } from "../../_ui/controls";
 import { Alert, Badge, ConfirmDialog } from "../../_ui/feedback";
 import { Amount, type FigureTexts, usePrivacy } from "../../_ui/privacy";
 import { useToast } from "../../_ui/Toast";
@@ -62,9 +62,9 @@ export interface DetailData {
 }
 
 type Impact = Extract<Awaited<ReturnType<typeof conversionImpactAction>>, { ok: true }>["data"];
-type Decision = "detach" | "delete" | "new" | "link" | null;
+type Decision = "detach" | "delete" | "new" | "link" | "keep" | null;
 
-export function ReceiptDetail({ d, c, fig, today }: { d: DetailData; c: CommonTexts; fig: FigureTexts; today: string }) {
+export function ReceiptDetail({ d, c, fig, today, payments }: { d: DetailData; c: CommonTexts; fig: FigureTexts; today: string; payments: { value: string; label: string }[] }) {
   const t = useCommerceTexts();
   const x = t.detail;
   const router = useRouter();
@@ -75,6 +75,8 @@ export function ReceiptDetail({ d, c, fig, today }: { d: DetailData; c: CommonTe
   const [decision, setDecision] = useState<Decision>(null);
   const [linkId, setLinkId] = useState<string>("");
   const [payer, setPayer] = useState("");
+  const [payment, setPayment] = useState("");
+  const [resolved, setResolved] = useState<{ refunds: boolean; occurrence: boolean; envelope: boolean }>({ refunds: false, occurrence: false, envelope: false });
   const [removing, setRemoving] = useState(false);
   const [removeDecision, setRemoveDecision] = useState<"detach" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +87,8 @@ export function ReceiptDetail({ d, c, fig, today }: { d: DetailData; c: CommonTe
     setError(null);
     setDecision(null);
     setLinkId("");
+    setPayment("");
+    setResolved({ refunds: false, occurrence: false, envelope: false });
     setConvertTo(to);
     setImpact(null);
     const r = await conversionImpactAction(d.id, to);
@@ -104,7 +108,18 @@ export function ReceiptDetail({ d, c, fig, today }: { d: DetailData; c: CommonTe
             ? { transaction: "delete" as const }
             : decision === "link"
               ? { transaction: "link" as const, transactionId: linkId }
-              : { transaction: "new" as const, payer: convertTo === "third_party" ? payer.trim() || null : null };
+              : decision === "keep"
+                ? {
+                    transaction: "keep" as const,
+                    payer: convertTo === "third_party" ? payer.trim() || null : null,
+                    payment: convertTo === "personal" ? payment || null : null,
+                    resolutions: {
+                      ...(resolved.refunds ? { refunds: "detach" as const } : {}),
+                      ...(resolved.occurrence ? { occurrence: "unlink" as const } : {}),
+                      ...(resolved.envelope ? { envelope: "clear" as const } : {}),
+                    },
+                  }
+                : { transaction: "new" as const, payer: convertTo === "third_party" ? payer.trim() || null : null };
     const r = await convertReceiptAction(d.id, d.revision, convertTo, body);
     if (!r.ok) return setError(c.errors[r.error]);
     toast(x.convert.done);
@@ -124,8 +139,16 @@ export function ReceiptDetail({ d, c, fig, today }: { d: DetailData; c: CommonTe
   // the decisions this change needs (none is preselected)
   const from = d.kind;
   const needs: Decision[] =
-    d.status === "draft" ? [] : convertTo === "external" ? ["detach", "delete"] : from === "external" ? ["new", "link"] : ["new"];
-  const ready = d.status === "draft" || (decision !== null && (decision !== "link" || !!linkId) && (convertTo !== "third_party" || decision !== "new" || from === "third_party" || !!payer.trim()));
+    d.status === "draft" ? [] : convertTo === "external" ? ["detach", "delete"] : from === "external" ? ["new", "link"] : ["keep"];
+  const cf = impact?.conflicts ?? null;
+  const unresolved = !!cf && ((cf.refunds.length > 0 && !resolved.refunds) || (!!cf.occurrence && !resolved.occurrence) || (cf.envelope && !resolved.envelope) || cf.reconciled);
+  const ready =
+    d.status === "draft" ||
+    (decision !== null &&
+      (decision !== "link" || !!linkId) &&
+      (convertTo !== "third_party" || (decision !== "new" && decision !== "keep") || from === "third_party" || !!payer.trim()) &&
+      (decision !== "keep" || convertTo !== "personal" || !!payment) &&
+      (decision !== "keep" || !unresolved));
   const fin = !!impact?.transaction || (convertTo !== "external" && d.status === "final");
   const effect = (row: keyof typeof x.convert.rows) => {
     if (!convertTo || d.status === "draft") return x.convert.none;
@@ -308,9 +331,9 @@ export function ReceiptDetail({ d, c, fig, today }: { d: DetailData; c: CommonTe
               <label key={n} className={`cm-typeopt ${decision === n ? "cm-typeopt--on" : ""}`}>
                 <input type="radio" name="convert-decision" checked={decision === n} onChange={() => setDecision(n)} disabled={n === "delete" && !!impact.transaction?.reconciled} />
                 <span>
-                  <b>{n === "detach" ? x.convert.detach : n === "delete" ? x.convert.del : n === "new" ? x.convert.createNew : x.convert.link}</b>
+                  <b>{n === "detach" ? x.convert.detach : n === "delete" ? x.convert.del : n === "new" ? x.convert.createNew : n === "keep" ? x.convert.keep : x.convert.link}</b>
                   <span className="ex-subtle" style={{ display: "block", fontSize: 12 }}>
-                    {n === "detach" ? x.convert.detachText : n === "delete" ? x.convert.delText : n === "new" ? x.convert.createNewText : x.convert.linkText}
+                    {n === "detach" ? x.convert.detachText : n === "delete" ? x.convert.delText : n === "new" ? x.convert.createNewText : n === "keep" ? x.convert.keepText : x.convert.linkText}
                   </span>
                 </span>
               </label>
@@ -331,7 +354,31 @@ export function ReceiptDetail({ d, c, fig, today }: { d: DetailData; c: CommonTe
                 <p className="ex-subtle">{x.convert.noCandidates}</p>
               )
             ) : null}
-            {decision === "new" && convertTo === "third_party" && from !== "third_party" ? (
+            {decision === "keep" && cf && (cf.refunds.length || cf.occurrence || cf.envelope || cf.reconciled) ? (
+              <div className="ex-stack" data-testid="convert-conflicts">
+                <b>{x.convert.conflicts}</b>
+                {cf.reconciled ? <Alert severity="danger">{x.convert.reconciled}</Alert> : null}
+                {cf.refunds.length ? (
+                  <Checkbox checked={resolved.refunds} onChange={(v) => setResolved({ ...resolved, refunds: v })}>
+                    {x.convert.resolveRefunds(cf.refunds.length)}
+                  </Checkbox>
+                ) : null}
+                {cf.occurrence ? (
+                  <Checkbox checked={resolved.occurrence} onChange={(v) => setResolved({ ...resolved, occurrence: v })}>
+                    {x.convert.resolveOccurrence(cf.occurrence.rule, day(cf.occurrence.dueDate))}
+                  </Checkbox>
+                ) : null}
+                {cf.envelope ? (
+                  <Checkbox checked={resolved.envelope} onChange={(v) => setResolved({ ...resolved, envelope: v })}>
+                    {x.convert.resolveEnvelope}
+                  </Checkbox>
+                ) : null}
+              </div>
+            ) : null}
+            {decision === "keep" && convertTo === "personal" ? (
+              <Select aria-label={t.editor.payment} value={payment} onChange={setPayment} options={[{ key: "", label: x.convert.paymentNeeded }, ...payments.map((p) => ({ key: p.value, label: p.label }))]} />
+            ) : null}
+            {(decision === "new" || decision === "keep") && convertTo === "third_party" && from !== "third_party" ? (
               <input className="ex-input" value={payer} onChange={(e) => setPayer(e.target.value)} placeholder={t.editor.payerPlaceholder} aria-label={t.editor.payer} />
             ) : null}
           </div>

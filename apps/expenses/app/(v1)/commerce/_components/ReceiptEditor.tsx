@@ -51,6 +51,8 @@ interface Row {
   productText: string;
   createProduct: boolean;
   matchedBy: "barcode" | "label" | "name" | null;
+  /** Several products fit the printed label: the user picks one (never guessed). */
+  candidates: string[];
   barcode: string;
   label: string;
   unit: "unit" | "kg";
@@ -109,6 +111,7 @@ function emptyRow(kind: Row["kind"] = "item"): Row {
     productText: "",
     createProduct: false,
     matchedBy: null,
+    candidates: [],
     barcode: "",
     label: "",
     unit: "unit",
@@ -266,8 +269,9 @@ export function ReceiptEditor({ opts, initial, c, fig }: { opts: EditorOptions; 
         const i = todo.findIndex((x) => x.key === r.key);
         const m = i >= 0 ? res.data[i] : null;
         if (!m || r.productId) return r;
+        if (m.productId === null) return { ...r, candidates: m.candidates, createProduct: false };
         const p = productOf.get(m.productId);
-        return { ...r, productId: m.productId, productText: p?.name ?? r.productText, matchedBy: m.by, createProduct: false };
+        return { ...r, productId: m.productId, productText: p?.name ?? r.productText, matchedBy: m.by, candidates: [], createProduct: false };
       }),
     );
   }
@@ -310,7 +314,8 @@ export function ReceiptEditor({ opts, initial, c, fig }: { opts: EditorOptions; 
       productId: l.productId,
       productText: l.productId ? (productOf.get(l.productId)?.name ?? "") : "",
       matchedBy: l.matchedBy,
-      createProduct: !l.productId,
+      candidates: l.candidates,
+      createProduct: !l.productId && !l.candidates.length,
       barcode: l.barcode ?? "",
       label: l.label,
       unit: l.unit,
@@ -506,12 +511,30 @@ export function ReceiptEditor({ opts, initial, c, fig }: { opts: EditorOptions; 
                         onChange={(v) => setRow(r.key, { productText: v, ...(r.productId ? { productId: null, matchedBy: null } : {}) })}
                         onPick={(k) => {
                           const p = productOf.get(k);
-                          setRow(r.key, { productId: k, productText: p?.name ?? "", matchedBy: null, createProduct: false, label: r.label || p?.name || "", unit: p?.unit ?? r.unit });
+                          setRow(r.key, { productId: k, productText: p?.name ?? "", matchedBy: null, candidates: [], createProduct: false, label: r.label || p?.name || "", unit: p?.unit ?? r.unit });
                         }}
                       />
                       <TextInput value={r.label} onChange={(v) => setRow(r.key, { label: v })} placeholder={e.lines.label} invalid={tried && bad.has("label")} />
                       <div className="ex-row cm-review">
                         {r.productId && r.matchedBy ? <Badge tone="info">{e.lines.matched[r.matchedBy]}</Badge> : null}
+                        {!r.productId && r.candidates.length ? (
+                          <>
+                            <Badge tone="warning">{e.lines.ambiguous}</Badge>
+                            {r.candidates.map((id) => (
+                              <Button
+                                key={id}
+                                size="sm"
+                                variant="link"
+                                onClick={() => {
+                                  const p = productOf.get(id);
+                                  setRow(r.key, { productId: id, productText: p?.name ?? "", candidates: [], matchedBy: null, createProduct: false, unit: p?.unit ?? r.unit });
+                                }}
+                              >
+                                {productOf.get(id)?.name ?? id}
+                              </Button>
+                            ))}
+                          </>
+                        ) : null}
                         {!r.productId ? (
                           <Checkbox checked={r.createProduct} onChange={(v) => setRow(r.key, { createProduct: v })}>
                             {e.lines.createProduct}

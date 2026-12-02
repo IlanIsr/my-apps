@@ -18,7 +18,7 @@ import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { envelopeClosings, merchants, productBarcodes, products, receiptItems, receipts, stores, transactionAllocations, transactions } from "@/db/fin";
+import { envelopeClosings, merchants, productBarcodes, products, receiptItems, receipts, recurringOccurrences, recurringRules, stores, transactionAllocations, transactionLinks, transactions } from "@/db/fin";
 import { type IsoDate, addDays, monthOf } from "@/domain/dates";
 import { type EntryDraft, buildEntry, emptyDraft } from "@/domain/entry";
 import { cashRound, mulDiv, toShekelsString } from "@/domain/money";
@@ -74,6 +74,9 @@ const transactionChoice = z.discriminatedUnion("mode", [
   /** This receipt is the detail of an existing transaction (statement import, quick add). */
   z.object({ mode: z.literal("link"), transactionId: z.uuid() }).strict(),
 ]);
+
+/** Internal: the receipt's own transaction, temporarily detached while its funding changes (same id kept, D-017). */
+type Convert = { mode: "convert"; transactionId: string };
 
 export const receiptInput = z
   .object({
@@ -174,7 +177,7 @@ export async function matchingTransactions(db: Executor, ctx: Ctx, q: { amount: 
     .orderBy(asc(sql`abs(${transactions.date} - ${q.date}::date)`), asc(transactions.id));
 }
 
-type Choice = z.output<typeof transactionChoice>;
+type Choice = z.output<typeof transactionChoice> | Convert;
 
 /**
  * Creates, updates or links the transaction of a final personal / third-party
@@ -184,7 +187,10 @@ type Choice = z.output<typeof transactionChoice>;
 async function syncTransaction(tx: FinTx, ctx: Ctx, r: ReceiptRow, items: readonly ItemRow[], today: IsoDate, choice: Choice, extra: { envelopeId: string | null }) {
   const draft = draftOf(r, items);
   const rt = receiptTransaction(draft, new Map())!;
-  const existing = await linkedTransaction(tx, ctx, r.id);
+  const existing =
+    choice.mode === "convert"
+      ? ((await tx.select().from(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, choice.transactionId))))[0] ?? null)
+      : await linkedTransaction(tx, ctx, r.id);
   const funding = r.kind === "personal" ? "personal" : "third_party";
   const receiptKind = r.kind as "personal" | "third_party";
 
@@ -212,7 +218,7 @@ async function syncTransaction(tx: FinTx, ctx: Ctx, r: ReceiptRow, items: readon
     merchantId: r.merchantId,
     storeId: r.storeId,
     counterparty: r.payer ?? "",
-    envelopeId: r.kind === "personal" ? (existing ? existing.envelopeId : extra.envelopeId) : null,
+    envelopeId: r.kind === "personal" ? (existing && choice.mode !== "convert" ? existing.envelopeId : extra.envelopeId) : null,
   };
   const built = buildEntry(d, await entryContext(tx, ctx, d, today, existing ? { cardId: existing.cardId, paymentMethodId: existing.paymentMethodId } : undefined));
   if (!built.ok) throw new EntryRejected(built.errors);
@@ -228,6 +234,8 @@ async function syncTransaction(tx: FinTx, ctx: Ctx, r: ReceiptRow, items: readon
       ? [...billed.map((s) => ({ date: s.date, amount: s.amount, status: s.status, accountId: s.accountId, viaCardBillId: s.viaCardBillId! })), ...input.settlements.slice(billed.length)]
       : input.settlements;
     await updateTransaction(tx as unknown as FinDb, ctx, existing.id, existing.revision, { ...input, settlements });
+    // the same transaction, linked again under the receipt's new kind
+    if (choice.mode === "convert") await tx.update(transactions).set({ receiptId: r.id, receiptKind }).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, existing.id)));
     return existing.id;
   }
   if (choice.mode === "auto") {
@@ -473,6 +481,8 @@ export interface ConversionImpact {
   items: number;
   /** Price observations are kept whatever the choice. */
   observations: number;
+  /** personal → third party: links the new funding contradicts (to resolve explicitly; `reconciled` blocks). */
+  conflicts: FundingConflicts | null;
   /** external → personal / third-party: transactions this receipt may already be. */
   candidates: Awaited<ReturnType<typeof matchingTransactions>>;
   amount: number;
@@ -517,6 +527,7 @@ export async function conversionImpact(db: Executor, ctx: Ctx, id: string, to: R
     closedMonths: closed.map((c) => c.month).sort(),
     items: items.length,
     observations: r.status === "final" ? items.filter((i) => i.kind === "item" && i.productId).length : 0,
+    conflicts: t && to === "third_party" ? await fundingConflicts(db, ctx, t.id) : null,
     candidates:
       r.status === "final" && !t && to !== "external" && r.date
         ? await matchingTransactions(db, ctx, { amount: to === "personal" && methodOf(r.payment) === "cash" ? cashRound(amount) : amount, date: r.date, merchantId: r.merchantId, funding: toFunding })
@@ -525,7 +536,61 @@ export async function conversionImpact(db: Executor, ctx: Ctx, id: string, to: R
   };
 }
 
+export interface FundingConflicts {
+  /** Refunds / reimbursements linked to the purchase: meaningless for a purchase someone else paid. */
+  refunds: { id: string; kind: string; amount: number; date: string }[];
+  /** A recurring occurrence this purchase confirms. */
+  occurrence: { id: string; rule: string; dueDate: string } | null;
+  /** Funded from an envelope (only a personal purchase can be). */
+  envelope: boolean;
+  /** Paid through a reconciled card bill: its cash movement is a fact (blocking until unreconciled). */
+  reconciled: boolean;
+}
+
+/** What turning a personal purchase into one paid by someone else would contradict (to resolve explicitly). */
+async function fundingConflicts(db: Executor, ctx: Ctx, transactionId: string): Promise<FundingConflicts> {
+  const [view, refunds, occ] = await Promise.all([
+    getTransaction(db, ctx, transactionId),
+    db
+      .select({ id: transactions.id, kind: transactions.kind, amount: transactions.amount, date: transactions.date })
+      .from(transactionLinks)
+      .innerJoin(transactions, and(eq(transactions.ownerId, transactionLinks.ownerId), eq(transactions.id, transactionLinks.fromId)))
+      .where(and(eq(transactionLinks.ownerId, ctx.ownerId), eq(transactionLinks.toId, transactionId), inArray(transactionLinks.type, ["refund_of", "reimbursement_of"]))),
+    db
+      .select({ id: recurringOccurrences.id, rule: recurringRules.name, dueDate: recurringOccurrences.dueDate })
+      .from(recurringOccurrences)
+      .innerJoin(recurringRules, and(eq(recurringRules.ownerId, recurringOccurrences.ownerId), eq(recurringRules.id, recurringOccurrences.ruleId)))
+      .where(and(eq(recurringOccurrences.ownerId, ctx.ownerId), eq(recurringOccurrences.transactionId, transactionId))),
+  ]);
+  return { refunds, occurrence: occ[0] ?? null, envelope: !!view.transaction.envelopeId, reconciled: view.settlements.some((x) => x.viaCardBillId) };
+}
+
+const resolutionsInput = z
+  .object({
+    /** The refunds stay, unlinked from this purchase. */
+    refunds: z.literal("detach").optional(),
+    /** The occurrence goes back to « to confirm ». */
+    occurrence: z.literal("unlink").optional(),
+    /** The purchase no longer draws on its envelope. */
+    envelope: z.literal("clear").optional(),
+  })
+  .strict()
+  .default({});
+
 export const conversionDecision = z.discriminatedUnion("transaction", [
+  /**
+   * personal ↔ third-party: the same transaction (id, history, compatible links)
+   * changes funding; incompatible links are resolved explicitly.
+   */
+  z
+    .object({
+      transaction: z.literal("keep"),
+      payment: z.string().max(60).nullable().default(null),
+      payer: z.string().trim().min(1).max(120).nullable().default(null),
+      envelopeId: z.uuid().nullable().default(null),
+      resolutions: resolutionsInput,
+    })
+    .strict(),
   /** personal / third-party → external: keep the transaction (detached) */
   z.object({ transaction: z.literal("detach") }).strict(),
   /** personal / third-party → external: delete the transaction */
@@ -556,12 +621,39 @@ export async function convertReceipt(db: FinDb, ctx: Ctx, id: string, expectedRe
     if (draftOnly !== (decision.transaction === "none")) throw new ServiceError("invalid", "decision-required");
     if (to === "external" && !draftOnly && decision.transaction !== "detach" && decision.transaction !== "delete") throw new ServiceError("invalid", "decision-required");
     if (to !== "external" && r.kind === "external" && !draftOnly && decision.transaction !== "new" && decision.transaction !== "link") throw new ServiceError("invalid", "decision-required");
-    // personal ↔ third-party: the funding changes, so the transaction is rebuilt (an explicit "new")
-    if (to !== "external" && r.kind !== "external" && !draftOnly && decision.transaction !== "new") throw new ServiceError("invalid", "decision-required");
+    // personal ↔ third-party: the same transaction is kept, its funding changes (never deleted and recreated)
+    const swap = to !== "external" && r.kind !== "external" && !draftOnly;
+    if (swap !== (decision.transaction === "keep")) throw new ServiceError("invalid", "decision-required");
 
-    if (old) await dropTransaction(tx, ctx, old.id, to === "external" && decision.transaction === "detach" ? "detach" : "delete");
-    const payment = decision.transaction === "new" ? decision.payment : null;
-    const payer = decision.transaction === "new" ? decision.payer : null;
+    let before: Awaited<ReturnType<typeof getTransaction>> | null = null;
+    if (swap && old && decision.transaction === "keep") {
+      const conflicts = await fundingConflicts(tx, ctx, old.id);
+      const res = decision.resolutions;
+      if (to === "third_party") {
+        if (conflicts.reconciled) throw new ServiceError("forbidden-state", "reconciled");
+        if ((conflicts.refunds.length && !res.refunds) || (conflicts.occurrence && !res.occurrence) || (conflicts.envelope && !res.envelope)) throw new ServiceError("invalid", "resolution-required");
+      }
+      before = await getTransaction(tx, ctx, old.id);
+      if (to === "third_party") {
+        if (conflicts.refunds.length) {
+          await tx
+            .delete(transactionLinks)
+            .where(and(eq(transactionLinks.ownerId, ctx.ownerId), eq(transactionLinks.toId, old.id), inArray(transactionLinks.type, ["refund_of", "reimbursement_of"])));
+          for (const x of conflicts.refunds) await audit(tx, ctx, { entity: "transaction", entityId: x.id, action: "refund-detached", before: { linkedTo: old.id }, months: [monthOf(x.date)] });
+        }
+        if (conflicts.envelope) {
+          await tx.update(transactions).set({ envelopeId: null, returnedOn: null }).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, old.id)));
+        }
+        if (conflicts.occurrence) {
+          await tx.delete(recurringOccurrences).where(and(eq(recurringOccurrences.ownerId, ctx.ownerId), eq(recurringOccurrences.id, conflicts.occurrence.id)));
+          await audit(tx, ctx, { entity: "recurring_occurrence", entityId: conflicts.occurrence.id, action: "unlinked", before: { transactionId: old.id, dueDate: conflicts.occurrence.dueDate } });
+        }
+      }
+      // detached while the receipt changes kind (the composite FK follows the kind), linked again below
+      await tx.update(transactions).set({ receiptId: null, receiptKind: null }).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, old.id)));
+    } else if (old) await dropTransaction(tx, ctx, old.id, to === "external" && decision.transaction === "detach" ? "detach" : "delete");
+    const payment = decision.transaction === "new" || decision.transaction === "keep" ? decision.payment : null;
+    const payer = decision.transaction === "new" || decision.transaction === "keep" ? decision.payer : null;
     const [row] = await tx
       .update(receipts)
       .set({ kind: to, payment: to === "personal" ? (payment ?? r.payment) : null, payer: to === "third_party" ? (payer ?? r.payer) : null })
@@ -569,8 +661,19 @@ export async function convertReceipt(db: FinDb, ctx: Ctx, id: string, expectedRe
       .returning();
     let transactionId: string | null = null;
     if (!draftOnly && to !== "external") {
-      const choice: Choice = decision.transaction === "link" ? { mode: "link", transactionId: decision.transactionId } : { mode: "new" };
-      transactionId = await syncTransaction(tx, ctx, row!, items, today, choice, { envelopeId: decision.transaction === "new" ? decision.envelopeId : null });
+      const choice: Choice =
+        decision.transaction === "link" ? { mode: "link", transactionId: decision.transactionId } : swap && old ? { mode: "convert", transactionId: old.id } : { mode: "new" };
+      transactionId = await syncTransaction(tx, ctx, row!, items, today, choice, { envelopeId: decision.transaction === "new" || decision.transaction === "keep" ? decision.envelopeId : null });
+      if (before) {
+        await audit(tx, ctx, {
+          entity: "transaction",
+          entityId: transactionId,
+          action: "funding-changed",
+          before,
+          after: await getTransaction(tx, ctx, transactionId),
+          months: [monthOf(before.transaction.date), ...before.settlements.flatMap((x) => (x.date ? [monthOf(x.date)] : []))],
+        });
+      }
     }
     await audit(tx, ctx, {
       entity: "receipt",

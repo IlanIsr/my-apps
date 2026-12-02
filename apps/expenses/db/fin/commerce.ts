@@ -95,7 +95,12 @@ export const productBarcodes = fin.table(
   ],
 );
 
-/** A product's label as printed by a merchant's tills: matches the next receipts. */
+/**
+ * A product's label as printed by a merchant's tills, learnt from final
+ * receipts (D-017): deterministic, transparent, editable and disableable. One
+ * label may have been learnt for several products: it is then ambiguous and
+ * never chooses a product by itself.
+ */
 export const productLabels = fin.table(
   "product_labels",
   {
@@ -103,10 +108,16 @@ export const productLabels = fin.table(
     merchantId: uuid("merchant_id").notNull(),
     labelKey: text("label_key").notNull(),
     productId: uuid("product_id").notNull(),
+    /** Final receipts that confirmed this label → product. */
+    uses: integer("uses").notNull().default(1),
+    /** Disabled by the user: kept for transparency, never used to match. */
+    disabled: boolean("disabled").notNull().default(false),
     createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
   },
   (t) => [
-    primaryKey({ columns: [t.ownerId, t.merchantId, t.labelKey], name: "product_labels_pk" }),
+    primaryKey({ columns: [t.ownerId, t.merchantId, t.labelKey, t.productId], name: "product_labels_pk" }),
+    check("product_labels_uses_ck", sql`${t.uses} >= 1`),
     foreignKey({ columns: [t.ownerId, t.merchantId], foreignColumns: [merchants.ownerId, merchants.id], name: "product_labels_merchant_fk" }).onUpdate("cascade"),
     foreignKey({ columns: [t.ownerId, t.productId], foreignColumns: [products.ownerId, products.id], name: "product_labels_product_fk" }).onDelete("cascade"),
   ],

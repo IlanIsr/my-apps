@@ -15,10 +15,12 @@ import { activeCategories, ensureDefaultCategories } from "@/server/categories";
 import { type Ctx, type FinDb, ServiceError } from "@/server/core";
 import { createEntry } from "@/server/entry";
 import { createMerchant, createStore } from "@/server/merchants";
-import { createProduct, dismissProductPair, matchProducts, mergeProducts, productDuplicateSuggestions, updateProduct } from "@/server/products";
+import { createProduct, dismissProductPair, listLabels, matchProducts, mergeProducts, productDuplicateSuggestions, setLabelDisabled, updateProduct } from "@/server/products";
+import { updatePreferences } from "@/server/preferences";
 import { type ReceiptInput, ReceiptRejected, conversionImpact, convertReceipt, deleteReceipt, getReceipt, saveReceipt } from "@/server/receipts";
 import { addToShopping, shoppingPlan } from "@/server/shopping";
-import { deleteTransaction } from "@/server/transactions";
+import { deleteTransaction, getTransaction } from "@/server/transactions";
+import { createEnvelope } from "@/server/envelopes";
 
 import { createTestDb, newOwner } from "../support/pglite";
 
@@ -205,10 +207,11 @@ describe("changing a receipt's type (spec §17.6)", () => {
     const back = await convertReceipt(db, s.ctx, a.id, ext.revision, "personal", { transaction: "link", transactionId: impact.candidates[0]!.id }, today);
     expect(back.transactionId).toBe(impact.candidates[0]!.id);
     expect(await db.select().from(transactions).where(eq(transactions.ownerId, s.ctx.ownerId))).toHaveLength(1);
-    // personal → third party: the funding changes, the transaction is rebuilt explicitly
-    const tp = await convertReceipt(db, s.ctx, a.id, back.revision, "third_party", { transaction: "new", payer: "Papa" }, today);
+    // personal → third party: the same transaction is kept (D-017)
+    const tp = await convertReceipt(db, s.ctx, a.id, back.revision, "third_party", { transaction: "keep", payer: "Papa" }, today);
     const all = await db.select().from(transactions).where(eq(transactions.ownerId, s.ctx.ownerId));
-    expect(all.map((t) => [t.id === tp.transactionId, t.funding])).toEqual([[true, "third_party"]]);
+    expect(all.map((t) => [t.id, t.funding])).toEqual([[impact.candidates[0]!.id, "third_party"]]);
+    expect(tp.transactionId).toBe(impact.candidates[0]!.id);
   });
 
   it("deleting a receipt with a transaction asks what to do with it", async () => {
@@ -274,5 +277,59 @@ describe("shopping plan (spec §19)", () => {
     expect(p.plans.balanced.stores).toEqual([s.store.id]);
     const q = p.priced[1]!.quotes[0]!;
     expect(q).toEqual({ cost: null, reasons: { [s.soap.id]: "never-seen" } });
+  });
+});
+
+describe("personal ↔ third party keeps the transaction (D-017)", () => {
+  it("same id and history; settlements removed then rebuilt from the payment; audited", async () => {
+    const s = await setup();
+    const a = await saveReceipt(db, s.ctx, s.receipt(), today);
+    const id = a.transactionId!;
+    await rejects(convertReceipt(db, s.ctx, a.id, a.revision, "third_party", { transaction: "new", payer: "Maman" }, today), "invalid", "decision-required");
+    const tp = await convertReceipt(db, s.ctx, a.id, a.revision, "third_party", { transaction: "keep", payer: "Maman" }, today);
+    expect(tp.transactionId).toBe(id);
+    const v1 = await getTransaction(db, s.ctx, id);
+    expect([v1.transaction.funding, v1.transaction.counterparty, v1.transaction.receiptKind, v1.settlements.length]).toEqual(["third_party", "Maman", "third_party", 0]);
+    const back = await convertReceipt(db, s.ctx, a.id, tp.revision, "personal", { transaction: "keep", payment: `card:${s.visa.id}` }, today);
+    expect(back.transactionId).toBe(id);
+    const v2 = await getTransaction(db, s.ctx, id);
+    expect([v2.transaction.funding, v2.transaction.cardId, v2.settlements.map((x) => x.amount)]).toEqual(["personal", s.visa.id, [2200]]);
+    const trail = await db.select().from(auditLog).where(and(eq(auditLog.ownerId, s.ctx.ownerId), eq(auditLog.entityId, id)));
+    expect(trail.filter((x) => x.action === "funding-changed")).toHaveLength(2);
+  });
+
+  it("incompatible links are shown and must be resolved explicitly: refund, envelope; a reconciled payment blocks", async () => {
+    const s = await setup();
+    const env = await createEnvelope(db, s.ctx, { name: "Courses D17", allocation: 50000 }, today);
+    const a = await saveReceipt(db, s.ctx, s.receipt({ envelopeId: env.id }), today);
+    const id = a.transactionId!;
+    const refund = await createEntry(db, s.ctx, { draft: { ...emptyDraft("refund", "2026-11-12", `card:${s.visa.id}`), amount: "5", linkedTo: id }, merchantName: null }, today);
+    const impact = await conversionImpact(db, s.ctx, a.id, "third_party");
+    expect(impact.conflicts).toMatchObject({ refunds: [{ id: refund.transaction.transaction.id }], envelope: true, reconciled: false, occurrence: null });
+    await rejects(convertReceipt(db, s.ctx, a.id, a.revision, "third_party", { transaction: "keep", payer: "Maman" }, today), "invalid", "resolution-required");
+    await convertReceipt(db, s.ctx, a.id, a.revision, "third_party", { transaction: "keep", payer: "Maman", resolutions: { refunds: "detach", envelope: "clear" } }, today);
+    const v = await getTransaction(db, s.ctx, id);
+    expect([v.transaction.envelopeId, v.transaction.funding]).toEqual([null, "third_party"]);
+    // the refund stays, unlinked
+    const r = await getTransaction(db, s.ctx, refund.transaction.transaction.id);
+    expect([r.transaction.kind, r.links.length]).toEqual(["refund", 0]);
+  });
+});
+
+describe("learnt labels (D-017): ambiguity is never guessed; learning is visible, editable and can be switched off", () => {
+  it("one label learnt for two products is ambiguous; disabling one makes it unique; learning off stops both", async () => {
+    const s = await setup();
+    const other = await createProduct(db, s.ctx, { name: "Lait entier" });
+    await saveReceipt(db, s.ctx, s.receipt({ kind: "external", payment: null, lines: [{ productId: s.milk.id, label: "חלב", quantityMilli: 1000, unitPrice: 600 }] }), today);
+    await saveReceipt(db, s.ctx, s.receipt({ kind: "external", payment: null, date: "2026-11-11", lines: [{ productId: other.id, label: "חלב", quantityMilli: 1000, unitPrice: 650 }] }), today);
+    const [m] = await matchProducts(db, s.ctx, s.merchant.id, [{ barcode: null, label: "חלב" }]);
+    expect(m).toMatchObject({ productId: null, by: "label" });
+    expect((m as { candidates: string[] }).candidates.sort()).toEqual([s.milk.id, other.id].sort());
+    const labels = await listLabels(db, s.ctx);
+    expect(labels.filter((l) => l.labelKey === "חלב").map((l) => l.ambiguous)).toEqual([true, true]);
+    await setLabelDisabled(db, s.ctx, { merchantId: s.merchant.id, labelKey: "חלב", productId: other.id }, true);
+    expect((await matchProducts(db, s.ctx, s.merchant.id, [{ barcode: null, label: "חלב" }]))[0]).toEqual({ productId: s.milk.id, by: "label" });
+    await updatePreferences(db, s.ctx, { learning: { productLabels: false } });
+    expect((await matchProducts(db, s.ctx, s.merchant.id, [{ barcode: null, label: "חלב" }]))[0]).toBeNull();
   });
 });

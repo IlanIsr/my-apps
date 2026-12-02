@@ -14,11 +14,12 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { categories, dismissedDuplicates, equivalenceGroups, productBarcodes, productLabels, products, receiptItems, shoppingItems } from "@/db/fin";
+import { categories, dismissedDuplicates, equivalenceGroups, merchants, productBarcodes, productLabels, products, receiptItems, shoppingItems } from "@/db/fin";
 import { AISLES, type ProductLite, productDuplicates } from "@/domain/products";
 import { nameKey } from "@/domain/references";
 
 import { type Ctx, type Executor, type FinDb, ServiceError, audit, inTransaction } from "./core";
+import { getPreferences } from "./preferences";
 
 export type ProductRow = typeof products.$inferSelect;
 
@@ -114,51 +115,134 @@ export async function setProductArchived(db: FinDb, ctx: Ctx, id: string, archiv
   });
 }
 
-export interface ProductMatch {
-  productId: string;
-  by: "barcode" | "label" | "name";
-}
+export type ProductMatch =
+  | { productId: string; by: "barcode" | "label" | "name" }
+  /** Several products fit (a label learnt for different products, or the same name): the user chooses (D-017). */
+  | { productId: null; by: "label" | "name"; candidates: string[] };
 
 /**
  * The product a printed line most probably is: its barcode, else the label
- * learned at this merchant, else an exact (normalised) name. A suggestion the
- * user confirms — uncertain lines stay flagged.
+ * learnt at this merchant (enabled, and only when it designates one product),
+ * else an exact (normalised) name shared by one product only. Ambiguity is
+ * returned as candidates, never resolved by guessing. A suggestion the user
+ * confirms — lines read from a photo stay flagged.
  */
 export async function matchProducts(db: Executor, ctx: Ctx, merchantId: string | null, lines: readonly { barcode: string | null; label: string }[]): Promise<(ProductMatch | null)[]> {
   const codes = [...new Set(lines.flatMap((l) => (l.barcode ? [l.barcode] : [])))];
   const keys = [...new Set(lines.map((l) => nameKey(l.label)).filter(Boolean))];
+  const learning = (await getPreferences(db, ctx)).learning.productLabels;
   const [byCode, byLabel, byName] = await Promise.all([
     codes.length ? db.select().from(productBarcodes).where(and(eq(productBarcodes.ownerId, ctx.ownerId), inArray(productBarcodes.barcode, codes))) : [],
-    merchantId && keys.length
-      ? db.select().from(productLabels).where(and(eq(productLabels.ownerId, ctx.ownerId), eq(productLabels.merchantId, merchantId), inArray(productLabels.labelKey, keys)))
+    learning && merchantId && keys.length
+      ? db
+          .select({ labelKey: productLabels.labelKey, productId: productLabels.productId })
+          .from(productLabels)
+          .innerJoin(products, and(eq(products.ownerId, productLabels.ownerId), eq(products.id, productLabels.productId)))
+          .where(
+            and(
+              eq(productLabels.ownerId, ctx.ownerId),
+              eq(productLabels.merchantId, merchantId),
+              inArray(productLabels.labelKey, keys),
+              eq(productLabels.disabled, false),
+              isNull(products.mergedIntoId),
+              isNull(products.archivedAt),
+            ),
+          )
+          .orderBy(asc(productLabels.productId))
       : [],
     keys.length
       ? db
           .select({ id: products.id, nameKey: products.nameKey })
           .from(products)
           .where(and(eq(products.ownerId, ctx.ownerId), inArray(products.nameKey, keys), isNull(products.mergedIntoId), isNull(products.archivedAt)))
-          .orderBy(asc(products.createdAt))
+          .orderBy(asc(products.id))
       : [],
   ]);
-  return lines.map((l) => {
+  return lines.map((l): ProductMatch | null => {
     const c = l.barcode ? byCode.find((b) => b.barcode === l.barcode) : undefined;
     if (c) return { productId: c.productId, by: "barcode" };
     const k = nameKey(l.label);
-    const lb = byLabel.find((x) => x.labelKey === k);
-    if (lb) return { productId: lb.productId, by: "label" };
-    const n = byName.find((x) => x.nameKey === k);
-    return n ? { productId: n.id, by: "name" } : null;
+    const labelled = [...new Set(byLabel.filter((x) => x.labelKey === k).map((x) => x.productId))];
+    if (labelled.length === 1) return { productId: labelled[0]!, by: "label" };
+    if (labelled.length > 1) return { productId: null, by: "label", candidates: labelled };
+    const named = byName.filter((x) => x.nameKey === k).map((x) => x.id);
+    if (named.length === 1) return { productId: named[0]!, by: "name" };
+    if (named.length > 1) return { productId: null, by: "name", candidates: named };
+    return null;
   });
 }
 
-/** Remembers how a merchant prints a product, for the next receipts. */
+/**
+ * Remembers how a merchant prints a product (one more confirmation each
+ * final receipt). Learning never replaces another product's label: the label
+ * becomes ambiguous instead. Off when the user disabled label learning.
+ */
 export async function learnLabels(db: Executor, ctx: Ctx, merchantId: string, lines: readonly { productId: string; label: string }[]) {
-  const rows = lines.map((l) => ({ ownerId: ctx.ownerId, merchantId, labelKey: nameKey(l.label), productId: l.productId })).filter((r) => r.labelKey);
+  if (!(await getPreferences(db, ctx)).learning.productLabels) return;
+  const seen = new Set<string>();
+  const rows = lines
+    .map((l) => ({ ownerId: ctx.ownerId, merchantId, labelKey: nameKey(l.label), productId: l.productId }))
+    .filter((r) => r.labelKey && !seen.has(`${r.labelKey}|${r.productId}`) && seen.add(`${r.labelKey}|${r.productId}`));
   if (!rows.length) return;
   await db
     .insert(productLabels)
     .values(rows)
-    .onConflictDoUpdate({ target: [productLabels.ownerId, productLabels.merchantId, productLabels.labelKey], set: { productId: sql`excluded.product_id` } });
+    .onConflictDoUpdate({
+      target: [productLabels.ownerId, productLabels.merchantId, productLabels.labelKey, productLabels.productId],
+      set: { uses: sql`${productLabels.uses} + 1` },
+    });
+}
+
+/** Every learnt label, with its merchant and product, and whether it is ambiguous (Settings). */
+export async function listLabels(db: Executor, ctx: Ctx) {
+  const rows = await db
+    .select({
+      merchantId: productLabels.merchantId,
+      merchant: merchants.name,
+      labelKey: productLabels.labelKey,
+      productId: productLabels.productId,
+      product: products.name,
+      uses: productLabels.uses,
+      disabled: productLabels.disabled,
+      updatedAt: productLabels.updatedAt,
+    })
+    .from(productLabels)
+    .innerJoin(merchants, and(eq(merchants.ownerId, productLabels.ownerId), eq(merchants.id, productLabels.merchantId)))
+    .innerJoin(products, and(eq(products.ownerId, productLabels.ownerId), eq(products.id, productLabels.productId)))
+    .where(eq(productLabels.ownerId, ctx.ownerId))
+    .orderBy(asc(merchants.nameKey), asc(productLabels.labelKey), asc(products.nameKey));
+  const enabled = new Map<string, number>();
+  for (const r of rows) if (!r.disabled) enabled.set(`${r.merchantId}|${r.labelKey}`, (enabled.get(`${r.merchantId}|${r.labelKey}`) ?? 0) + 1);
+  return rows.map((r) => ({ ...r, ambiguous: (enabled.get(`${r.merchantId}|${r.labelKey}`) ?? 0) > 1 }));
+}
+
+const labelKeyInput = z.object({ merchantId: z.uuid(), labelKey: z.string().min(1).max(200), productId: z.uuid() }).strict();
+
+/** Enables / disables one learnt label (audited). */
+export async function setLabelDisabled(db: FinDb, ctx: Ctx, raw: z.input<typeof labelKeyInput>, disabled: boolean) {
+  const k = labelKeyInput.parse(raw);
+  await inTransaction(db, async (tx) => {
+    const [row] = await tx
+      .update(productLabels)
+      .set({ disabled })
+      .where(and(eq(productLabels.ownerId, ctx.ownerId), eq(productLabels.merchantId, k.merchantId), eq(productLabels.labelKey, k.labelKey), eq(productLabels.productId, k.productId)))
+      .returning({ productId: productLabels.productId });
+    if (!row) throw new ServiceError("not-found", "label");
+    await audit(tx, ctx, { entity: "product_label", entityId: k.productId, action: disabled ? "disable" : "enable", after: k });
+  });
+}
+
+/** Forgets one learnt label (audited). */
+export async function deleteLabel(db: FinDb, ctx: Ctx, raw: z.input<typeof labelKeyInput>) {
+  const k = labelKeyInput.parse(raw);
+  await inTransaction(db, async (tx) => {
+    const [row] = await tx
+      .delete(productLabels)
+      .where(and(eq(productLabels.ownerId, ctx.ownerId), eq(productLabels.merchantId, k.merchantId), eq(productLabels.labelKey, k.labelKey), eq(productLabels.productId, k.productId)))
+      .returning();
+    if (!row) throw new ServiceError("not-found", "label");
+    await audit(tx, ctx, { entity: "product_label", entityId: k.productId, action: "delete", before: row });
+  });
 }
 
 /** Products the user can pick (active), with their barcodes. */
@@ -225,7 +309,12 @@ export async function mergeProducts(db: FinDb, ctx: Ctx, keepId: string, dropId:
       .where(and(eq(receiptItems.ownerId, ctx.ownerId), eq(receiptItems.productId, dropId)))
       .returning({ id: receiptItems.id });
     await tx.update(productBarcodes).set({ productId: keepId }).where(and(eq(productBarcodes.ownerId, ctx.ownerId), eq(productBarcodes.productId, dropId)));
-    // labels: the kept product's own learning wins on a clash
+    // labels follow the kept product; on a clash their confirmations add up
+    await tx.execute(sql`
+      UPDATE fin.product_labels k SET uses = k.uses + d.uses, disabled = k.disabled AND d.disabled
+        FROM fin.product_labels d
+       WHERE k.owner_id = ${ctx.ownerId} AND d.owner_id = k.owner_id AND d.product_id = ${dropId} AND k.product_id = ${keepId}
+         AND k.merchant_id = d.merchant_id AND k.label_key = d.label_key`);
     await tx.execute(sql`
       DELETE FROM fin.product_labels d USING fin.product_labels k
        WHERE d.owner_id = ${ctx.ownerId} AND k.owner_id = d.owner_id AND d.product_id = ${dropId} AND k.product_id = ${keepId}

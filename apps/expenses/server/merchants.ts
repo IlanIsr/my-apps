@@ -277,8 +277,14 @@ export async function mergeMerchants(
       .where(and(eq(merchantAliases.ownerId, ctx.ownerId), eq(merchantAliases.merchantId, sourceId)));
     // printed product labels learnt at the source: the target's own learning wins on a clash
     await tx.execute(sql`
+      UPDATE fin.product_labels t SET uses = t.uses + s.uses, disabled = t.disabled AND s.disabled
+        FROM fin.product_labels s
+       WHERE t.owner_id = ${ctx.ownerId} AND s.owner_id = t.owner_id AND s.merchant_id = ${sourceId} AND t.merchant_id = ${targetId}
+         AND t.label_key = s.label_key AND t.product_id = s.product_id`);
+    await tx.execute(sql`
       DELETE FROM fin.product_labels s USING fin.product_labels t
-       WHERE s.owner_id = ${ctx.ownerId} AND t.owner_id = s.owner_id AND s.merchant_id = ${sourceId} AND t.merchant_id = ${targetId} AND t.label_key = s.label_key`);
+       WHERE s.owner_id = ${ctx.ownerId} AND t.owner_id = s.owner_id AND s.merchant_id = ${sourceId} AND t.merchant_id = ${targetId}
+         AND t.label_key = s.label_key AND t.product_id = s.product_id`);
     await tx
       .update(productLabels)
       .set({ merchantId: targetId })

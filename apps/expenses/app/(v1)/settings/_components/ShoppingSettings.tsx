@@ -12,9 +12,9 @@ import { parseShekels, toShekelsString } from "@/domain/money";
 
 import { useCommerceTexts } from "../../_ui/commerce-texts";
 import { Button, Checkbox, Field, Segmented, Select, TextInput, Toggle } from "../../_ui/controls";
-import { Alert } from "../../_ui/feedback";
+import { Alert, Badge } from "../../_ui/feedback";
 import { Section } from "../../_ui/Section";
-import { saveShoppingSettingsAction } from "../../commerce/actions";
+import { deleteLabelAction, saveShoppingSettingsAction, setLabelDisabledAction } from "../../commerce/actions";
 import { useRun } from "../../statistics/finances/_components/kit";
 import type { CommonTexts } from "./common";
 import type { ChangeKind } from "./registry";
@@ -32,10 +32,23 @@ interface Config {
   usePromos: boolean;
 }
 
+export interface LearntLabel {
+  merchantId: string;
+  merchant: string;
+  labelKey: string;
+  productId: string;
+  product: string;
+  uses: number;
+  disabled: boolean;
+  ambiguous: boolean;
+}
+
 export function ShoppingSettingsView({
   config,
   freshness,
   stores,
+  labels,
+  learnLabels,
   c,
   nav,
   kinds,
@@ -43,6 +56,8 @@ export function ShoppingSettingsView({
   config: Config;
   freshness: { priceRecentDays: number; priceVerifyDays: number };
   stores: { id: string; label: string }[];
+  labels: LearntLabel[];
+  learnLabels: boolean;
   c: CommonTexts;
   nav: SettingsNavTexts;
   kinds: Record<ChangeKind, ChangeKindTexts>;
@@ -132,6 +147,54 @@ export function ShoppingSettingsView({
             <TextInput value={verify} onChange={setVerify} inputMode="numeric" invalid={!daysOk} />
           </Field>
         </div>
+      </Section>
+      <Section id="set:shop-labels" title={t.labels.title} flush>
+        <div className="ex-stack" style={{ padding: "8px 16px" }}>
+          <span className="ex-help">{t.labels.text}</span>
+          <Toggle checked={learnLabels} onChange={(v) => void run(() => saveShoppingSettingsAction({ learning: { productLabels: v } }), t.saved)}>
+            {t.labels.toggle}
+          </Toggle>
+        </div>
+        {labels.length === 0 ? (
+          <p className="ex-subtle" style={{ padding: "0 16px 16px" }}>
+            {t.labels.none}
+          </p>
+        ) : (
+          <table className="ex-table" data-testid="learnt-labels">
+            <thead>
+              <tr>
+                <th>{t.labels.cols.merchant}</th>
+                <th>{t.labels.cols.label}</th>
+                <th>{t.labels.cols.product}</th>
+                <th className="num">{t.labels.cols.uses}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {labels.map((l) => {
+                const key = { merchantId: l.merchantId, labelKey: l.labelKey, productId: l.productId };
+                return (
+                  <tr key={`${l.merchantId}|${l.labelKey}|${l.productId}`}>
+                    <td>{l.merchant}</td>
+                    <td className="cm-raw">
+                      {l.labelKey} {l.ambiguous ? <Badge tone="warning">{t.labels.ambiguous}</Badge> : null} {l.disabled ? <Badge tone="neutral">{t.labels.disabled}</Badge> : null}
+                    </td>
+                    <td>{l.product}</td>
+                    <td className="num">{l.uses}</td>
+                    <td className="ex-row" style={{ gap: 4, justifyContent: "flex-end" }}>
+                      <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => setLabelDisabledAction(key, !l.disabled), t.saved)}>
+                        {l.disabled ? t.labels.enable : t.labels.disable}
+                      </Button>
+                      <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => deleteLabelAction(key), t.saved)}>
+                        {t.labels.forget}
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
       </Section>
       {error ? <Alert severity="danger">{error}</Alert> : null}
       <div className="ex-row" style={{ gap: 10, alignItems: "center", marginTop: 12 }}>

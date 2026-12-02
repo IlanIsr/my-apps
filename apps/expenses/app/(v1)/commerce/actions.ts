@@ -56,7 +56,7 @@ function amountOf(r: ReturnType<typeof receipts.receiptInput.parse>) {
 }
 
 export type PhotoOutcome =
-  | { kind: "read"; storeName: string | null; storeId: string | null; date: string | null; declaredTotal: number | null; lines: { barcode: string | null; label: string; unit: "unit" | "kg"; quantityMilli: number; unitPrice: number; discount: number; deposit: number; productId: string | null; matchedBy: "barcode" | "label" | "name" | null }[] }
+  | { kind: "read"; storeName: string | null; storeId: string | null; date: string | null; declaredTotal: number | null; lines: { barcode: string | null; label: string; unit: "unit" | "kg"; quantityMilli: number; unitPrice: number; discount: number; deposit: number; productId: string | null; matchedBy: "barcode" | "label" | "name" | null; candidates: string[] }[] }
   | { kind: "error"; code: "photo-unreadable" | "photo-ai-off" | "photo-busy" };
 
 /** Reads a receipt photo (nothing saved): lines to review, products and store matched when possible. */
@@ -81,7 +81,10 @@ export async function readReceiptPhotoAction(photo: string) {
         storeId: store?.id ?? null,
         date: draft.date,
         declaredTotal: draft.declaredTotal,
-        lines: draft.lines.map((l, i) => ({ ...l, productId: matches[i]?.productId ?? null, matchedBy: matches[i]?.by ?? null })),
+        lines: draft.lines.map((l, i) => {
+          const m = matches[i];
+          return { ...l, productId: m?.productId ?? null, matchedBy: m?.productId ? m.by : null, candidates: m && m.productId === null ? m.candidates : [] };
+        }),
       };
     },
     { readOnly: true },
@@ -169,9 +172,18 @@ export async function removeShoppingItemsAction(ids: string[] | "checked") {
   return runAction(({ db, ctx }) => shopping.removeShoppingItems(db, ctx, ids), { revalidate: "/commerce" });
 }
 
+export async function setLabelDisabledAction(key: { merchantId: string; labelKey: string; productId: string }, disabled: boolean) {
+  return runAction(({ db, ctx }) => products.setLabelDisabled(db, ctx, key, disabled), { revalidate: "/settings/shopping" });
+}
+
+export async function deleteLabelAction(key: { merchantId: string; labelKey: string; productId: string }) {
+  return runAction(({ db, ctx }) => products.deleteLabel(db, ctx, key), { revalidate: "/settings/shopping" });
+}
+
 export async function saveShoppingSettingsAction(patch: {
   shopping?: Partial<{ mode: "single" | "balanced" | "lowest"; maxStores: number; favorites: string[]; excluded: string[]; minSaving: number; maxAgeDays: number; ref: "regular" | "latest" | "avg"; usePromos: boolean }>;
   freshness?: Partial<{ priceRecentDays: number; priceVerifyDays: number }>;
+  learning?: Partial<{ productLabels: boolean; importRules: boolean }>;
 }) {
   return runAction(
     async ({ db, ctx }) => {

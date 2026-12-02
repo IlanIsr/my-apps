@@ -102,6 +102,7 @@ export interface CommerceTexts {
       total: string;
       remove: string;
       uncertain: string;
+      ambiguous: string;
       confirm: string;
       adjustment: string;
       adjustmentLabel: string;
@@ -178,6 +179,13 @@ export interface CommerceTexts {
       delText: string;
       createNew: string;
       createNewText: string;
+      keep: string;
+      keepText: string;
+      conflicts: string;
+      resolveRefunds: (n: number) => string;
+      resolveOccurrence: (rule: string, date: string) => string;
+      resolveEnvelope: string;
+      paymentNeeded: string;
       link: string;
       linkText: string;
       candidates: string;
@@ -357,5 +365,17 @@ export interface CommerceTexts {
     saved: string;
     days: (n: number) => string;
     noStores: string;
+    labels: {
+      title: string;
+      text: string;
+      toggle: string;
+      cols: { merchant: string; label: string; product: string; uses: string };
+      ambiguous: string;
+      disabled: string;
+      disable: string;
+      enable: string;
+      forget: string;
+      none: string;
+    };
   };
 }

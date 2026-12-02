@@ -88,6 +88,19 @@ export const preferencesSchema = z
       .prefault({}),
     /** Projection assumptions (calculation setting, Phase 9 page); see projection-settings.ts. */
     projection: projectionSettingsSchema.prefault({}),
+    /**
+     * Deterministic learning (D-017, spec §21): each kind can be switched
+     * off; what was learnt stays visible and editable.
+     */
+    learning: z
+      .object({
+        /** Printed receipt labels → products, per merchant. */
+        productLabels: z.boolean().default(true),
+        /** Statement descriptions → merchant, category and kind (Phase 7). */
+        importRules: z.boolean().default(true),
+      })
+      .strict()
+      .prefault({}),
     /** Shopping optimisation (calculation setting, design `LIST_CFG`): never changes an observed price. */
     shopping: z
       .object({
