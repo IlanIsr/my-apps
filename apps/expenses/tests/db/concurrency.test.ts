@@ -13,6 +13,7 @@ import { emptyDraft } from "@/domain/entry";
 import { createEntry } from "@/server/entry";
 import { closeEnvelopeMonth, createEnvelope } from "@/server/envelopes";
 import { confirmOccurrence, createRule } from "@/server/recurring";
+import { saveReceipt } from "@/server/receipts";
 import { allocateSavings } from "@/server/savings";
 import { createTransaction, getTransaction, updateTransaction } from "@/server/transactions";
 
@@ -260,5 +261,40 @@ suite("real Postgres (Neon test branch)", () => {
     expect(releases.filter((r) => r.status === "fulfilled")).toHaveLength(2);
     const bal = await one<{ s: number }>(pool, "select coalesce(sum(amount), 0)::int s from fin.savings_allocations where owner_id = $1", [o]);
     expect(bal.s).toBe(-6000);
+  });
+
+  it("receipts: the same submission three times at once is one receipt and one transaction; the database refuses external and draft links", async () => {
+    const o = owner();
+    const db = drizzle(pool, { schema: fin }) as unknown as FinDb;
+    const ctx = { ownerId: o, origin: "user" as const };
+    const [cat] = await db.insert(fin.categories).values({ ownerId: o, kind: "expense", name: "C" }).returning();
+    await db.insert(fin.accounts).values({ ownerId: o, name: "W", type: "cash" });
+    const [m] = await db.insert(fin.merchants).values({ ownerId: o, name: "M", nameKey: "m" }).returning();
+    const [st] = await db.insert(fin.stores).values({ ownerId: o, merchantId: m!.id, name: "S", nameKey: "s", address: "x" }).returning();
+    const [p] = await db.insert(fin.products).values({ ownerId: o, name: "P", nameKey: "p" }).returning();
+    const input = {
+      clientKey: crypto.randomUUID(),
+      storeId: st!.id,
+      date: "2026-11-10",
+      defaultCategoryId: cat!.id,
+      payment: "cash",
+      finalize: true,
+      lines: [{ productId: p!.id, label: "P", quantityMilli: 1000, unitPrice: 990 }],
+    };
+    const runs = await Promise.allSettled([1, 2, 3].map(() => saveReceipt(db, ctx, input, "2026-11-18")));
+    expect(runs.filter((r) => r.status === "rejected")).toEqual([]);
+    expect(new Set(runs.map((r) => (r as PromiseFulfilledResult<{ id: string }>).value.id)).size).toBe(1);
+    const counts = await one<{ r: number; t: number }>(pool, "select (select count(*)::int from fin.receipts where owner_id = $1) r, (select count(*)::int from fin.transactions where owner_id = $1) t", [o]);
+    expect(counts).toEqual({ r: 1, t: 1 });
+    const rid = (runs[0] as PromiseFulfilledResult<{ id: string }>).value.id;
+    // a linked receipt cannot become external; an external or draft receipt cannot be linked
+    await expect(pool.query("update fin.receipts set kind = 'external' where id = $1", [rid])).rejects.toThrow();
+    const ext = await id(pool, "insert into fin.receipts (owner_id, kind, status) values ($1, 'external', 'draft') returning id", [o]);
+    const { t } = await seedExpense(o, 500);
+    await expect(pool.query("update fin.transactions set receipt_id = $1, receipt_kind = 'personal' where id = $2", [ext, t])).rejects.toThrow();
+    const draft = await id(pool, "insert into fin.receipts (owner_id, kind, status) values ($1, 'personal', 'draft') returning id", [o]);
+    await expect(pool.query("update fin.transactions set receipt_id = $1, receipt_kind = 'personal' where id = $2", [draft, t])).rejects.toThrow(/receipt-draft-linked/);
+    // a final personal receipt keeps its one transaction: deleting it alone is refused
+    await expect(pool.query("delete from fin.transactions where receipt_id = $1", [rid])).rejects.toThrow(/receipt-transaction-missing/);
   });
 });

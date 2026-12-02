@@ -51,6 +51,7 @@ export const SETTINGS_PAGES = [
   { key: "commitments", group: "commit", href: "/settings/commitments", icon: HandCoins, kind: "reference" },
   { key: "recurring", group: "auto", href: "/settings/recurring", icon: Repeat, kind: "calculation" },
   { key: "favorites", group: "auto", href: "/settings/favorites", icon: Star, kind: "configuration" },
+  { key: "shopping", group: "shop", href: "/settings/shopping", icon: ShoppingBasket, kind: "calculation" },
   { key: "views", group: "analytics", href: "/settings/views", icon: Bookmark, kind: "configuration" },
   { key: "bulk", group: "admin", href: "/settings/bulk", icon: ListChecks, kind: "sensitive" },
 ] as const satisfies readonly { key: string; group: SettingsGroup; href: string; icon: LucideIcon; kind: ChangeKind }[];

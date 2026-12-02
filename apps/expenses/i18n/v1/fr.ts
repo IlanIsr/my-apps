@@ -1,3 +1,4 @@
+import { frCommerce } from "./fr-commerce";
 import { frPlanning } from "./fr-planning";
 import { frTransactions } from "./fr-transactions";
 import type { V1Messages } from "./messages";
@@ -136,6 +137,11 @@ export const fr = {
         title: "Budgets mensuels",
         description: "Par catégorie et sous-catégorie · rythme · date d’effet · historique des montants",
         keywords: "budget montant mensuel categorie sous-categorie date d effet historique rythme lineaire echeances irregulier retroactif",
+      },
+      shopping: {
+        title: "Courses et prix",
+        description: "Optimisation de la liste · magasins favoris et exclus · fraîcheur des prix",
+        keywords: "courses liste magasins optimisation prix reference promotion fraicheur favori exclu economie",
       },
       envelopes: {
         title: "Enveloppes",
@@ -661,4 +667,5 @@ export const fr = {
   },
   ...frTransactions,
   ...frPlanning,
+  commerce: frCommerce,
 } as const satisfies V1Messages;

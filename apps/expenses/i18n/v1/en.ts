@@ -1,3 +1,4 @@
+import { enCommerce } from "./en-commerce";
 import { enPlanning } from "./en-planning";
 import { enTransactions } from "./en-transactions";
 import type { V1Messages } from "./messages";
@@ -136,6 +137,11 @@ export const en = {
         title: "Monthly budgets",
         description: "By category and sub-category · pace · effective month · amount history",
         keywords: "budget monthly amount category subcategory effective month history pace linear scheduled irregular retroactive",
+      },
+      shopping: {
+        title: "Shopping and prices",
+        description: "List optimisation · favourite and excluded stores · price freshness",
+        keywords: "shopping list stores optimisation price reference promotion freshness favourite excluded saving",
       },
       envelopes: {
         title: "Envelopes",
@@ -661,4 +667,5 @@ export const en = {
   },
   ...enTransactions,
   ...enPlanning,
+  commerce: enCommerce,
 } as const satisfies V1Messages;

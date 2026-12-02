@@ -14,8 +14,9 @@ The continuation point for every session; update it at the end of each work bloc
 | 2: Settings and references | ✅ approved by the user (2026-12-02) |
 | 3: Transactions | ✅ approved by the user (2026-12-02), with D-012 (cash rounding) |
 | 4: Accounts, commitments, recurring operations | ✅ approved by the user (2026-12-02), with D-013 clarifications |
-| 5: Budgets, envelopes, goals, savings | ✅ complete — awaiting the user's approval of the completion report and the D-014 checkpoint (2026-12-02) |
-| 6–13 | ⬜ — Phase 6 does not start before that approval |
+| 5: Budgets, envelopes, goals, savings | ✅ approved by the user (2026-12-02), with D-014 decisions and D-015 clarifications |
+| 6: Commerce, receipts, products, shopping | ✅ complete — awaiting the user's approval of the completion report and the D-016 checkpoint (2026-12-02) |
+| 7–13 | ⬜ — Phase 7 does not start before that approval |
 
 ## Phase 0: audit and preparation (done)
 
@@ -141,7 +142,7 @@ Services:
 
 **Remaining limitations (by phase plan):** statement coverage, imported declarations and reconciliation of instalments / recurring occurrences with statement lines (Phase 7); Statistics › Finances KPIs and widgets (Phase 8); projections engine and scenarios (Phase 9); month-end balances in closing and revalidation (Phase 10); envelopes (Phase 5).
 
-## Phase 5 — budgets, envelopes, goals, savings (complete, awaiting approval)
+## Phase 5 — budgets, envelopes, goals, savings (approved 2026-12-02)
 
 **Phase 4 follow-ups (D-013 clarifications):** end-of-day declarations (same-day movements shown as an uncertainty, explained in the form); regression tests for credits and transfers in the estimate; an occurrence already entered never projected twice (« à associer »); repayment rules bound to a commitment of their kind.
 
@@ -159,10 +160,26 @@ Services:
 
 **Remaining limitations (by phase plan):** receipts and products (Phase 6); statement imports (Phase 7); Statistics sub-tabs, KPIs and comparisons (Phase 8); projections engine using budgets (Phase 9); the full monthly closing (budgets revalidation, envelope step inside the 18 steps, reports) (Phase 10).
 
+## Phase 6 — commerce, receipts, products, shopping (complete, awaiting approval)
+
+**Phase 5 follow-ups (D-015):** carry from an unclosed month pending (never guessed), late closing → later month to revalidate, re-closing without duplicate; usable history by coverage (`usableHistoryMonths`, thresholds in the domain); « remis » undone and audited; stale closings flagged in the savings history; probable recurring matches shown as uncertain.
+
+**Domain (TDD):** `domain/receipts.ts` (kinds, drafts, totals, finalisation rules, allocations, transaction of a receipt, observations, legacy deposit / repeated-line helpers), `domain/prices.ts` (freshness, normalised prices, promotion eligibility, three references, metrics), `domain/shopping.ts` (item quotes with packages and equivalents, exact optimiser in three modes, baskets, common-item comparison), `domain/products.ts` (duplicates, aisles).
+
+**Data:** migration `0020_fin_commerce` — `products`, `product_barcodes`, `product_labels`, `equivalence_groups`, `receipts`, `receipt_items`, `shopping_items`; `transactions.receipt_id / receipt_kind` (composite FK to receipts by kind); trigger `fin.assert_receipt`; views `fin.price_observations`, `fin.personal_receipt_items`; preferences `shopping`.
+
+**Services:** `server/receipts.ts` (atomic save / finalise, duplicate submission, possible duplicate transaction, conversion with explicit decisions, deletion), `server/products.ts` (CRUD, barcodes, matching, learnt labels, duplicates, merges, groups), `server/prices.ts`, `server/shopping.ts`, `server/commerce.ts`; store / merchant merges move receipts and labels; quick add and register refuse to edit / delete a receipt's transaction.
+
+**UI:** Commerce › Magasins (merchants with stores and personal figures, merchant page, receipts list), receipt editor (types and effects, store, payment / payer, lines with product matching or creation, barcode scanner, photo reading reviewed line by line, promotions, totals vs printed total with adjustment, allocation preview, duplicate prompt), receipt detail (lines with paid / effective prices, split, transaction link, type change and deletion dialogs), Produits (catalogue, product page with metrics, stores, merchants, evolution and observations by provenance, groups, duplicates with merge preview), Liste de courses (list by aisle / store, three plans with coverage and missing reasons, mode comparison), Settings › Courses et prix. FR / EN / HE.
+
+**Validation (2026-12-02):** unit + PGlite 433 green; real Neon 11 green (incl. three identical receipt submissions at once → one receipt and one transaction; external / draft / kind-change relationships refused by the database); Playwright journeys green (see the report); lint and check-types 11/11; build green.
+
+**Remaining limitations (by phase plan):** statement imports and matching receipts to imported card lines (Phase 7); merchant / product analytics, saved product views, personal quantities, cross-module drill-downs (Phase 8); dedicated loading / error states (Phase 11); restore of the legacy receipts, products, shopping list and friend receipts (→ external) (Phase 12).
+
 ## Open items for the user
 
-- Approve the Phase 5 completion report (Phase 6 waits for it).
-- Phase 5 checkpoint (D-014): budget, envelope, closing, savings and goal rules as implemented.
+- Approve the Phase 6 completion report (Phase 7 waits for it).
+- Phase 6 checkpoint (D-016): receipt kinds and conversions, observations and references, optimiser rule.
 
 ## Commands
 

@@ -1,5 +1,5 @@
-import { NotYet } from "../_ui/NotYet";
+import { redirect } from "next/navigation";
 
-export default function Page() {
-  return <NotYet />;
+export default function CommercePage() {
+  redirect("/commerce/stores");
 }

@@ -141,6 +141,7 @@ export function RegisterView({
   initialState,
   options,
   focusSearch,
+  openId = null,
   t,
   q,
   c,
@@ -149,6 +150,8 @@ export function RegisterView({
   initialState: RegisterState;
   options: RegisterOptionsData;
   focusSearch: boolean;
+  /** A transaction whose detail opens on arrival (`?open=<id>`, from a receipt or elsewhere). */
+  openId?: string | null;
   t: RegisterTexts;
   q: QuickAddTexts;
   c: CommonTexts;
@@ -166,7 +169,7 @@ export function RegisterView({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /** Mobile: checkboxes appear in selection mode only (design `selmode`). */
   const [selMode, setSelMode] = useState(false);
-  const [detail, setDetail] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(openId);
   // the selection is frozen when the dialog opens: the preview and the apply step see the same ids
   const [bulk, setBulkState] = useState<null | { kind: "category" | "nature" | "note" | "delete"; ids: string[] }>(null);
   const setBulk = (kind: "category" | "nature" | "note" | "delete" | null) => setBulkState(kind ? { kind, ids: [...selected] } : null);

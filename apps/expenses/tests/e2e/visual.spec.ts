@@ -14,11 +14,17 @@ const dir = process.env.VISUAL_DIR;
 const sql = neon(e2eEnv().databaseUrl);
 const owner = () => process.env.EXPENSES_E2E_USER_ID!;
 
+/** The preferences row exists before it is patched (the shots may run without the settings spec). */
+async function ensurePrefs() {
+  await sql`insert into fin.user_preferences (owner_id, version, prefs) values (${owner()}, 2, '{}'::jsonb) on conflict (owner_id) do nothing`;
+}
 async function setPrefs(patch: Record<string, unknown>) {
+  await ensurePrefs();
   await sql`update fin.user_preferences set prefs = prefs || ${JSON.stringify(patch)}::jsonb where owner_id = ${owner()}`;
 }
 async function setPrivacy(active: string, eyeLevel: string) {
-  await sql`update fin.user_preferences set prefs = jsonb_set(prefs, '{privacy}', (prefs->'privacy') || ${JSON.stringify({ active, eyeLevel, start: "last" })}::jsonb) where owner_id = ${owner()}`;
+  await ensurePrefs();
+  await sql`update fin.user_preferences set prefs = jsonb_set(prefs, '{privacy}', coalesce(prefs->'privacy', '{}'::jsonb) || ${JSON.stringify({ active, eyeLevel, start: "last" })}::jsonb) where owner_id = ${owner()}`;
 }
 async function shot(page: Page, path: string, name: string) {
   await page.goto(path);
@@ -137,5 +143,28 @@ test("screens", async ({ page, isMobile }) => {
   await setPrefs({ theme: "light" });
   await setPrivacy("strict", "strict");
   await shot(page, "/statistics/budgets", `${p}-budgets-strict`);
+  await setPrivacy("visible", "standard");
+  // Phase 6: commerce
+  await shot(page, "/commerce/stores", `${p}-com-stores`);
+  await shot(page, "/commerce/stores?view=receipts", `${p}-com-receipts`);
+  await shot(page, "/commerce/receipts/new", `${p}-com-receipt-new`);
+  const rc = (await sql.query("select id from fin.receipts where owner_id = $1 and status = 'final' order by created_at desc limit 1", [owner()]))[0] as { id: string } | undefined;
+  if (rc) await shot(page, `/commerce/receipts/${rc.id}`, `${p}-com-receipt`);
+  await shot(page, "/commerce/products", `${p}-com-products`);
+  const pr = (await sql.query("select product_id id from fin.price_observations where owner_id = $1 limit 1", [owner()]))[0] as { id: string } | undefined;
+  if (pr) await shot(page, `/commerce/products/${pr.id}`, `${p}-com-product`);
+  await shot(page, "/commerce/products?view=groups", `${p}-com-groups`);
+  await shot(page, "/commerce/products?view=duplicates", `${p}-com-duplicates`);
+  await shot(page, "/commerce/shopping", `${p}-com-shopping`);
+  await shot(page, "/settings/shopping", `${p}-set-shopping`);
+  await setPrefs({ locale: "he" });
+  await shot(page, "/commerce/receipts/new", `${p}-com-receipt-new-he`);
+  await shot(page, "/commerce/shopping", `${p}-com-shopping-he`);
+  await setPrefs({ locale: "fr", theme: "dark" });
+  await shot(page, "/commerce/products", `${p}-com-products-dark`);
+  await setPrefs({ theme: "light" });
+  await setPrivacy("strict", "strict");
+  if (rc) await shot(page, `/commerce/receipts/${rc.id}`, `${p}-com-receipt-strict`);
+  await shot(page, "/commerce/shopping", `${p}-com-shopping-strict`);
   await setPrivacy("visible", "standard");
 });

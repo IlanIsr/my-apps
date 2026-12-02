@@ -96,7 +96,8 @@ export function DetailPanel({
   const error = (loaded && loaded.id === id ? loaded.error : null) ?? actionError;
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [fav, setFav] = useState<{ name: string; keep: FavoriteField[] } | null>(null);
-  const [, start] = useTransition();
+  // true while the operation is (re)loading: its actions wait for the current revision
+  const [refreshing, start] = useTransition();
 
   // load the operation, and load it again whenever it is saved (an edit bumps its revision)
   useEffect(() => {
@@ -279,6 +280,7 @@ export function DetailPanel({
   const foot = editable ? (
     <div className="ex-row" style={{ gap: 6, flexWrap: "wrap", width: "100%" }}>
       <Button
+        disabled={refreshing}
         variant="primary"
         size="sm"
         icon={<Pencil className={ic} />}
@@ -291,6 +293,7 @@ export function DetailPanel({
         {t.actions.edit}
       </Button>
       <Button
+        disabled={refreshing}
         variant="secondary"
         size="sm"
         icon={<Copy className={ic} />}
@@ -304,6 +307,7 @@ export function DetailPanel({
       </Button>
       {kind === "expense" || kind === "installment" ? (
         <Button
+        disabled={refreshing}
           variant="secondary"
           size="sm"
           icon={<Undo2 className={ic} />}
@@ -316,11 +320,11 @@ export function DetailPanel({
           {t.actions.refund}
         </Button>
       ) : null}
-      <Button variant="ghost" size="sm" icon={<Star className={ic} />} onClick={() => setFav({ name: title, keep: ["category", "merchant", "payment"] })}>
+      <Button disabled={refreshing} variant="ghost" size="sm" icon={<Star className={ic} />} onClick={() => setFav({ name: title, keep: ["category", "merchant", "payment"] })}>
         {t.actions.favorite}
       </Button>
       <span style={{ flex: 1 }} />
-      <Button variant="ghost" size="sm" className="ex-btn--danger-text" icon={<Trash2 className={ic} />} onClick={() => setConfirmDelete(true)}>
+      <Button disabled={refreshing} variant="ghost" size="sm" className="ex-btn--danger-text" icon={<Trash2 className={ic} />} onClick={() => setConfirmDelete(true)}>
         {t.actions.delete}
       </Button>
     </div>

@@ -121,7 +121,7 @@ test.describe("desktop", () => {
     // a forgotten purchase: the closing is shown as to revalidate, and re-closing replaces (250, not 550)
     await spend(5000);
     await page.goto(`/statistics/budgets?month=${prev}`);
-    await expect(page.getByText(/à revalider/)).toBeVisible();
+    await expect(page.getByText(/à revalider/).first()).toBeVisible();
     await page.getByRole("button", { name: /^Clôturer à nouveau/ }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Clôturer", exact: true }).click();
     await expect.poll(async () => (await eff()).map((r) => [r.revision, num(r.to_savings)])).toEqual([[2, 25000]]);

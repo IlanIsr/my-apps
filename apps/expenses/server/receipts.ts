@@ -256,6 +256,16 @@ export async function saveReceipt(db: FinDb, ctx: Ctx, raw: ReceiptInput, today:
   const parsed = receiptInput.safeParse(raw);
   if (!parsed.success) throw new ServiceError("invalid", parsed.error.issues[0]?.path.join(".") || "receipt");
   const input = parsed.data;
+  try {
+    return await saveReceiptOnce(db, ctx, input, today, target);
+  } catch (e) {
+    // two identical submissions at the same instant: the loser finds the winner's receipt
+    if (!target && input.clientKey && e instanceof ServiceError && e.code === "conflict" && e.detail === "receipts_client_key_uq") return saveReceiptOnce(db, ctx, input, today, target);
+    throw e;
+  }
+}
+
+async function saveReceiptOnce(db: FinDb, ctx: Ctx, input: z.output<typeof receiptInput>, today: IsoDate, target?: { id: string; expectedRevision: number }): Promise<SavedReceipt> {
   return inTransaction(db, async (tx) => {
     // the same submission twice (double tap, retry): the first receipt, unchanged
     if (!target && input.clientKey) {

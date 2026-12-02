@@ -106,9 +106,11 @@ export function TextInput({
   dir,
   type,
   max,
+  className = "",
   "aria-label": ariaLabel,
 }: {
   id?: string;
+  className?: string;
   type?: "text" | "date";
   max?: string;
   value: string;
@@ -126,7 +128,7 @@ export function TextInput({
     <Input
       id={id ?? field?.id}
       aria-describedby={field?.describedBy}
-      className={`ex-input ${invalid ? "ex-input--invalid" : ""}`}
+      className={`ex-input ${invalid ? "ex-input--invalid" : ""} ${className}`}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}

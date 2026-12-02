@@ -81,7 +81,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   return (
     <div className="ov-page" style={{ paddingTop: 14 }}>
       <h1 className="sr-only">{t.register.title}</h1>
-      <RegisterView initial={initial} initialState={state} options={options} focusSearch={sp.focus === "search"} t={t.register} q={t.quickAdd} c={t.common} />
+      <RegisterView initial={initial} initialState={state} options={options} focusSearch={sp.focus === "search"} openId={sp.open && UUID.test(sp.open) ? sp.open : null} t={t.register} q={t.quickAdd} c={t.common} />
     </div>
   );
 }

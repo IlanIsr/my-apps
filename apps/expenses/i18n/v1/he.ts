@@ -1,3 +1,4 @@
+import { heCommerce } from "./he-commerce";
 import { hePlanning } from "./he-planning";
 import { heTransactions } from "./he-transactions";
 import type { V1Messages } from "./messages";
@@ -136,6 +137,11 @@ export const he = {
         title: "תקציבים חודשיים",
         description: "לפי קטגוריה ותת־קטגוריה · קצב · חודש תוקף · היסטוריית סכומים",
         keywords: "תקציב חודשי סכום קטגוריה תת קטגוריה חודש תוקף היסטוריה קצב ליניארי מועדים לא סדיר",
+      },
+      shopping: {
+        title: "קניות ומחירים",
+        description: "אופטימיזציית הרשימה · חנויות מועדפות ומוחרגות · עדכניות מחירים",
+        keywords: "קניות רשימה חנויות אופטימיזציה מחיר מבצע עדכניות מועדף מוחרג חיסכון",
       },
       envelopes: {
         title: "מעטפות",
@@ -661,4 +667,5 @@ export const he = {
   },
   ...heTransactions,
   ...hePlanning,
+  commerce: heCommerce,
 } as const satisfies V1Messages;

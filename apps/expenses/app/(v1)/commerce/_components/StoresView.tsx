@@ -1,0 +1,259 @@
+"use client";
+
+/**
+ * Commerce › Magasins (design `stores:merchants` / `stores:receipts`): the
+ * merchants with their stores and personal spending, or the receipts list.
+ */
+
+import { ChevronRight, Globe, Receipt, ScanSearch, Search, Store } from "lucide-react";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+
+import { formatDay } from "@/domain/format";
+import type { ReceiptKind } from "@/domain/receipts";
+
+import { useCommerceTexts } from "../../_ui/commerce-texts";
+import { Segmented, Select } from "../../_ui/controls";
+import { Badge, EmptyState } from "../../_ui/feedback";
+import { Amount, type FigureTexts, usePrivacy } from "../../_ui/privacy";
+
+export interface Figures {
+  total: number;
+  count: number;
+  average: number | null;
+  frequency: number | null;
+  last: string | null;
+}
+
+export interface MerchantSummary extends Figures {
+  id: string;
+  name: string;
+  online: boolean;
+  aliases: string[];
+  stores: ({ id: string; name: string; kind: string; address: string | null } & Figures)[];
+  unknownBranch: Figures;
+  receipts: number;
+}
+
+export interface ReceiptRow {
+  id: string;
+  kind: ReceiptKind;
+  status: "draft" | "final";
+  date: string | null;
+  store: string | null;
+  merchant: string | null;
+  total: number;
+  lineCount: number;
+  transactionId: string | null;
+}
+
+export function KindBadge({ kind }: { kind: ReceiptKind }) {
+  const t = useCommerceTexts().receipts;
+  return <Badge tone={kind === "personal" ? "brand" : kind === "external" ? "outline" : "info"}>{t.kindsShort[kind]}</Badge>;
+}
+
+export function StoresView({ view, merchants, receipts, fig, today }: { view: "merchants" | "receipts"; merchants: MerchantSummary[]; receipts: ReceiptRow[]; fig: FigureTexts; today: string }) {
+  const t = useCommerceTexts();
+  return (
+    <div className="ov-page cm-page">
+      <div className="ov-controls" style={{ marginBottom: 12 }}>
+        <nav className="ex-seg" aria-label={t.tabs.stores}>
+          <Link href="/commerce/stores" aria-pressed={view === "merchants"} className={view === "merchants" ? "is-selected" : ""} data-selected={view === "merchants" || undefined}>
+            {t.stores.views.merchants}
+          </Link>
+          <Link href="/commerce/stores?view=receipts" aria-pressed={view === "receipts"} className={view === "receipts" ? "is-selected" : ""} data-selected={view === "receipts" || undefined}>
+            {t.stores.views.receipts(receipts.length)}
+          </Link>
+        </nav>
+        <span style={{ flex: 1 }} />
+        <Link href="/commerce/receipts/new" className="ex-btn ex-btn--primary ex-btn--sm">
+          <Receipt className="ex-ic ex-ic--sm" aria-hidden />
+          {t.stores.addReceipt}
+        </Link>
+      </div>
+      {view === "merchants" ? <MerchantList merchants={merchants} fig={fig} today={today} /> : <ReceiptList receipts={receipts} fig={fig} today={today} />}
+    </div>
+  );
+}
+
+function MerchantList({ merchants, fig, today }: { merchants: MerchantSummary[]; fig: FigureTexts; today: string }) {
+  const t = useCommerceTexts().stores;
+  const { locale } = usePrivacy();
+  const [q, setQ] = useState("");
+  const shown = useMemo(() => {
+    const k = q.trim().toLowerCase();
+    return merchants
+      .filter((m) => !k || [m.name, ...m.aliases, ...m.stores.map((s) => s.name)].join(" ").toLowerCase().includes(k))
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  }, [merchants, q]);
+  const day = (d: string | null) => (d ? formatDay(d, locale, { today }) : "—");
+  if (!merchants.length)
+    return (
+      <div className="ex-card">
+        <EmptyState icon={<Store className="ex-ic ex-ic--lg" aria-hidden />} title={t.empty}>
+          {t.emptyText}
+        </EmptyState>
+      </div>
+    );
+  const metrics = (f: Figures) => (
+    <>
+      <span className="cm-m">
+        <span className="cm-m__v">{f.count ? <Amount value={f.total} t={fig} /> : <span className="ex-subtle">—</span>}</span>
+        <span className="cm-m__l">{t.purchases(f.count)}</span>
+      </span>
+      <span className="cm-m">
+        <span className="cm-m__v">{f.average !== null ? <Amount value={f.average} t={fig} /> : "—"}</span>
+        <span className="cm-m__l">{t.avgBasket}</span>
+      </span>
+      <span className="cm-m">
+        <span className="cm-m__v">{f.frequency !== null ? t.every(f.frequency) : "—"}</span>
+        <span className="cm-m__l">{t.frequency}</span>
+      </span>
+      <span className="cm-m">
+        <span className="cm-m__v">{day(f.last)}</span>
+        <span className="cm-m__l">{t.lastPurchase}</span>
+      </span>
+    </>
+  );
+  return (
+    <>
+      <div className="cm-toolbar">
+        <label className="ex-search cm-search">
+          <Search className="ex-ic ex-ic--sm" aria-hidden />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} />
+        </label>
+        <span className="ex-subtle" style={{ fontSize: 13 }}>
+          {t.summary(shown.length, shown.reduce((s, m) => s + m.stores.length, 0))}
+        </span>
+      </div>
+      {shown.length === 0 ? (
+        <div className="ex-card">
+          <EmptyState icon={<Search className="ex-ic ex-ic--lg" aria-hidden />} title={t.noMatch} />
+        </div>
+      ) : (
+        <div className="ex-card cm-mlist">
+          {shown.map((m) => (
+            <div className="cm-mgroup" key={m.id}>
+              <Link href={`/commerce/stores/${m.id}`} className="cm-mrow" style={{ color: "inherit", textDecoration: "none" }}>
+                <span className="cm-avatar cm-avatar--sm">{m.online ? <Globe className="ex-ic ex-ic--sm" aria-hidden /> : m.name.slice(0, 1).toUpperCase()}</span>
+                <span className="cm-mrow__name">
+                  <span>
+                    <b>{m.name}</b>
+                    <span className="ex-subtle">
+                      {t.storesCount(m.stores.length)} · {t.receiptsCount(m.receipts)}
+                      {m.aliases.length ? ` · ${m.aliases.slice(0, 2).join(", ")}` : ""}
+                    </span>
+                  </span>
+                </span>
+                {metrics(m)}
+                <span />
+                <ChevronRight className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />
+              </Link>
+              {m.stores.length > 1
+                ? m.stores.map((s) => (
+                    <Link key={s.id} href={`/commerce/stores/${m.id}#store-${s.id}`} className="cm-mrow cm-mrow--store" style={{ color: "inherit", textDecoration: "none" }}>
+                      <span className="cm-mrow__name">
+                        <span>
+                          <b>{s.name}</b>
+                          <span className="ex-subtle">{s.kind === "online" ? t.online : (s.address ?? t.physical)}</span>
+                        </span>
+                      </span>
+                      {metrics(s)}
+                      <span />
+                      <ChevronRight className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />
+                    </Link>
+                  ))
+                : null}
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="ex-subtle cm-foot">{t.periodNote}</p>
+    </>
+  );
+}
+
+export function ReceiptLine({ r, fig, today }: { r: ReceiptRow; fig: FigureTexts; today: string }) {
+  const t = useCommerceTexts().receipts;
+  const { locale } = usePrivacy();
+  return (
+    <Link href={`/commerce/receipts/${r.id}`} className="ex-txn cm-tx" style={{ color: "inherit", textDecoration: "none" }} data-testid="receipt-row">
+      <span className="ex-txn__icon">{r.kind === "external" ? <ScanSearch className="ex-ic" aria-hidden /> : <Receipt className="ex-ic" aria-hidden />}</span>
+      <span className="ex-txn__main">
+        <span className="ex-txn__title">{r.store ? `${r.merchant} · ${r.store}` : t.unknownStore}</span>
+        <span className="ex-txn__sub">
+          {r.date ? formatDay(r.date, locale, { today }) : "—"}
+          <span className="ex-dot-sep" />
+          {t.items(r.lineCount)}
+          {r.kind !== "external" && r.status === "final" && !r.transactionId ? (
+            <>
+              <span className="ex-dot-sep" />
+              {t.noTransaction}
+            </>
+          ) : null}
+        </span>
+      </span>
+      <span className="ex-txn__end">
+        <Amount value={r.total} t={fig} direction={r.kind === "external" ? "neutral" : undefined} />
+        <span className="ex-row" style={{ gap: 4 }}>
+          {r.status === "draft" ? <Badge tone="warning">{t.status.draft}</Badge> : null}
+          <KindBadge kind={r.kind} />
+        </span>
+      </span>
+    </Link>
+  );
+}
+
+function ReceiptList({ receipts, fig, today }: { receipts: ReceiptRow[]; fig: FigureTexts; today: string }) {
+  const all = useCommerceTexts();
+  const t = all.receipts;
+  const [kind, setKind] = useState<"all" | ReceiptKind>("all");
+  const [status, setStatus] = useState<"all" | "draft" | "final">("all");
+  const shown = receipts.filter((r) => (kind === "all" || r.kind === kind) && (status === "all" || r.status === status));
+  if (!receipts.length)
+    return (
+      <div className="ex-card">
+        <EmptyState
+          icon={<Receipt className="ex-ic ex-ic--lg" aria-hidden />}
+          title={t.empty}
+          actions={
+            <Link href="/commerce/receipts/new" className="ex-btn ex-btn--primary">
+              {all.stores.addReceipt}
+            </Link>
+          }
+        >
+          {t.emptyText}
+        </EmptyState>
+      </div>
+    );
+  return (
+    <>
+      <div className="cm-toolbar">
+        <Select
+          aria-label={t.filters.kind}
+          className="cm-sel"
+          value={kind}
+          onChange={(v) => setKind(v as typeof kind)}
+          options={[{ key: "all", label: `${t.filters.kind} : ${t.filters.all}` }, ...(["personal", "third_party", "external"] as const).map((k) => ({ key: k, label: t.kindsShort[k] }))]}
+        />
+        <Segmented
+          aria-label={t.filters.status}
+          value={status}
+          onChange={setStatus}
+          options={[
+            { value: "all", label: t.filters.all },
+            { value: "draft", label: t.status.draft },
+            { value: "final", label: t.status.final },
+          ]}
+        />
+      </div>
+      <div className="ex-card">
+        {shown.length ? (
+          shown.map((r) => <ReceiptLine key={r.id} r={r} fig={fig} today={today} />)
+        ) : (
+          <EmptyState icon={<Search className="ex-ic ex-ic--lg" aria-hidden />} title={t.noMatch} />
+        )}
+      </div>
+    </>
+  );
+}

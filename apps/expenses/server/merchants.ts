@@ -12,7 +12,7 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { MERCHANT_KINDS, categories, dismissedDuplicates, merchantAliases, merchants, stores, transactions } from "@/db/fin";
+import { MERCHANT_KINDS, categories, dismissedDuplicates, merchantAliases, merchants, productLabels, receipts, stores, transactions } from "@/db/fin";
 import { type DuplicateSuggestion, merchantDuplicates, pairKey } from "@/domain/duplicates";
 import { nameKey } from "@/domain/references";
 
@@ -275,6 +275,14 @@ export async function mergeMerchants(
       .update(merchantAliases)
       .set({ merchantId: targetId })
       .where(and(eq(merchantAliases.ownerId, ctx.ownerId), eq(merchantAliases.merchantId, sourceId)));
+    // printed product labels learnt at the source: the target's own learning wins on a clash
+    await tx.execute(sql`
+      DELETE FROM fin.product_labels s USING fin.product_labels t
+       WHERE s.owner_id = ${ctx.ownerId} AND t.owner_id = s.owner_id AND s.merchant_id = ${sourceId} AND t.merchant_id = ${targetId} AND t.label_key = s.label_key`);
+    await tx
+      .update(productLabels)
+      .set({ merchantId: targetId })
+      .where(and(eq(productLabels.ownerId, ctx.ownerId), eq(productLabels.merchantId, sourceId)));
     await tx
       .insert(merchantAliases)
       .values({ ownerId: ctx.ownerId, merchantId: targetId, alias: source.name, aliasKey: source.nameKey, source: "user" })
@@ -438,6 +446,11 @@ export async function mergeStores(db: FinDb, ctx: Ctx, sourceId: string, targetI
       .update(transactions)
       .set({ storeId: targetId, merchantId: target.merchantId })
       .where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.storeId, sourceId)));
+    // receipts follow (their prices become the target store's observations; history kept on the merged row)
+    await tx
+      .update(receipts)
+      .set({ storeId: targetId, merchantId: target.merchantId })
+      .where(and(eq(receipts.ownerId, ctx.ownerId), eq(receipts.storeId, sourceId)));
     await tx
       .update(stores)
       .set({ mergedIntoId: targetId, archivedAt: new Date() })

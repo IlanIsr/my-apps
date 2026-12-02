@@ -137,3 +137,17 @@ A refund dated in a closed month invalidates that month. It does not invalidate 
 - Envelope funding (`transactions.envelope_id`) changes no posting: an envelope purchase is an ordinary expense. « À remettre sur le compte » is a flag on card / bank purchases from an envelope (`returned_on`), never a movement.
 - Envelope closings and general-savings allocations are **virtual**: no posting, no transaction, no account movement, no income or expense. `rest = allocation + carried_in − spent`; a surplus goes to exactly one of savings / carry-over / release; a deficit is exactly split between deducted from savings, recorded only and carried (database CHECK).
 - Allocated savings at a month = Σ effective closings (`to_savings − deducted`) + manual allocations up to that month; never negative. Potential savings = income − net expenses; actual savings = declared savings-account balances. The three are never added together.
+
+
+## Receipts (Phase 6, DECISIONS D-016)
+
+| Receipt | Transaction | Budget / envelopes | Account flow | Consumption statistics | Price observations |
+|---|---|---|---|---|---|
+| Draft (any kind) | none | — | — | — | none |
+| Personal, final | one `expense`, funding personal, amount = paid (cash rounded) | yes (purchase date) | yes (settlement of the payment method) | yes | yes |
+| Third party, final | one `expense`, funding third_party, payer as counterparty | no | no | yes | yes |
+| External, final | **none** (structural) | no | no | no | yes, same weight |
+
+- Receipt total = Σ item lines + Σ adjustment lines − global discount (exact integers); allocations = the total (or the cash amount paid) spread over the item lines by largest remainder, summed per frozen category.
+- Effective price of a line = (line total − its share of the global discount) × 1000 / quantity, rounded once (half away from zero); adjustment lines and cash rounding never enter a price.
+- A refund of a receipt purchase follows D-001 (linked refund transaction); the receipt itself is unchanged.
