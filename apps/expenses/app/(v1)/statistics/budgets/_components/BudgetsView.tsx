@@ -78,7 +78,7 @@ export function BudgetsView(p: BudgetsViewProps) {
           </Button>
         ) : null}
       </div>
-      <div className="bu-concepts">
+      <div className="bu-concepts" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
         {(
           [
             [Gauge, t.concepts.budgets, t.concepts.budgetsText],

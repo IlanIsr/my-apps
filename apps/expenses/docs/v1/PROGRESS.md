@@ -13,8 +13,9 @@ The continuation point for every session; update it at the end of each work bloc
 | 1: Financial foundations | ✅ approved and closed by the user |
 | 2: Settings and references | ✅ approved by the user (2026-12-02) |
 | 3: Transactions | ✅ approved by the user (2026-12-02), with D-012 (cash rounding) |
-| 4: Accounts, commitments, recurring operations | ✅ complete — awaiting the user's approval of the completion report and the D-013 checkpoint (2026-12-02) |
-| 5–13 | ⬜ — Phase 5 does not start before that approval |
+| 4: Accounts, commitments, recurring operations | ✅ approved by the user (2026-12-02), with D-013 clarifications |
+| 5: Budgets, envelopes, goals, savings | ✅ complete — awaiting the user's approval of the completion report and the D-014 checkpoint (2026-12-02) |
+| 6–13 | ⬜ — Phase 6 does not start before that approval |
 
 ## Phase 0: audit and preparation (done)
 
@@ -122,7 +123,7 @@ Services:
 
 **Remaining limitations (by phase plan):** recurring rules and occurrences, loan creation with terms (Phase 4); envelope funding and « À remettre sur le compte » (Phase 5); receipt entry points and links (Phase 6); reconciliation and imports (Phase 7); cross-module navigation banners (Phase 8); closing and revalidation in bulk previews (Phase 10); real-device keyboard checks (Phase 11).
 
-## Phase 4 — accounts, commitments, recurring operations (complete, awaiting approval)
+## Phase 4 — accounts, commitments, recurring operations (approved 2026-12-02)
 
 **Phase 3 follow-up (D-012, approved):** cash rounding regression tests (paid amount everywhere, no rounding posting, deterministic residual, nothing paid refused); ACCOUNTING.md.
 
@@ -140,10 +141,28 @@ Services:
 
 **Remaining limitations (by phase plan):** statement coverage, imported declarations and reconciliation of instalments / recurring occurrences with statement lines (Phase 7); Statistics › Finances KPIs and widgets (Phase 8); projections engine and scenarios (Phase 9); month-end balances in closing and revalidation (Phase 10); envelopes (Phase 5).
 
+## Phase 5 — budgets, envelopes, goals, savings (complete, awaiting approval)
+
+**Phase 4 follow-ups (D-013 clarifications):** end-of-day declarations (same-day movements shown as an uncertainty, explained in the form); regression tests for credits and transfers in the estimate; an occurrence already entered never projected twice (« à associer »); repayment rules bound to a commitment of their kind.
+
+**Domain (TDD):** `domain/budgets.ts` (versions, parent/child without double counting, linear / scheduled / irregular / none, state), `domain/envelopes.ts` (month state, surplus and deficit policies, savings never negative with resolutions, idempotent closing, drift), `domain/savings.ts` (three indicators, legacy cash savings goal, goal progress).
+
+**Data:** migration `0019_fin_budgeting` — `budgets`, `budget_versions`, `envelopes`, `envelope_versions`, `envelope_categories`, `envelope_closings` (revisions, one effective, consistency CHECK), `savings_allocations`, `goals`, `goal_versions`; `transactions.envelope_id`, `returned_on`.
+
+**Services:** `server/budgets.ts`, `server/envelopes.ts` (closing serialized per owner), `server/savings.ts` (allocations under the same lock, goals); quick add funds a purchase from an envelope (proposed from the category, refunds inherit it).
+
+**UI:** Statistiques › Budgets (concepts, KPIs, budgets table with pace marker, projection and history, envelopes with closing and resolutions, « À remettre sur le compte », goals incl. the derived cash savings goal, general savings in three indicators with allocation history and manual allocation); Settings › Budgets mensuels / Enveloppes / Objectifs et épargne générale with the effective-month picker and impact preview; quick add « Enveloppe » field and « à remettre » effect. FR / EN / HE; screenshots desktop, mobile, Hebrew RTL, dark, strict.
+
+**Bugs found and fixed:** Settings › Budgets did not create the default categories on a first visit; E2E specs made independent of other specs' accounts.
+
+**Validation (2026-12-02):** unit + PGlite 386 green; real Neon `test` branch 10 green (incl. concurrent closings → one revision, concurrent releases never below zero); Playwright 25 journeys green (8 settings + 7 transactions + 5 Phase 4 + 5 Phase 5), each asserting stored rows; lint and check-types 11/11, build green; preview and preprod checked (see the report).
+
+**Remaining limitations (by phase plan):** receipts and products (Phase 6); statement imports (Phase 7); Statistics sub-tabs, KPIs and comparisons (Phase 8); projections engine using budgets (Phase 9); the full monthly closing (budgets revalidation, envelope step inside the 18 steps, reports) (Phase 10).
+
 ## Open items for the user
 
-- Approve the Phase 4 completion report (Phase 5 waits for it).
-- Phase 4 checkpoint (D-013): the balance, loan, debt and recurring rules as implemented, including the « Prélèvement » payment added to quick add.
+- Approve the Phase 5 completion report (Phase 6 waits for it).
+- Phase 5 checkpoint (D-014): budget, envelope, closing, savings and goal rules as implemented.
 
 ## Commands
 

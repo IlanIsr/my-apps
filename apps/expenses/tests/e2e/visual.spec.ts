@@ -123,4 +123,19 @@ test("screens", async ({ page, isMobile }) => {
   await setPrivacy("strict", "strict");
   if (loan) await shot(page, `/statistics/finances/commitments/${loan}`, `${p}-fin-loan-strict`);
   await setPrivacy("visible", "standard");
+  // Phase 5: budgets, envelopes, goals, savings
+  await shot(page, "/statistics/budgets", `${p}-budgets`);
+  const prevMonth = await sql.query("select to_char(current_date - interval '1 month', 'YYYY-MM') m");
+  await shot(page, `/statistics/budgets?month=${(prevMonth[0] as { m: string }).m}`, `${p}-budgets-prev`);
+  await shot(page, "/settings/budgets", `${p}-set-budgets`);
+  await shot(page, "/settings/envelopes", `${p}-set-envelopes`);
+  await shot(page, "/settings/goals", `${p}-set-goals`);
+  await setPrefs({ locale: "he" });
+  await shot(page, "/statistics/budgets", `${p}-budgets-he`);
+  await setPrefs({ locale: "fr", theme: "dark" });
+  await shot(page, "/statistics/budgets", `${p}-budgets-dark`);
+  await setPrefs({ theme: "light" });
+  await setPrivacy("strict", "strict");
+  await shot(page, "/statistics/budgets", `${p}-budgets-strict`);
+  await setPrivacy("visible", "standard");
 });

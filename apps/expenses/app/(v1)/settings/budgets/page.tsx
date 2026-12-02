@@ -4,6 +4,7 @@ import { categories } from "@/db/fin";
 import { versionAt } from "@/domain/config-history";
 import { monthOf } from "@/domain/dates";
 import { loadBudgets, spendingByMonth } from "@/server/budgets";
+import { ensureDefaultCategories } from "@/server/categories";
 
 import { type BudgetRow, BudgetsSettingsView } from "../_components/BudgetingSettings";
 import { categoryLabel } from "../_components/labels";
@@ -12,6 +13,7 @@ import { settingsContext } from "../_components/load";
 /** Settings › Budgets mensuels: every expense category, its budget in force this month, the next version, the month's spending. */
 export default async function BudgetsSettingsPage() {
   const s = await settingsContext();
+  await ensureDefaultCategories(s.db, s.ctx);
   const month = monthOf(s.today);
   const [defs, cats, spending] = await Promise.all([
     loadBudgets(s.db, s.ctx),

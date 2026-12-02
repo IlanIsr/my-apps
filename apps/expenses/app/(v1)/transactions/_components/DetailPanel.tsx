@@ -25,7 +25,7 @@ import { useIsMobile } from "../../_ui/media";
 import { Amount, usePrivacy } from "../../_ui/privacy";
 import { useToast } from "../../_ui/Toast";
 import { createFavoriteAction, deleteTransactionAction, transactionDetailAction } from "../actions";
-import { type QuickAddTexts, openQuickAdd } from "./QuickAdd";
+import { type QuickAddTexts, openQuickAdd, ENTRY_CHANGED_EVENT } from "./QuickAdd";
 import type { RegisterOptionsData } from "./RegisterView";
 
 export interface DetailTexts {
@@ -98,12 +98,18 @@ export function DetailPanel({
   const [fav, setFav] = useState<{ name: string; keep: FavoriteField[] } | null>(null);
   const [, start] = useTransition();
 
+  // load the operation, and load it again whenever it is saved (an edit bumps its revision)
   useEffect(() => {
     if (!id) return;
-    start(async () => {
-      const r = await transactionDetailAction(id);
-      setLoaded(r.ok ? { id, data: r.data, error: null } : { id, data: null, error: c.errors[r.error] });
-    });
+    const load = () =>
+      start(async () => {
+        const r = await transactionDetailAction(id);
+        setLoaded(r.ok ? { id, data: r.data, error: null } : { id, data: null, error: c.errors[r.error] });
+      });
+    load();
+    const on = () => load();
+    window.addEventListener(ENTRY_CHANGED_EVENT, on);
+    return () => window.removeEventListener(ENTRY_CHANGED_EVENT, on);
   }, [id, c.errors]);
 
   const s = data?.stored;

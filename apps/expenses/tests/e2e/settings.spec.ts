@@ -85,6 +85,8 @@ test.describe("desktop", () => {
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await seg(page, "שפת הממשק", "Français").click();
     await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+    // the language change refreshes the page: let it settle before typing
+    await page.waitForLoadState("networkidle");
 
     const warn = page.getByLabel("Solde à mettre à jour après");
     await warn.fill("0");
@@ -210,7 +212,7 @@ test.describe("desktop", () => {
     await dialog.getByLabel("Numéro (4 derniers chiffres)").fill("12345678");
     await dialog.getByRole("button", { name: "Créer le compte" }).click();
     await expect(dialog).toBeHidden();
-    expect(await sql`select name, institution, number_last4, liquid from fin.accounts where owner_id = ${owner()} and name not like 'P4 %' and name not like 'E2E %' order by created_at`).toEqual([
+    expect(await sql`select name, institution, number_last4, liquid from fin.accounts where owner_id = ${owner()} and name !~ '^(P[0-9]+|E2E) ' order by created_at`).toEqual([
       { name: "Banque Leumi", institution: "Leumi", number_last4: "1234", liquid: true },
     ]);
 

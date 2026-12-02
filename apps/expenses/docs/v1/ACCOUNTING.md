@@ -129,3 +129,11 @@ A refund dated in a closed month invalidates that month. It does not invalidate 
 - A repayment's principal reduces the debt; interest and fees are expenses (budget « Intérêts & frais financiers »); the total is the cash movement.
 - A reconciliation or confirmation records the declared figure, the estimate at that date and the gap (reason mandatory when ≠ 0); it creates no transaction and no expense.
 - Rates: percent × 10 000 integers; effective rate at a date = fixed rate, or the Prime in force + margin; monthly interest estimate = outstanding × rate / 12 (projections only, labelled as an estimate).
+
+
+## Budgets, envelopes and savings (Phase 5, DECISIONS D-014)
+
+- Budget consumption is the `budget` measure: purchases on their purchase date, refunds (negative) in the month received, third-party purchases never. A parent budget reads its own and its children's postings; totals never add a child under a budgeted parent.
+- Envelope funding (`transactions.envelope_id`) changes no posting: an envelope purchase is an ordinary expense. « À remettre sur le compte » is a flag on card / bank purchases from an envelope (`returned_on`), never a movement.
+- Envelope closings and general-savings allocations are **virtual**: no posting, no transaction, no account movement, no income or expense. `rest = allocation + carried_in − spent`; a surplus goes to exactly one of savings / carry-over / release; a deficit is exactly split between deducted from savings, recorded only and carried (database CHECK).
+- Allocated savings at a month = Σ effective closings (`to_savings − deducted`) + manual allocations up to that month; never negative. Potential savings = income − net expenses; actual savings = declared savings-account balances. The three are never added together.
