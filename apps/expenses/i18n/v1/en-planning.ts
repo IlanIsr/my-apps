@@ -1,13 +1,17 @@
 import type { V1Messages } from "./messages";
+import { enBudgeting as budgeting } from "./en-budgeting";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const enPlanning = {
+  budgeting,
   finance: {
     crumbs: { statistics: "Statistics", finances: "Finances", accounts: "Accounts", commitments: "Loans, debts and receivables" },
     hub: {
       title: "Finances",
       body: "Declared balances of your accounts, loans, debts, receivables and instalment purchases.",
+      budgets: "Budgets, envelopes and goals",
+      budgetsSub: "Limits, allocated money, cash to put back, general savings",
       accounts: "Accounts and cards",
       accountsSub: "Declared, estimated and projected balances · freshness",
       commitments: "Loans, debts and receivables",
@@ -678,4 +682,4 @@ export const enPlanning = {
       last: "Expected end",
     },
   },
-} as const satisfies Pick<V1Messages, "finance" | "planned" | "rules" | "commitmentSettings">;
+} as const satisfies Pick<V1Messages, "finance" | "planned" | "rules" | "commitmentSettings" | "budgeting">;

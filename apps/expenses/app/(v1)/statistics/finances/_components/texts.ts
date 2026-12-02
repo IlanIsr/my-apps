@@ -5,7 +5,7 @@ import type { FreshnessTexts } from "./kit";
 
 export interface FinanceTexts {
   crumbs: { statistics: string; finances: string; accounts: string; commitments: string };
-  hub: { title: string; body: string; accounts: string; accountsSub: string; commitments: string; commitmentsSub: string; later: string };
+  hub: { title: string; body: string; budgets: string; budgetsSub: string; accounts: string; accountsSub: string; commitments: string; commitmentsSub: string; later: string };
   freshness: FreshnessTexts;
   accountTypes: Record<"bank" | "joint" | "cash" | "savings" | "cibus" | "other", string>;
   accounts: {

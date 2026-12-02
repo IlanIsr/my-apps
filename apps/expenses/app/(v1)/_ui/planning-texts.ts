@@ -15,7 +15,7 @@ import type { V1Messages } from "@/i18n/v1/messages";
 
 import { usePrivacy } from "./privacy";
 
-export type PlanningTexts = Pick<V1Messages, "finance" | "planned" | "rules" | "commitmentSettings">;
+export type PlanningTexts = Pick<V1Messages, "finance" | "planned" | "rules" | "commitmentSettings" | "budgeting">;
 
 const PLANNING: Record<Locale, PlanningTexts> = { fr: frPlanning, en: enPlanning, he: hePlanning };
 

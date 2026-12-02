@@ -132,6 +132,21 @@ export const en = {
         description: "Current accounts, cash, savings, Cibus · immediate or deferred debit cards · default payment methods",
         keywords: "account bank card visa isracard debit deferred immediate day cibus cash savings payment method default archive bit paybox",
       },
+      budgets: {
+        title: "Monthly budgets",
+        description: "By category and sub-category · pace · effective month · amount history",
+        keywords: "budget monthly amount category subcategory effective month history pace linear scheduled irregular retroactive",
+      },
+      envelopes: {
+        title: "Envelopes",
+        description: "Monthly allocation · surplus and deficit policies · funded categories",
+        keywords: "envelope cash allocation remainder closing policy savings carry release deficit deduct virtual return",
+      },
+      goals: {
+        title: "Goals and general savings",
+        description: "Financial goals · monthly caps · virtual allocations to general savings",
+        keywords: "goal general savings virtual allocation target debt cap cash payment method",
+      },
       commitments: {
         title: "Loans, debts, receivables and instalment purchases",
         description: "Lenders and counterparties · fixed or variable rates · Prime + margin · schedules and expected ends",

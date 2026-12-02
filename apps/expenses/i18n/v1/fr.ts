@@ -132,6 +132,21 @@ export const fr = {
         description: "Comptes courants, espèces, épargne, Cibus · cartes à débit immédiat ou différé · moyens de paiement par défaut",
         keywords: "compte banque carte visa isracard debit differe immediat jour cibus especes epargne moyen de paiement defaut archiver bit paybox",
       },
+      budgets: {
+        title: "Budgets mensuels",
+        description: "Par catégorie et sous-catégorie · rythme · date d’effet · historique des montants",
+        keywords: "budget montant mensuel categorie sous-categorie date d effet historique rythme lineaire echeances irregulier retroactif",
+      },
+      envelopes: {
+        title: "Enveloppes",
+        description: "Allocation mensuelle · politique d’excédent et de déficit · catégories financées",
+        keywords: "enveloppe especes allocation reste politique cloture epargne reporter liberer deficit deduire virtuel a remettre",
+      },
+      goals: {
+        title: "Objectifs et épargne générale",
+        description: "Objectifs financiers · plafonds mensuels · affectations virtuelles à l’épargne générale",
+        keywords: "objectif epargne generale affectation virtuelle cible dette plafond especes moyen de paiement",
+      },
       commitments: {
         title: "Prêts, dettes, créances et achats échelonnés",
         description: "Prêteurs et contreparties · taux fixes ou variables · Prime + marge · échéances et fins prévues",

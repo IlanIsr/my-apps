@@ -156,6 +156,11 @@ export interface QuickAddTexts {
     recurrenceNone: string;
     recurrences: Record<"w1" | "m1" | "m2" | "m3" | "y1", string>;
     debitFrom: string;
+    envelope: string;
+    envelopeNone: string;
+    envelopeHelp: string;
+    envelopeEffect: string;
+    toReturnEffect: string;
     installments: string;
     switchToInstallment: string;
     notes: string;
@@ -203,6 +208,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
   const [dateMode, setDateMode] = useState<"today" | "yesterday" | "other">("today");
   const [saveFav, setSaveFav] = useState<{ on: boolean; name: string; keep: FavoriteField[] }>({ on: false, name: "", keep: ["category", "merchant", "payment"] });
   const [busy, setBusy] = useState(false);
+  const [envelopeTouched, setEnvelopeTouched] = useState(false);
   const [recurrence, setRecurrence] = useState<"" | "w1" | "m1" | "m2" | "m3" | "y1">("");
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -216,6 +222,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
       setFavName(req.favoriteName);
       setSaveFav({ on: false, name: "", keep: ["category", "merchant", "payment"] });
       setRecurrence("");
+      setEnvelopeTouched(false);
       // never show (and let the user type into) the previous form while the options load
       setD(null);
       setOpts(null);
@@ -262,6 +269,13 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
         ...opts.accounts.filter((a) => a.type !== "cash" && a.type !== "cibus").map((a) => ({ value: `bank:${a.id}`, label: t.advanced.debitFrom.replace("{account}", a.name) })),
       ]
     : [];
+  /** The envelope funding a category (or its parent) by default. */
+  const envelopeOf = (categoryId: string | null) => {
+    if (!opts || !categoryId) return null;
+    const parent = opts.categories.find((x) => x.id === categoryId)?.parentId ?? null;
+    return opts.envelopes.find((e) => e.categoryIds.includes(categoryId) || (parent !== null && e.categoryIds.includes(parent)))?.id ?? null;
+  };
+  const envelopePatch = (categoryId: string | null): Partial<EntryDraft> => (envelopeTouched || (k !== "expense" && k !== "refund") ? {} : { envelopeId: envelopeOf(categoryId) });
   const accountOptions = (empty = true) => [...(empty ? [{ key: "", label: t.fields.chooseAccount }] : []), ...(opts?.accounts.map((a) => ({ key: a.id, label: a.name })) ?? [])];
 
   async function save(more: boolean) {
@@ -329,7 +343,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
                 {opts.recentCategoryIds.map((id) => {
                   const x = opts.categories.find((y) => y.id === id);
                   return x ? (
-                    <Button key={id} variant="ghost" size="sm" className={`ex-chip ${d.categoryId === id ? "ex-chip--active" : ""}`} onClick={() => set({ categoryId: id, split: null })}>
+                    <Button key={id} variant="ghost" size="sm" className={`ex-chip ${d.categoryId === id ? "ex-chip--active" : ""}`} onClick={() => set({ categoryId: id, split: null, ...envelopePatch(id) })}>
                       <CategoryIcon name={x.icon} className={ic} />
                       {x.label}
                     </Button>
@@ -343,7 +357,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
                 value={d.categoryId ?? ""}
                 onChange={(v) => {
                   const x = opts.categories.find((y) => y.id === v);
-                  set({ categoryId: v || null, split: null, fixedVariable: d.fixedVariable ?? x?.fixedVariable ?? null, recurring: d.recurring || !!x?.recurring });
+                  set({ categoryId: v || null, split: null, fixedVariable: d.fixedVariable ?? x?.fixedVariable ?? null, recurring: d.recurring || !!x?.recurring, ...envelopePatch(v || null) });
                 }}
                 options={[{ key: "", label: t.fields.allCategories }, ...cats(kind).map((x) => ({ key: x.id, label: x.label }))]}
               />
@@ -812,6 +826,19 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
                 </Checkbox>
               </Field>
             ) : null}
+            {(k === "expense" || k === "refund") && opts.envelopes.length ? (
+              <Field label={t.advanced.envelope} help={t.advanced.envelopeHelp}>
+                <Select
+                  aria-label={t.advanced.envelope}
+                  value={d.envelopeId ?? ""}
+                  onChange={(v) => {
+                    setEnvelopeTouched(true);
+                    set({ envelopeId: v || null });
+                  }}
+                  options={[{ key: "", label: t.advanced.envelopeNone }, ...opts.envelopes.map((e) => ({ key: e.id, label: e.name }))]}
+                />
+              </Field>
+            ) : null}
             {k === "expense" && !edit ? (
               <Field label={t.advanced.installments} optional={c.optional}>
                 <Button variant="secondary" size="sm" onClick={() => set({ kind: "installment", installments: { count: "", first: opts.today, fees: "" }, payment: d.payment.startsWith("card:") ? d.payment : (opts.cards[0] ? `card:${opts.cards[0].id}` : d.payment) })}>
@@ -840,6 +867,18 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
         </Button>
         {effOpen ? (
           <div className="en-eff__b">
+            {d.envelopeId && opts ? (
+              <div className="en-eff__r">
+                <span>{t.advanced.envelopeEffect.replace("{name}", opts.envelopes.find((e) => e.id === d.envelopeId)?.name ?? "")}</span>
+                <b>{k === "refund" ? "+" : "−"}</b>
+              </div>
+            ) : null}
+            {d.envelopeId && k === "expense" && /^(card|pm|bank):/.test(d.payment) ? (
+              <div className="en-eff__r" data-testid="to-return-effect">
+                <span>{t.advanced.toReturnEffect}</span>
+                <b>{built ? <Amount value={built.transaction.amount} t={c.figures} /> : "—"}</b>
+              </div>
+            ) : null}
             {(Object.keys(t.effects.rows) as EffectKey[]).map((key) => (
               <div className="en-eff__r" key={key}>
                 <span>{t.effects.rows[key]}</span>

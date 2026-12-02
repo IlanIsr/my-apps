@@ -1,4 +1,4 @@
-import { ChartPie, HandCoins, Landmark } from "lucide-react";
+import { ChartPie, Gauge, HandCoins, Landmark } from "lucide-react";
 import Link from "next/link";
 
 import { v1Dictionary } from "@/i18n/v1";
@@ -21,6 +21,13 @@ export default async function StatisticsPage() {
         </div>
         <div className="ex-card__body ex-stack">
           <span className="ex-subtle">{t.body}</span>
+          <Link href="/statistics/budgets" className="ov-li">
+            <Gauge className="ex-ic" aria-hidden />
+            <span className="ov-li__main">
+              <span className="ov-li__t">{t.budgets}</span>
+              <span className="ex-subtle" style={{ fontSize: 12 }}>{t.budgetsSub}</span>
+            </span>
+          </Link>
           <Link href="/statistics/finances/accounts" className="ov-li">
             <Landmark className="ex-ic" aria-hidden />
             <span className="ov-li__main">

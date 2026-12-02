@@ -27,7 +27,6 @@ function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
   return r.data;
 }
 
-type VersionRow = typeof envelopeVersions.$inferSelect;
 type ClosingRow = typeof envelopeClosings.$inferSelect;
 
 export async function loadEnvelopes(db: Executor, ctx: Ctx) {

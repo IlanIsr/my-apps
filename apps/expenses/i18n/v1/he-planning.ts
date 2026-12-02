@@ -1,13 +1,17 @@
 import type { V1Messages } from "./messages";
+import { heBudgeting as budgeting } from "./he-budgeting";
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
 
 export const hePlanning = {
+  budgeting,
   finance: {
     crumbs: { statistics: "סטטיסטיקה", finances: "כספים", accounts: "חשבונות", commitments: "הלוואות, חובות וחובות לקבל" },
     hub: {
       title: "כספים",
       body: "יתרות מוצהרות של החשבונות שלכם, הלוואות, חובות, חובות לקבל ורכישות בתשלומים.",
+      budgets: "תקציבים, מעטפות ויעדים",
+      budgetsSub: "מגבלות, כסף מוקצה, להחזיר לחשבון, חיסכון כללי",
       accounts: "חשבונות וכרטיסים",
       accountsSub: "יתרות מוצהרות, משוערות וצפויות · עדכניות",
       commitments: "הלוואות, חובות וחובות לקבל",
@@ -675,4 +679,4 @@ export const hePlanning = {
       last: "סיום צפוי",
     },
   },
-} as const satisfies Pick<V1Messages, "finance" | "planned" | "rules" | "commitmentSettings">;
+} as const satisfies Pick<V1Messages, "finance" | "planned" | "rules" | "commitmentSettings" | "budgeting">;

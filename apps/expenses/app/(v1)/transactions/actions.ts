@@ -18,6 +18,7 @@ import { getPreferences } from "@/server/preferences";
 import * as bulk from "@/server/bulk";
 import { categoryUsage } from "@/server/categories";
 import { createEntry, storedOf, transactionHistory, updateEntry } from "@/server/entry";
+import { loadEnvelopes } from "@/server/envelopes";
 import { createEntryWithRule } from "@/server/recurring";
 import * as favs from "@/server/favorites";
 import { queryRegister, type RegisterQuery, type RegisterResult } from "@/server/register";
@@ -45,6 +46,7 @@ export interface EntryOptions {
   commitments: { id: string; type: "loan" | "debt" | "receivable" | "installment"; name: string; counterparty: string | null }[];
   favorites: { id: string; name: string; template: FavoriteTemplate }[];
   purchases: { id: string; date: string; amount: number; label: string }[];
+  envelopes: { id: string; name: string; categoryIds: string[] }[];
 }
 
 /** Everything the quick-add form needs, loaded when it opens. */
@@ -115,6 +117,7 @@ export async function entryOptionsAction(): Promise<ActionResult<EntryOptions>> 
         accounts: as.sort((a, b) => a.position - b.position).map((a) => ({ id: a.id, name: a.name, type: a.type })),
         commitments: cms.map((c) => ({ id: c.id, type: c.type, name: c.name, counterparty: c.counterparty })),
         favorites: fs.map((f) => ({ id: f.id, name: f.name, template: f.template })),
+        envelopes: (await loadEnvelopes(db, ctx)).filter((e) => !e.envelope.archivedAt).map((e) => ({ id: e.envelope.id, name: e.envelope.name, categoryIds: e.categoryIds })),
         purchases: recent.map((r) => ({
           id: r.id,
           date: r.date,

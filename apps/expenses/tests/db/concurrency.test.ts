@@ -9,7 +9,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import * as fin from "@/db/fin";
 import { type FinDb, ServiceError } from "@/server/core";
+import { emptyDraft } from "@/domain/entry";
+import { createEntry } from "@/server/entry";
+import { closeEnvelopeMonth, createEnvelope } from "@/server/envelopes";
 import { confirmOccurrence, createRule } from "@/server/recurring";
+import { allocateSavings } from "@/server/savings";
 import { createTransaction, getTransaction, updateTransaction } from "@/server/transactions";
 
 import { resetTestDatabase, testDatabaseUrl } from "../support/neon-test";
@@ -237,5 +241,24 @@ suite("real Postgres (Neon test branch)", () => {
     expect(txs.n).toBe(1);
     const occ = await one<{ n: number }>(pool, "select count(*)::int n from fin.recurring_occurrences where owner_id = $1 and resolution = 'confirmed'", [o]);
     expect(occ.n).toBe(1);
+  });
+
+  it("concurrent envelope closings of one month: one revision; concurrent savings releases never go below zero", async () => {
+    const o = owner();
+    const db = drizzle(pool, { schema: fin }) as unknown as FinDb;
+    const ctx = { ownerId: o, origin: "user" as const };
+    const [cat] = await db.insert(fin.categories).values({ ownerId: o, kind: "expense", name: "C" }).returning();
+    await db.insert(fin.accounts).values({ ownerId: o, name: "W", type: "cash" });
+    const e = await createEnvelope(db, ctx, { name: "E", allocation: 10000, effectiveFrom: { mode: "custom", month: "2026-10" } }, "2026-11-18");
+    await createEntry(db, ctx, { draft: { ...emptyDraft("expense", "2026-10-05", "cash"), amount: "40", categoryId: cat!.id, envelopeId: e.id }, merchantName: null }, "2026-11-18");
+    const results = await Promise.allSettled([1, 2, 3].map(() => closeEnvelopeMonth(db, ctx, { month: "2026-10" }, "2026-11-18")));
+    expect(results.filter((r) => r.status === "rejected")).toEqual([]);
+    const rows = await one<{ n: number; eff: number }>(pool, "select count(*)::int n, count(*) filter (where effective)::int eff from fin.envelope_closings where owner_id = $1", [o]);
+    expect(rows).toEqual({ n: 1, eff: 1 });
+    // 60 ₪ allocated; three releases of 30 ₪ at once: at most two succeed
+    const releases = await Promise.allSettled([1, 2, 3].map(() => allocateSavings(db, ctx, { month: "2026-11", amount: -3000 })));
+    expect(releases.filter((r) => r.status === "fulfilled")).toHaveLength(2);
+    const bal = await one<{ s: number }>(pool, "select coalesce(sum(amount), 0)::int s from fin.savings_allocations where owner_id = $1", [o]);
+    expect(bal.s).toBe(-6000);
   });
 });
