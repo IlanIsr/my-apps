@@ -13,6 +13,7 @@ import { Copy, Pencil, Star, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 
 import { Drawer } from "@repo/ui/drawer";
+import Link from "next/link";
 
 import { formatDay } from "@/domain/format";
 import { FAVORITE_FIELDS, type FavoriteField, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
@@ -236,7 +237,18 @@ export function DetailPanel({
         <div className="title-sm">{t.sections.more}</div>
         <div className="tx-kv">
           {row(t.nature, s.fixedVariable === "fixed" ? t.fixed : s.fixedVariable === "variable" ? t.variable : "—")}
-          {row(t.recurring, s.recurring ? t.recurring : t.oneOff)}
+          {row(
+            t.recurring,
+            data.rule ? (
+              <Link href={`/settings/recurring/${data.rule.ruleId}`} className="ex-btn ex-btn--link" style={{ fontSize: 13 }}>
+                {data.rule.name}
+              </Link>
+            ) : s.recurring ? (
+              t.recurring
+            ) : (
+              t.oneOff
+            ),
+          )}
           {s.note ? row(t.note, s.note) : null}
         </div>
       </section>

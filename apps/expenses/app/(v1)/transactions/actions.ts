@@ -8,7 +8,7 @@
 
 import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 
-import { accounts, cardConfigVersions, cards, categories, commitments, merchants, paymentMethods, stores, transactionAllocations, transactions } from "@/db/fin";
+import { accounts, cardConfigVersions, cards, categories, commitments, merchants, paymentMethods, recurringOccurrences, recurringRules, stores, transactionAllocations, transactions } from "@/db/fin";
 import { versionAt } from "@/domain/config-history";
 import { addDays, monthOf } from "@/domain/dates";
 import { type EntryDraft, type FavoriteField, type FavoriteTemplate, favoriteFromDraft } from "@/domain/entry";
@@ -18,6 +18,7 @@ import { getPreferences } from "@/server/preferences";
 import * as bulk from "@/server/bulk";
 import { categoryUsage } from "@/server/categories";
 import { createEntry, storedOf, transactionHistory, updateEntry } from "@/server/entry";
+import { createEntryWithRule } from "@/server/recurring";
 import * as favs from "@/server/favorites";
 import { queryRegister, type RegisterQuery, type RegisterResult } from "@/server/register";
 import { deleteTransaction, getTransaction } from "@/server/transactions";
@@ -126,10 +127,18 @@ export async function entryOptionsAction(): Promise<ActionResult<EntryOptions>> 
   );
 }
 
-export async function createEntryAction(draft: EntryDraft, merchantName: string | null, favorite: { name: string; keep: FavoriteField[] } | null) {
+export async function createEntryAction(
+  draft: EntryDraft,
+  merchantName: string | null,
+  favorite: { name: string; keep: FavoriteField[] } | null,
+  recurrence: "w1" | "m1" | "m2" | "m3" | "y1" | null = null,
+) {
   return runAction(async ({ db, ctx, today }) => {
     const t = v1Dictionary((await getPreferences(db, ctx)).locale);
-    const r = await createEntry(db, ctx, { draft, merchantName }, today, `${t.quickAdd.kinds.installment.label} · ${draft.date}`);
+    const fallback = `${t.quickAdd.kinds.installment.label} · ${draft.date}`;
+    const r = recurrence
+      ? await createEntryWithRule(db, ctx, { draft, merchantName }, today, recurrence, merchantName ?? t.quickAdd.kinds[draft.kind].label)
+      : await createEntry(db, ctx, { draft, merchantName }, today, fallback);
     if (favorite) {
       const merchantId = r.transaction.transaction.merchantId;
       await favs.createFavorite(db, ctx, favorite.name, favoriteFromDraft({ ...draft, merchantId }, favorite.keep));
@@ -162,8 +171,14 @@ export async function transactionDetailAction(id: string) {
       const [c] = v.transaction.commitmentId
         ? await db.select({ name: commitments.name, type: commitments.type }).from(commitments).where(and(eq(commitments.ownerId, ctx.ownerId), eq(commitments.id, v.transaction.commitmentId)))
         : [];
+      const [occ] = await db
+        .select({ ruleId: recurringOccurrences.ruleId, name: recurringRules.name })
+        .from(recurringOccurrences)
+        .innerJoin(recurringRules, and(eq(recurringRules.ownerId, recurringOccurrences.ownerId), eq(recurringRules.id, recurringOccurrences.ruleId)))
+        .where(and(eq(recurringOccurrences.ownerId, ctx.ownerId), eq(recurringOccurrences.transactionId, id)));
       return {
         stored: storedOf(v),
+        rule: occ ?? null,
         id,
         revision: v.transaction.revision,
         createdAt: v.transaction.createdAt.toISOString(),

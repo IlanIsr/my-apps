@@ -33,6 +33,7 @@ import {
   entryDirection,
 } from "@/domain/entry";
 import { parseShekels } from "@/domain/money";
+import { RECURRING_KINDS } from "@/domain/occurrences";
 
 import type { CommonTexts } from "../../settings/_components/common";
 import { QUICK_ADD_EVENT } from "../../_ui/Shell";
@@ -150,6 +151,11 @@ export interface QuickAddTexts {
     variable: string;
     recurring: string;
     recurringHelp: string;
+    recurrence: string;
+    recurrenceHelp: string;
+    recurrenceNone: string;
+    recurrences: Record<"w1" | "m1" | "m2" | "m3" | "y1", string>;
+    debitFrom: (account: string) => string;
     installments: string;
     switchToInstallment: string;
     notes: string;
@@ -174,6 +180,7 @@ function contextOf(o: EntryOptions, d: EntryDraft): EntryContext {
     methods: o.methods.map((m) => ({ id: m.id, accountId: m.accountId })),
     cashAccountId: o.accounts.find((a) => a.type === "cash")?.id ?? null,
     cibusAccountId: o.accounts.find((a) => a.type === "cibus")?.id ?? null,
+    bankAccountIds: o.accounts.filter((a) => a.type !== "cash" && a.type !== "cibus").map((a) => a.id),
     // the server reads the purchase's real categories; the form only needs its amount
     original: p ? { id: p.id, amount: p.amount, allocations: [] } : d.linkedTo ? { id: d.linkedTo, amount: Number.MAX_SAFE_INTEGER, allocations: [] } : null,
     feesCategoryId: null,
@@ -196,6 +203,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
   const [dateMode, setDateMode] = useState<"today" | "yesterday" | "other">("today");
   const [saveFav, setSaveFav] = useState<{ on: boolean; name: string; keep: FavoriteField[] }>({ on: false, name: "", keep: ["category", "merchant", "payment"] });
   const [busy, setBusy] = useState(false);
+  const [recurrence, setRecurrence] = useState<"" | "w1" | "m1" | "m2" | "m3" | "y1">("");
   const [serverError, setServerError] = useState<string | null>(null);
 
   const start = useCallback(
@@ -207,6 +215,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
       setEdit(req.edit);
       setFavName(req.favoriteName);
       setSaveFav({ on: false, name: "", keep: ["category", "merchant", "payment"] });
+      setRecurrence("");
       // never show (and let the user type into) the previous form while the options load
       setD(null);
       setOpts(null);
@@ -250,6 +259,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
         { value: "cash", label: c.payments.cash },
         { value: "cibus", label: c.payments.cibus },
         ...opts.methods.map((m) => ({ value: `pm:${m.id}`, label: m.name })),
+        ...opts.accounts.filter((a) => a.type !== "cash" && a.type !== "cibus").map((a) => ({ value: `bank:${a.id}`, label: t.advanced.debitFrom(a.name) })),
       ]
     : [];
   const accountOptions = (empty = true) => [...(empty ? [{ key: "", label: t.fields.chooseAccount }] : []), ...(opts?.accounts.map((a) => ({ key: a.id, label: a.name })) ?? [])];
@@ -262,7 +272,12 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
     const merchantName = d.merchantId ? null : merchantText.trim() || null;
     const r = edit
       ? await updateEntryAction(edit.id, edit.revision, d, merchantName)
-      : await createEntryAction(d, merchantName, saveFav.on && saveFav.name.trim() ? { name: saveFav.name.trim(), keep: saveFav.keep } : null);
+      : await createEntryAction(
+          d,
+          merchantName,
+          saveFav.on && saveFav.name.trim() ? { name: saveFav.name.trim(), keep: saveFav.keep } : null,
+          recurrence && (RECURRING_KINDS as readonly string[]).includes(d.kind) ? recurrence : null,
+        );
     setBusy(false);
     if (!r.ok) return setServerError(c.errors[r.error]);
     toast(edit ? t.footer.saved : t.footer.added);
@@ -273,6 +288,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
       setD({ ...emptyDraft(d.kind, opts.today, d.payment), categoryId: d.kind === "expense" ? opts.defaults.categoryId : null, accountId: d.accountId, toAccountId: d.toAccountId });
       setMerchantText("");
       setDateMode("today");
+      setRecurrence("");
     } else close();
   }
 
@@ -730,7 +746,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
     const summary = [
       k === "thirdparty" ? t.advanced.summaryNoDebit : card?.debitType === "deferred" && s?.date ? t.advanced.summaryDeferred.replace("{date}", s.date) : k === "income" ? null : t.advanced.summaryImmediate,
       d.fixedVariable === "fixed" ? t.advanced.fixed.toLowerCase() : t.advanced.variable.toLowerCase(),
-      d.recurring ? t.advanced.summaryRecurring : null,
+      d.recurring || recurrence ? t.advanced.summaryRecurring : null,
     ]
       .filter(Boolean)
       .join(", ");
@@ -777,7 +793,19 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
                 ]}
               />
             </Field>
-            {k !== "installment" ? (
+            {!edit && (RECURRING_KINDS as readonly string[]).includes(k) ? (
+              <Field label={t.advanced.recurrence} help={recurrence ? t.advanced.recurrenceHelp : undefined}>
+                <Select
+                  aria-label={t.advanced.recurrence}
+                  value={recurrence}
+                  onChange={(v) => setRecurrence(v as typeof recurrence)}
+                  options={[
+                    { key: "", label: t.advanced.recurrenceNone },
+                    ...(["m1", "m2", "m3", "y1", "w1"] as const).map((f) => ({ key: f, label: t.advanced.recurrences[f] })),
+                  ]}
+                />
+              </Field>
+            ) : k !== "installment" ? (
               <Field label={t.advanced.recurring} help={t.advanced.recurringHelp}>
                 <Checkbox checked={d.recurring} onChange={(v) => set({ recurring: v })}>
                   {t.advanced.recurring}

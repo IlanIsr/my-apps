@@ -1,3 +1,4 @@
+import { enPlanning } from "./en-planning";
 import { enTransactions } from "./en-transactions";
 import type { V1Messages } from "./messages";
 
@@ -130,6 +131,16 @@ export const en = {
         title: "Accounts, cards and payment methods",
         description: "Current accounts, cash, savings, Cibus · immediate or deferred debit cards · default payment methods",
         keywords: "account bank card visa isracard debit deferred immediate day cibus cash savings payment method default archive bit paybox",
+      },
+      commitments: {
+        title: "Loans, debts, receivables and instalment purchases",
+        description: "Lenders and counterparties · fixed or variable rates · Prime + margin · schedules and expected ends",
+        keywords: "loan mortgage debt receivable lent friend instalments payments rate prime margin fixed variable lender counterparty end archive",
+      },
+      recurring: {
+        title: "Recurring operations",
+        description: "Forecast rules: frequency, expected amount, dates, account, category",
+        keywords: "recurring subscription rent salary forecast frequency weekly monthly quarterly yearly interval occurrence rule",
       },
       favorites: {
         title: "Entry favourites",
@@ -634,4 +645,5 @@ export const en = {
     methodReactivated: "Method reactivated",
   },
   ...enTransactions,
+  ...enPlanning,
 } as const satisfies V1Messages;

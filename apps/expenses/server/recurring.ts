@@ -15,7 +15,7 @@ import "server-only";
 import { and, asc, between, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { recurringOccurrences, recurringRuleVersions, recurringRules, transactionAllocations, transactions } from "@/db/fin";
+import { merchants, recurringOccurrences, recurringRuleVersions, recurringRules, transactionAllocations, transactions } from "@/db/fin";
 import { type IsoDate, addDays, compareDates, isIsoDate, monthOf } from "@/domain/dates";
 import { type EntryDraft, emptyDraft, formatInput } from "@/domain/entry";
 import { FREQUENCIES } from "@/domain/recurrence";
@@ -36,7 +36,7 @@ import {
 } from "@/domain/occurrences";
 
 import { type Ctx, type Executor, type FinDb, ServiceError, audit, inTransaction } from "./core";
-import { insertEntry } from "./entry";
+import { type EntryInput, entryInput, insertEntry } from "./entry";
 
 const date = z.string().refine(isIsoDate, "date");
 const id = z.uuid();
@@ -613,5 +613,67 @@ export async function adjustOccurrence(db: FinDb, ctx: Ctx, raw: z.input<typeof 
     }
     await audit(tx, ctx, { entity: "recurring_rule", entityId: input.ruleId, action: "adjust-occurrence", before: row, after, months: [monthOf(input.dueDate)] });
     return after;
+  });
+}
+
+/**
+ * Quick add with « Récurrence »: the operation is created, then a rule
+ * starting at its date whose first occurrence is already confirmed by it —
+ * all in one database transaction. Later occurrences are only expected.
+ */
+export async function createEntryWithRule(
+  db: FinDb,
+  ctx: Ctx,
+  raw: EntryInput,
+  today: IsoDate,
+  frequency: "w1" | "m1" | "m2" | "m3" | "y1",
+  fallbackName: string,
+) {
+  const parsed = entryInput.safeParse(raw);
+  if (!parsed.success) throw new ServiceError("invalid", parsed.error.issues[0]?.path.join(".") || "entry");
+  if (!(RECURRING_KINDS as readonly string[]).includes(parsed.data.draft.kind)) throw new ServiceError("invalid", "kind");
+  return inTransaction(db, async (tx) => {
+    const r = await insertEntry(tx, ctx, parsed.data, today);
+    const t = r.transaction.transaction;
+    const kind = parsed.data.draft.kind as RecurringKind;
+    const payment: RuleVersion["payment"] = t.cardId
+      ? { kind: "card", accountId: null, cardId: t.cardId, methodId: null }
+      : t.paymentMethodId
+        ? { kind: "pm", accountId: null, cardId: null, methodId: t.paymentMethodId }
+        : kind === "expense" && t.method === "cash"
+          ? { kind: "cash", accountId: null, cardId: null, methodId: null }
+          : kind === "expense" && t.method === "cibus"
+            ? { kind: "cibus", accountId: null, cardId: null, methodId: null }
+            : { kind: "account", accountId: t.accountId, cardId: null, methodId: null };
+    const [m] = t.merchantId ? await tx.select({ name: merchants.name }).from(merchants).where(and(eq(merchants.ownerId, ctx.ownerId), eq(merchants.id, t.merchantId))) : [];
+    const name = (m?.name ?? fallbackName).slice(0, 80);
+    const cats = [...new Set(r.transaction.allocations.map((a) => a.categoryId))];
+    const [rule] = await tx.insert(recurringRules).values({ ownerId: ctx.ownerId, name }).returning();
+    const [v] = await tx
+      .insert(recurringRuleVersions)
+      .values({
+        ownerId: ctx.ownerId,
+        ruleId: rule!.id,
+        effectiveDate: t.date,
+        ...versionValues({
+          kind,
+          amount: t.amount,
+          amountKnown: true,
+          frequency,
+          every: 1,
+          unit: "month",
+          day: frequency === "w1" ? null : Number(t.date.slice(8)),
+          anchor: t.date,
+          categoryId: kind === "loan_pay" || cats.length !== 1 ? null : (cats[0] ?? null),
+          merchantId: t.merchantId,
+          payment,
+          commitmentId: t.commitmentId,
+        }),
+      })
+      .returning();
+    const occurrence = await decide(tx, ctx, rule!.id, t.date, { resolution: "confirmed", how: "created", transactionId: t.id, resolvedAt: new Date() });
+    if (!t.recurring) await tx.update(transactions).set({ recurring: true }).where(eq(transactions.id, t.id));
+    await audit(tx, ctx, { entity: "recurring_rule", entityId: rule!.id, action: "create", after: { rule, version: v, occurrence }, months: [monthOf(t.date)] });
+    return r;
   });
 }

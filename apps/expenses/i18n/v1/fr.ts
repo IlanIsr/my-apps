@@ -1,3 +1,4 @@
+import { frPlanning } from "./fr-planning";
 import { frTransactions } from "./fr-transactions";
 import type { V1Messages } from "./messages";
 
@@ -130,6 +131,16 @@ export const fr = {
         title: "Comptes, cartes et moyens de paiement",
         description: "Comptes courants, espèces, épargne, Cibus · cartes à débit immédiat ou différé · moyens de paiement par défaut",
         keywords: "compte banque carte visa isracard debit differe immediat jour cibus especes epargne moyen de paiement defaut archiver bit paybox",
+      },
+      commitments: {
+        title: "Prêts, dettes, créances et achats échelonnés",
+        description: "Prêteurs et contreparties · taux fixes ou variables · Prime + marge · échéances et fins prévues",
+        keywords: "pret emprunt hypotheque dette creance pret a un ami echelonne paiements taux prime marge fixe variable preteur contrepartie fin prevue archiver",
+      },
+      recurring: {
+        title: "Opérations récurrentes",
+        description: "Règles de prévision : fréquence, montant attendu, dates, compte, catégorie",
+        keywords: "recurrent recurrence abonnement loyer salaire prevision frequence hebdomadaire mensuel trimestriel annuel intervalle echeance regle",
       },
       favorites: {
         title: "Favoris de saisie",
@@ -634,4 +645,5 @@ export const fr = {
     methodReactivated: "Moyen réactivé",
   },
   ...frTransactions,
+  ...frPlanning,
 } as const satisfies V1Messages;

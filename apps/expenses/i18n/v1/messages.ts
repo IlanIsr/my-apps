@@ -18,6 +18,10 @@ import type { FavoritesTexts } from "@/app/(v1)/settings/_components/FavoritesVi
 import type { ViewsTexts } from "@/app/(v1)/settings/_components/ViewsView";
 import type { QuickAddTexts } from "@/app/(v1)/transactions/_components/QuickAdd";
 import type { RegisterTexts } from "@/app/(v1)/transactions/_components/RegisterView";
+import type { RulesTexts } from "@/app/(v1)/settings/_components/RulesView";
+import type { CommitmentSettingsTexts, FinanceTexts } from "@/app/(v1)/statistics/finances/_components/texts";
+import type { FrequencyTexts } from "@/app/(v1)/transactions/planned/_components/labels";
+import type { PlannedTexts } from "@/app/(v1)/transactions/planned/_components/PlannedView";
 
 export interface V1Messages {
   shell: ShellTexts;
@@ -34,4 +38,8 @@ export interface V1Messages {
   favorites: FavoritesTexts;
   views: ViewsTexts;
   bulkPage: BulkPageTexts;
+  finance: FinanceTexts;
+  planned: { page: PlannedTexts; frequency: FrequencyTexts };
+  rules: RulesTexts;
+  commitmentSettings: CommitmentSettingsTexts;
 }

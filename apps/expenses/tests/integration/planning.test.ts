@@ -34,6 +34,7 @@ import {
   ignoreOccurrence,
   matchOccurrence,
   occurrenceCandidates,
+  createEntryWithRule,
   plannedOccurrences,
   reopenOccurrence,
   updateRule,
@@ -61,7 +62,11 @@ async function setup() {
   return { ctx, cat, bank, wallet, visa };
 }
 
-const withoutDate = <T extends { effectiveDate: string }>({ effectiveDate: _d, ...rest }: T) => rest;
+const withoutDate = <T extends { effectiveDate: string }>(v: T): Omit<T, "effectiveDate"> => {
+  const copy: Partial<T> = { ...v };
+  delete copy.effectiveDate;
+  return copy as Omit<T, "effectiveDate">;
+};
 const draft = (over: Partial<EntryDraft>): EntryDraft => ({ ...emptyDraft("expense", today, "cash"), ...over });
 const rejects = async (p: Promise<unknown>, code: string) => {
   const e = await p.then(
@@ -380,5 +385,22 @@ describe("recurring rules and occurrences", () => {
     const other = ctxOf(newOwner());
     await rejects(ignoreOccurrence(db, other, { ruleId: r.id, dueDate: "2026-12-01" }, today), "not-found");
     await expect(db.insert(recurringOccurrences).values({ ownerId: other.ownerId, ruleId: r.id, dueDate: "2026-12-01", resolution: "ignored" })).rejects.toThrow();
+  });
+
+  it("quick add with a recurrence: the transaction, its rule and the first occurrence confirmed by it, atomically", async () => {
+    const s = await setup();
+    const r = await createEntryWithRule(db, s.ctx, { draft: draft({ amount: "54,90", categoryId: s.cat("leisure"), payment: `bank:${s.bank.id}`, date: "2026-11-05" }), merchantName: "Netflix" }, today, "m1", "—");
+    const p = await plannedOccurrences(db, s.ctx, "2026-11-01", "2026-12-31", today);
+    expect(p.map((o) => [o.ruleName, o.dueDate, o.state, o.transactionId])).toEqual([
+      ["Netflix", "2026-11-05", "confirmed", r.transaction.transaction.id],
+      ["Netflix", "2026-12-05", "upcoming", null],
+    ]);
+    expect(p[1]!.payment).toEqual({ kind: "account", accountId: s.bank.id, cardId: null, methodId: null });
+    const [t] = await db.select().from(transactions).where(eq(transactions.id, r.transaction.transaction.id));
+    expect(t).toMatchObject({ recurring: true, method: "bank", accountId: s.bank.id });
+    // an invalid entry creates nothing at all
+    const before = (await db.select().from(recurringOccurrences).where(eq(recurringOccurrences.ownerId, s.ctx.ownerId))).length;
+    await expect(createEntryWithRule(db, s.ctx, { draft: draft({ amount: "", categoryId: s.cat("leisure") }), merchantName: null }, today, "m1", "x")).rejects.toBeInstanceOf(ServiceError);
+    expect(await db.select().from(recurringOccurrences).where(eq(recurringOccurrences.ownerId, s.ctx.ownerId))).toHaveLength(before);
   });
 });

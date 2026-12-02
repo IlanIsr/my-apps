@@ -1,3 +1,4 @@
+import { hePlanning } from "./he-planning";
 import { heTransactions } from "./he-transactions";
 import type { V1Messages } from "./messages";
 
@@ -130,6 +131,16 @@ export const he = {
         title: "חשבונות, כרטיסים ואמצעי תשלום",
         description: "חשבונות עו״ש, מזומן, חיסכון, סיבוס · כרטיסים בחיוב מיידי או נדחה · אמצעי תשלום ברירת מחדל",
         keywords: "חשבון בנק כרטיס ויזה ישראכרט חיוב נדחה מיידי יום סיבוס מזומן חיסכון אמצעי תשלום ברירת מחדל ארכיון ביט פייבוקס",
+      },
+      commitments: {
+        title: "הלוואות, חובות, חובות לקבל ותשלומים",
+        description: "מלווים וצדדים נגדיים · ריבית קבועה או משתנה · פריים + מרווח · לוחות תשלומים וסיום צפוי",
+        keywords: "הלוואה משכנתא חוב חוב לקבל תשלומים ריבית פריים מרווח קבועה משתנה מלווה סיום ארכיון",
+      },
+      recurring: {
+        title: "פעולות חוזרות",
+        description: "כללי תחזית: תדירות, סכום צפוי, תאריכים, חשבון, קטגוריה",
+        keywords: "חוזר מנוי שכירות משכורת תחזית תדירות שבועי חודשי רבעוני שנתי מרווח מועד כלל",
       },
       favorites: {
         title: "מועדפי הזנה",
@@ -634,4 +645,5 @@ export const he = {
     methodReactivated: "האמצעי הופעל מחדש",
   },
   ...heTransactions,
+  ...hePlanning,
 } as const satisfies V1Messages;

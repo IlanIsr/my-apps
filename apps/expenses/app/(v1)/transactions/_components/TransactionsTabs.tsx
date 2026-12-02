@@ -12,7 +12,7 @@ export interface TransactionsTabsTexts {
   imports: string;
 }
 
-export function TransactionsTabs({ t }: { t: TransactionsTabsTexts }) {
+export function TransactionsTabs({ t, awaiting = 0 }: { t: TransactionsTabsTexts; awaiting?: number }) {
   const path = usePathname();
   const tabs = [
     { href: "/transactions", label: t.register, active: path === "/transactions" },
@@ -25,6 +25,7 @@ export function TransactionsTabs({ t }: { t: TransactionsTabsTexts }) {
         {tabs.map((x) => (
           <Link key={x.href} href={x.href} className="ex-subtab" aria-current={x.active ? "page" : undefined} aria-selected={x.active}>
             {x.label}
+            {x.href === "/transactions/planned" && awaiting > 0 ? <span className="ex-count ex-count--warning" style={{ marginInlineStart: 6 }}>{awaiting}</span> : null}
           </Link>
         ))}
       </nav>
