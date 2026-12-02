@@ -58,7 +58,7 @@ export const enPlanning = {
       unknownExcluded: (n) => `${n} without a known date, not counted`,
       reliability: { complete: "Complete", partial: "Partial", unreliable: "Unreliable" },
       complete: "Complete estimate: statements covered, debit dates and accounts known. The declared balance remains the reference.",
-      gapsTitle: (r) => `${r.charAt(0).toUpperCase()}${r.slice(1)} estimate · missing information`,
+      gapsTitle: (r) => `${{ complete: "Complete", partial: "Partial", unreliable: "Unreliable" }[r]} estimate · missing information`,
       gaps: {
         "unknown-date": (n) => ({ title: `${plural(n, "operation", "operations")} without a known debit date`, text: "They may have been debited since the declaration: not counted, their effect is not assumed to be zero." }),
         unconfirmed: (n) => ({ title: `${plural(n, "expected debit", "expected debits")} not confirmed`, text: "Their date has passed but the debit is not confirmed: not counted." }),
@@ -147,7 +147,7 @@ export const enPlanning = {
     loan: {
       variable: "Variable rate",
       fixed: "Fixed rate",
-      sub: (l, since, end) => `${l} · since ${since} · expected end ${end}`,
+      sub: (l, since, end) => [l, since ? `since ${since}` : null, end ? `expected end ${end}` : null].filter(Boolean).join(" · "),
       edit: "Edit",
       reconcile: "Reconcile the outstanding",
       repay: "Record a repayment",
@@ -645,6 +645,7 @@ export const enPlanning = {
         effective: "Effective date after the rule's start",
         payment: "Choose an account or a payment method",
         commitment: "Choose the commitment",
+        category: "Choose a category",
       },
     },
   },

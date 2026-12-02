@@ -66,7 +66,7 @@ export default async function CommitmentsSettingsPage({ searchParams }: { search
         </span>
         <ShowArchived on={showArchived} label={f.commitments.showArchived} />
       </div>
-      <Section id="set:c-loans" title={f.commitments.loans} icon={Landmark} summary={f.commitments.loansCount(loans.length)} flush>
+      <Section id="set:c-loans" title={f.commitments.loans} iconNode={<Landmark className="ex-ic ex-ic--sm" aria-hidden />} summary={f.commitments.loansCount(loans.length)} flush>
         <div className="ov-tablewrap">
           <table className="ex-table cm-table">
             <thead>
@@ -108,7 +108,7 @@ export default async function CommitmentsSettingsPage({ searchParams }: { search
           </table>
         </div>
       </Section>
-      <Section id="set:c-prime" title={t.prime} icon={Percent} summary={primes.length ? `Prime ${pct([...primes].sort((a, b) => (a.effectiveDate < b.effectiveDate ? 1 : -1))[0]!.rate)}` : "—"} flush>
+      <Section id="set:c-prime" title={t.prime} iconNode={<Percent className="ex-ic ex-ic--sm" aria-hidden />} summary={primes.length ? `Prime ${pct([...primes].sort((a, b) => (a.effectiveDate < b.effectiveDate ? 1 : -1))[0]!.rate)}` : "—"} flush>
         <div style={{ padding: "12px 16px" }} className="ex-subtle">
           {t.primeText}
         </div>
@@ -142,7 +142,7 @@ export default async function CommitmentsSettingsPage({ searchParams }: { search
           <PrimeButton x={x} label={f.loan.newPrime} />
         </div>
       </Section>
-      <Section id="set:c-debts" title={f.commitments.debts} icon={Handshake} summary={f.commitments.debtsCount(debts.length)} flush>
+      <Section id="set:c-debts" title={f.commitments.debts} iconNode={<Handshake className="ex-ic ex-ic--sm" aria-hidden />} summary={f.commitments.debtsCount(debts.length)} flush>
         <div className="ov-tablewrap">
           <table className="ex-table cm-table">
             <thead>
@@ -180,7 +180,7 @@ export default async function CommitmentsSettingsPage({ searchParams }: { search
           </table>
         </div>
       </Section>
-      <Section id="set:c-inst" title={f.commitments.installments} icon={CalendarRange} summary={f.commitments.installmentsCount(plans.length)} flush>
+      <Section id="set:c-inst" title={f.commitments.installments} iconNode={<CalendarRange className="ex-ic ex-ic--sm" aria-hidden />} summary={f.commitments.installmentsCount(plans.length)} flush>
         <div className="ov-tablewrap">
           <table className="ex-table cm-table">
             <thead>
@@ -218,7 +218,7 @@ export default async function CommitmentsSettingsPage({ searchParams }: { search
           {f.installment.ruleText}
         </div>
       </Section>
-      <Section id="set:c-who" title={t.people} icon={Users} summary={String(people.size)} defaultClosed flush>
+      <Section id="set:c-who" title={t.people} iconNode={<Users className="ex-ic ex-ic--sm" aria-hidden />} summary={String(people.size)} defaultClosed flush>
         <div className="ov-tablewrap">
           <table className="ex-table cm-table">
             <tbody>

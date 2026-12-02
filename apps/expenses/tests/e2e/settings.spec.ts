@@ -210,13 +210,16 @@ test.describe("desktop", () => {
     await dialog.getByLabel("Numéro (4 derniers chiffres)").fill("12345678");
     await dialog.getByRole("button", { name: "Créer le compte" }).click();
     await expect(dialog).toBeHidden();
-    expect(await sql`select name, institution, number_last4, liquid from fin.accounts where owner_id = ${owner()}`).toEqual([
+    expect(await sql`select name, institution, number_last4, liquid from fin.accounts where owner_id = ${owner()} and name not like 'P4 %' and name not like 'E2E %' order by created_at`).toEqual([
       { name: "Banque Leumi", institution: "Leumi", number_last4: "1234", liquid: true },
     ]);
 
     await page.getByRole("button", { name: "Nouvelle carte" }).click();
     dialog = page.getByRole("dialog");
     await dialog.getByLabel("Nom").fill("Visa");
+    // other journeys may have added accounts first: attach the card to this one explicitly
+    await dialog.getByRole("button", { name: /Compte débité$/ }).click();
+    await page.getByRole("option", { name: "Banque Leumi", exact: true }).click();
     await dialog.getByLabel("4 derniers chiffres").fill("4821");
     await dialog.getByLabel("Jour de débit").fill("32");
     await dialog.getByRole("button", { name: "Ajouter la carte" }).click();
@@ -225,7 +228,7 @@ test.describe("desktop", () => {
     await dialog.getByRole("button", { name: "Ajouter la carte" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText("Différé · le 10 du mois suivant").first()).toBeVisible();
-    expect(await sql`select c.last4, v.debit_type, v.debit_day from fin.cards c join fin.card_config_versions v on v.card_id = c.id where c.owner_id = ${owner()}`).toEqual([
+    expect(await sql`select c.last4, v.debit_type, v.debit_day from fin.cards c join fin.card_config_versions v on v.card_id = c.id where c.owner_id = ${owner()} and c.name = 'Visa'`).toEqual([
       { last4: "4821", debit_type: "deferred", debit_day: 10 },
     ]);
 

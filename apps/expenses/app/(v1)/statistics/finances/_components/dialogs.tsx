@@ -32,10 +32,9 @@ import {
   updateCommitmentAction,
 } from "../actions";
 import { MoneyInput, agorotOf, useRun } from "./kit";
-import type { FinanceTexts } from "./texts";
+import { usePlanningTexts } from "../../../_ui/planning-texts";
 
 export interface Ctx {
-  t: FinanceTexts;
   c: CommonTexts;
   fig: FigureTexts;
   today: string;
@@ -48,7 +47,8 @@ const fmtInput = (agorot: number) => (agorot / 100).toFixed(2).replace(".", ",")
 // ── loan repayment ──────────────────────────────────────────────────────────
 
 export function LoanPayButton({ loan, x }: { loan: { id: string; name: string; accountId: string | null; outstanding: number | null; monthly: number | null }; x: Ctx }) {
-  const k = x.t.dialogs.loanPay;
+  const t = usePlanningTexts().finance;
+  const k = t.dialogs.loanPay;
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<"monthly" | "early">("monthly");
   const [f, setF] = useState({ date: x.today, total: "", p: "", i: "", fee: "", account: loan.accountId ?? "" });
@@ -80,7 +80,7 @@ export function LoanPayButton({ loan, x }: { loan: { id: string; name: string; a
   return (
     <>
       <Button variant="primary" size="sm" icon={<Plus className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => setOpen(true)}>
-        {x.t.loan.repay}
+        {t.loan.repay}
       </Button>
       <ConfirmDialog
         isOpen={open}
@@ -115,7 +115,7 @@ export function LoanPayButton({ loan, x }: { loan: { id: string; name: string; a
           aria-label={k.monthly}
         />
         <div className="cm-form">
-          <Field label={k.date} error={tried && f.date > x.today ? x.t.dialogs.dateInvalid : null}>
+          <Field label={k.date} error={tried && f.date > x.today ? t.dialogs.dateInvalid : null}>
             <TextInput type="date" value={f.date} max={x.today} onChange={(v) => setF({ ...f, date: v })} />
           </Field>
           <Field label={k.debited} optional={x.c.optional} help={k.debitedHelp}>
@@ -130,8 +130,8 @@ export function LoanPayButton({ loan, x }: { loan: { id: string; name: string; a
           <Field label={k.fees}>
             <MoneyInput value={f.fee} onChange={(v) => setF({ ...f, fee: v })} label={k.fees} />
           </Field>
-          <Field label={x.t.dialogs.loan.account} error={tried && !f.account ? x.t.dialogs.required : null}>
-            <Select value={f.account} onChange={(v) => setF({ ...f, account: v })} aria-label={x.t.dialogs.loan.account} options={x.accounts.map((a) => ({ key: a.id, label: a.name }))} />
+          <Field label={t.dialogs.loan.account} error={tried && !f.account ? t.dialogs.required : null}>
+            <Select value={f.account} onChange={(v) => setF({ ...f, account: v })} aria-label={t.dialogs.loan.account} options={x.accounts.map((a) => ({ key: a.id, label: a.name }))} />
           </Field>
         </div>
         <div className="ex-row">
@@ -161,9 +161,10 @@ export function OutstandingButton({
   kind: "statement" | "confirmation";
   x: Ctx;
 }) {
+  const t = usePlanningTexts().finance;
   const loan = kind === "statement";
-  const k = x.t.dialogs.reconcile;
-  const kc = x.t.dialogs.debtConfirm;
+  const k = t.dialogs.reconcile;
+  const kc = t.dialogs.debtConfirm;
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ date: x.today, amount: "", reason: "", source: "" });
   const [tried, setTried] = useState(false);
@@ -184,7 +185,7 @@ export function OutstandingButton({
   return (
     <>
       <Button variant="secondary" size="sm" icon={<Scale className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => setOpen(true)}>
-        {loan ? x.t.loan.reconcile : x.t.debt.confirm}
+        {loan ? t.loan.reconcile : t.debt.confirm}
       </Button>
       <ConfirmDialog
         isOpen={open}
@@ -206,7 +207,7 @@ export function OutstandingButton({
         }
       >
         <div className="cm-form">
-          <Field label={loan ? k.date : kc.date} error={tried && f.date > x.today ? x.t.dialogs.dateInvalid : null}>
+          <Field label={loan ? k.date : kc.date} error={tried && f.date > x.today ? t.dialogs.dateInvalid : null}>
             <TextInput type="date" value={f.date} max={x.today} onChange={(v) => setF({ ...f, date: v })} />
           </Field>
           <Field label={loan ? k.amount : kc.amount} error={tried && value === null ? k.amountRequired : null}>
@@ -252,7 +253,8 @@ export function OutstandingButton({
 // ── Prime ───────────────────────────────────────────────────────────────────
 
 export function PrimeButton({ x, label }: { x: Ctx; label?: string }) {
-  const k = x.t.dialogs.prime;
+  const t = usePlanningTexts().finance;
+  const k = t.dialogs.prime;
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ value: "", from: x.today, note: "" });
   const [tried, setTried] = useState(false);
@@ -278,7 +280,7 @@ export function PrimeButton({ x, label }: { x: Ctx; label?: string }) {
   return (
     <>
       <Button variant="secondary" size="sm" icon={<Plus className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => setOpen(true)}>
-        {label ?? x.t.loan.newPrime}
+        {label ?? t.loan.newPrime}
       </Button>
       <ConfirmDialog
         isOpen={open}
@@ -319,7 +321,8 @@ export function PrimeButton({ x, label }: { x: Ctx; label?: string }) {
 // ── rate terms ──────────────────────────────────────────────────────────────
 
 export function TermsButton({ loanId, x }: { loanId: string; x: Ctx }) {
-  const k = x.t.dialogs.terms;
+  const t = usePlanningTexts().finance;
+  const k = t.dialogs.terms;
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ from: x.today, kind: "variable" as "variable" | "fixed", rate: "", reason: "" });
   const [tried, setTried] = useState(false);
@@ -333,7 +336,7 @@ export function TermsButton({ loanId, x }: { loanId: string; x: Ctx }) {
   return (
     <>
       <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
-        {x.t.loan.changeTerms}
+        {t.loan.changeTerms}
       </Button>
       <ConfirmDialog
         isOpen={open}
@@ -392,7 +395,8 @@ export interface LoanEditable {
 }
 
 export function LoanFormButton({ loan, x }: { loan?: LoanEditable; x: Ctx }) {
-  const k = x.t.dialogs.loan;
+  const t = usePlanningTexts().finance;
+  const k = t.dialogs.loan;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const init = () => ({
@@ -457,14 +461,14 @@ export function LoanFormButton({ loan, x }: { loan?: LoanEditable; x: Ctx }) {
           setOpen(true);
         }}
       >
-        {loan ? x.t.loan.edit : x.t.commitments.newLoan}
+        {loan ? t.loan.edit : t.commitments.newLoan}
       </Button>
       <ConfirmDialog isOpen={open} onClose={close} title={loan ? k.editTitle : k.newTitle} confirmLabel={k.save} cancelLabel={x.c.cancel} error={error} onConfirm={save}>
         <div className="cm-form">
-          <Field label={k.name} error={tried && !f.name.trim() ? x.t.dialogs.required : null}>
+          <Field label={k.name} error={tried && !f.name.trim() ? t.dialogs.required : null}>
             <TextInput value={f.name} onChange={(v) => setF({ ...f, name: v })} maxLength={80} invalid={tried && !f.name.trim()} />
           </Field>
-          <Field label={k.lender} error={tried && !f.lender.trim() ? x.t.dialogs.required : null}>
+          <Field label={k.lender} error={tried && !f.lender.trim() ? t.dialogs.required : null}>
             <TextInput value={f.lender} onChange={(v) => setF({ ...f, lender: v })} maxLength={80} invalid={tried && !f.lender.trim()} />
           </Field>
           <Field label={k.initial} optional={x.c.optional}>
@@ -476,7 +480,7 @@ export function LoanFormButton({ loan, x }: { loan?: LoanEditable; x: Ctx }) {
           <Field label={k.start} optional={x.c.optional}>
             <TextInput type="date" value={f.start} onChange={(v) => setF({ ...f, start: v })} />
           </Field>
-          <Field label={k.end} optional={x.c.optional} error={tried && endErr ? x.t.dialogs.dateInvalid : null}>
+          <Field label={k.end} optional={x.c.optional} error={tried && endErr ? t.dialogs.dateInvalid : null}>
             <TextInput type="date" value={f.end} onChange={(v) => setF({ ...f, end: v })} />
           </Field>
           <Field label={k.account}>
@@ -489,19 +493,19 @@ export function LoanFormButton({ loan, x }: { loan?: LoanEditable; x: Ctx }) {
                   value={f.kind}
                   onChange={(v) => setF({ ...f, kind: v })}
                   options={[
-                    { value: "variable", label: x.t.loan.variable },
-                    { value: "fixed", label: x.t.loan.fixed },
+                    { value: "variable", label: t.loan.variable },
+                    { value: "fixed", label: t.loan.fixed },
                   ]}
                   aria-label={k.rateKind}
                 />
               </Field>
-              <Field label={f.kind === "fixed" ? k.fixedRate : k.margin} error={tried && rate === null ? x.t.dialogs.terms.invalid : null}>
+              <Field label={f.kind === "fixed" ? k.fixedRate : k.margin} error={tried && rate === null ? t.dialogs.terms.invalid : null}>
                 <TextInput value={f.rate} onChange={(v) => setF({ ...f, rate: v })} inputMode="decimal" invalid={tried && rate === null} />
               </Field>
-              <Field label={k.outstanding} help={k.outstandingHelp} error={tried && out === null ? x.t.dialogs.amountRequired : null}>
+              <Field label={k.outstanding} help={k.outstandingHelp} error={tried && out === null ? t.dialogs.amountRequired : null}>
                 <MoneyInput value={f.out} onChange={(v) => setF({ ...f, out: v })} label={k.outstanding} invalid={tried && out === null} />
               </Field>
-              <Field label={k.outstandingDate} error={tried && f.outDate > x.today ? x.t.dialogs.dateInvalid : null}>
+              <Field label={k.outstandingDate} error={tried && f.outDate > x.today ? t.dialogs.dateInvalid : null}>
                 <TextInput type="date" value={f.outDate} max={x.today} onChange={(v) => setF({ ...f, outDate: v })} />
               </Field>
               <Field label={k.outstandingSource} optional={x.c.optional}>
@@ -519,7 +523,8 @@ export function LoanFormButton({ loan, x }: { loan?: LoanEditable; x: Ctx }) {
 // ── personal debts and receivables ──────────────────────────────────────────
 
 export function DebtNewButton({ x }: { x: Ctx }) {
-  const k = x.t.dialogs.debtNew;
+  const t = usePlanningTexts().finance;
+  const k = t.dialogs.debtNew;
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ dir: "owe" as "owe" | "owed", who: "", amount: "", date: x.today, account: x.accounts[0]?.id ?? "", plan: "", end: "" });
@@ -548,7 +553,7 @@ export function DebtNewButton({ x }: { x: Ctx }) {
   return (
     <>
       <Button variant="primary" size="sm" icon={<Plus className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => setOpen(true)}>
-        {x.t.commitments.newDebt}
+        {t.commitments.newDebt}
       </Button>
       <ConfirmDialog
         isOpen={open}
@@ -574,22 +579,22 @@ export function DebtNewButton({ x }: { x: Ctx }) {
           aria-label={k.title}
         />
         <div className="cm-form">
-          <Field label={k.who} error={tried && !f.who.trim() ? x.t.dialogs.required : null}>
+          <Field label={k.who} error={tried && !f.who.trim() ? t.dialogs.required : null}>
             <TextInput value={f.who} onChange={(v) => setF({ ...f, who: v })} maxLength={120} invalid={tried && !f.who.trim()} />
           </Field>
-          <Field label={k.amount} error={tried && value === null ? x.t.dialogs.amountRequired : null}>
+          <Field label={k.amount} error={tried && value === null ? t.dialogs.amountRequired : null}>
             <MoneyInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} label={k.amount} invalid={tried && value === null} />
           </Field>
           <Field label={k.date}>
             <TextInput type="date" value={f.date} max={x.today} onChange={(v) => setF({ ...f, date: v })} />
           </Field>
-          <Field label={k.account} error={tried && !f.account ? x.t.dialogs.required : null}>
+          <Field label={k.account} error={tried && !f.account ? t.dialogs.required : null}>
             <Select value={f.account} onChange={(v) => setF({ ...f, account: v })} aria-label={k.account} options={x.accounts.map((a) => ({ key: a.id, label: a.name }))} />
           </Field>
           <Field label={k.plan} optional={x.c.optional} help={k.planHelp}>
             <TextInput value={f.plan} onChange={(v) => setF({ ...f, plan: v })} placeholder={k.planPlaceholder} maxLength={200} />
           </Field>
-          <Field label={k.end} optional={x.c.optional} error={tried && f.end && f.end < f.date ? x.t.dialogs.dateInvalid : null}>
+          <Field label={k.end} optional={x.c.optional} error={tried && f.end && f.end < f.date ? t.dialogs.dateInvalid : null}>
             <TextInput type="date" value={f.end} onChange={(v) => setF({ ...f, end: v })} />
           </Field>
         </div>
@@ -599,7 +604,8 @@ export function DebtNewButton({ x }: { x: Ctx }) {
 }
 
 export function DebtPayButton({ debt, x }: { debt: { id: string; who: string; owe: boolean; outstanding: number | null; accountId: string | null }; x: Ctx }) {
-  const k = x.t.dialogs.debtPay;
+  const t = usePlanningTexts().finance;
+  const k = t.dialogs.debtPay;
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ amount: "", date: x.today, account: debt.accountId ?? x.accounts[0]?.id ?? "" });
   const [tried, setTried] = useState(false);
@@ -620,7 +626,7 @@ export function DebtPayButton({ debt, x }: { debt: { id: string; who: string; ow
   return (
     <>
       <Button variant="primary" size="sm" icon={<Plus className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => setOpen(true)}>
-        {debt.owe ? x.t.debt.repay : x.t.debt.received}
+        {debt.owe ? t.debt.repay : t.debt.received}
       </Button>
       <ConfirmDialog
         isOpen={open}
@@ -642,7 +648,7 @@ export function DebtPayButton({ debt, x }: { debt: { id: string; who: string; ow
         ]}
       >
         <div className="cm-form">
-          <Field label={k.amount} error={over ? k.exceeds : tried && value === null ? x.t.dialogs.amountRequired : null}>
+          <Field label={k.amount} error={over ? k.exceeds : tried && value === null ? t.dialogs.amountRequired : null}>
             <MoneyInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} label={k.amount} invalid={over || (tried && value === null)} autoFocus />
           </Field>
           <Field label={k.date}>
@@ -658,7 +664,8 @@ export function DebtPayButton({ debt, x }: { debt: { id: string; who: string; ow
 }
 
 export function DebtEditButton({ debt, x }: { debt: { id: string; revision: number; who: string; plan: string | null; end: string | null; start: string | null }; x: Ctx }) {
-  const k = x.t.dialogs.debtEdit;
+  const t = usePlanningTexts().finance;
+  const k = t.dialogs.debtEdit;
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ who: debt.who, plan: debt.plan ?? "", end: debt.end ?? "" });
   const [tried, setTried] = useState(false);
@@ -672,7 +679,7 @@ export function DebtEditButton({ debt, x }: { debt: { id: string; revision: numb
   return (
     <>
       <Button variant="ghost" size="sm" icon={<Pencil className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => setOpen(true)}>
-        {x.t.debt.edit}
+        {t.debt.edit}
       </Button>
       <ConfirmDialog
         isOpen={open}
@@ -689,14 +696,14 @@ export function DebtEditButton({ debt, x }: { debt: { id: string; revision: numb
         impact={[{ label: k.impactRepayments, note: <b>{k.impactRepaymentsNote}</b> }]}
       >
         <div className="cm-form">
-          <Field label={k.who} error={tried && !f.who.trim() ? x.t.dialogs.required : null}>
+          <Field label={k.who} error={tried && !f.who.trim() ? t.dialogs.required : null}>
             <TextInput value={f.who} onChange={(v) => setF({ ...f, who: v })} maxLength={80} />
           </Field>
-          <Field label={k.end} optional={x.c.optional} error={tried && endErr ? x.t.dialogs.dateInvalid : null}>
+          <Field label={k.end} optional={x.c.optional} error={tried && endErr ? t.dialogs.dateInvalid : null}>
             <TextInput type="date" value={f.end} onChange={(v) => setF({ ...f, end: v })} />
           </Field>
-          <Field label={k.plan} optional={x.c.optional} help={x.t.dialogs.debtNew.planHelp}>
-            <TextInput value={f.plan} onChange={(v) => setF({ ...f, plan: v })} placeholder={x.t.dialogs.debtNew.planPlaceholder} maxLength={200} />
+          <Field label={k.plan} optional={x.c.optional} help={t.dialogs.debtNew.planHelp}>
+            <TextInput value={f.plan} onChange={(v) => setF({ ...f, plan: v })} placeholder={t.dialogs.debtNew.planPlaceholder} maxLength={200} />
           </Field>
         </div>
       </ConfirmDialog>
@@ -707,19 +714,20 @@ export function DebtEditButton({ debt, x }: { debt: { id: string; revision: numb
 // ── archive, instalment debit ───────────────────────────────────────────────
 
 export function ArchiveButton({ c, x }: { c: { id: string; name: string; archived: boolean; history: number; outstanding: number | null }; x: Ctx }) {
-  const k = x.t.dialogs.archive;
+  const t = usePlanningTexts().finance;
+  const k = t.dialogs.archive;
   const [open, setOpen] = useState(false);
   const { run, error, setError } = useRun(x.c);
   if (c.archived)
     return (
       <Button variant="ghost" size="sm" icon={<ArchiveRestore className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => void run(() => archiveCommitmentAction(c.id, false), k.restored)}>
-        {x.t.loan.restore}
+        {t.loan.restore}
       </Button>
     );
   return (
     <>
       <Button variant="ghost" size="sm" icon={<Archive className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => setOpen(true)}>
-        {x.t.loan.archive}
+        {t.loan.archive}
       </Button>
       <ConfirmDialog
         isOpen={open}
@@ -745,10 +753,11 @@ export function ArchiveButton({ c, x }: { c: { id: string; name: string; archive
 }
 
 export function MarkDebitedButton({ settlementId, x }: { settlementId: string; x: Ctx }) {
+  const t = usePlanningTexts().finance;
   const { run, pending } = useRun(x.c);
   return (
-    <Button variant="ghost" size="sm" disabled={pending} onClick={() => void run(() => confirmSettlementAction(settlementId), x.t.installment.marked)}>
-      {x.t.installment.markDebited}
+    <Button variant="ghost" size="sm" disabled={pending} onClick={() => void run(() => confirmSettlementAction(settlementId), t.installment.marked)}>
+      {t.installment.markDebited}
     </Button>
   );
 }

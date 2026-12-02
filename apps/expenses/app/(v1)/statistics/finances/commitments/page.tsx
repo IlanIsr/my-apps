@@ -10,7 +10,7 @@ import { Badge } from "../../../_ui/feedback";
 import { Amount } from "../../../_ui/privacy";
 import { Section } from "../../../_ui/Section";
 import { DebtNewButton, LoanFormButton } from "../_components/dialogs";
-import { PageHead } from "../_components/kit";
+import { PageHead } from "../_components/head";
 import { financeContext } from "../_components/load";
 import { ShowArchived } from "../_components/ShowArchived";
 
@@ -44,7 +44,7 @@ export default async function CommitmentsPage({ searchParams }: { searchParams: 
       <div className="ex-row" style={{ justifyContent: "flex-end", marginBottom: 8 }}>
         <ShowArchived on={showArchived} label={k.showArchived} />
       </div>
-      <Section id="fin:cm-loans" title={k.loans} icon={Landmark} summary={k.loansCount(loans.length)} flush>
+      <Section id="fin:cm-loans" title={k.loans} iconNode={<Landmark className="ex-ic ex-ic--sm" aria-hidden />} summary={k.loansCount(loans.length)} flush>
         {loans.length === 0 ? <div className="ex-subtle" style={{ padding: 16 }}>{k.empty}</div> : null}
         {loans.map((l) => (
           <Link key={l.id} href={`/statistics/finances/commitments/${l.id}`} className="ov-li">
@@ -76,7 +76,7 @@ export default async function CommitmentsPage({ searchParams }: { searchParams: 
           </Link>
         ))}
       </Section>
-      <Section id="fin:cm-debts" title={k.debts} icon={Handshake} summary={k.debtsCount(debts.length)} flush>
+      <Section id="fin:cm-debts" title={k.debts} iconNode={<Handshake className="ex-ic ex-ic--sm" aria-hidden />} summary={k.debtsCount(debts.length)} flush>
         {debts.length === 0 ? <div className="ex-subtle" style={{ padding: 16 }}>{k.empty}</div> : null}
         {debts.map((d) => {
           const owe = d.type === "debt";
@@ -108,7 +108,7 @@ export default async function CommitmentsPage({ searchParams }: { searchParams: 
           );
         })}
       </Section>
-      <Section id="fin:cm-inst" title={k.installments} icon={Split} summary={k.installmentsCount(plans.length)} flush>
+      <Section id="fin:cm-inst" title={k.installments} iconNode={<Split className="ex-ic ex-ic--sm" aria-hidden />} summary={k.installmentsCount(plans.length)} flush>
         {plans.length === 0 ? <div className="ex-subtle" style={{ padding: 16 }}>{k.empty}</div> : null}
         {plans.map((p) => (
           <Link key={p.id} href={`/statistics/finances/commitments/${p.id}`} className="ov-li">

@@ -11,7 +11,7 @@ import { Alert, Badge } from "../../../../_ui/feedback";
 import { Amount } from "../../../../_ui/privacy";
 import { Section } from "../../../../_ui/Section";
 import { ArchiveButton, DebtEditButton, DebtPayButton, LoanFormButton, LoanPayButton, MarkDebitedButton, OutstandingButton, PrimeButton, TermsButton } from "../../_components/dialogs";
-import { Kpi, PageHead } from "../../_components/kit";
+import { Kpi, PageHead } from "../../_components/head";
 import { financeContext } from "../../_components/load";
 
 const UUID = /^[0-9a-f-]{36}$/;
@@ -50,7 +50,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
               {archivedBadge}
             </>
           }
-          sub={L.sub(c.counterparty ?? "—", c.startDate ? day(c.startDate, true) : "—", c.expectedEndDate ? day(c.expectedEndDate, true) : "—")}
+          sub={L.sub(c.counterparty ?? "—", c.startDate ? day(c.startDate, true) : null, c.expectedEndDate ? day(c.expectedEndDate, true) : null)}
           actions={
             <>
               <LoanFormButton loan={{ ...c }} x={x} />
@@ -80,7 +80,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
           />
         </div>
         <div className="cm-grid">
-          <Section id="fin:ln-rep" title={L.repayments} icon={List} summary={L.repaymentsCount(c.repayments.length)} flush className="cm-span2">
+          <Section id="fin:ln-rep" title={L.repayments} iconNode={<List className="ex-ic ex-ic--sm" aria-hidden />} summary={L.repaymentsCount(c.repayments.length)} flush className="cm-span2">
             {c.repayments.length === 0 ? (
               <div className="ex-subtle" style={{ padding: 16 }}>
                 {L.noRepayment}
@@ -122,7 +122,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
               {L.repFoot}
             </div>
           </Section>
-          <Section id="fin:ln-bal" title={L.statements} icon={Scale} summary={L.statementsCount(c.balances.length)} flush>
+          <Section id="fin:ln-bal" title={L.statements} iconNode={<Scale className="ex-ic ex-ic--sm" aria-hidden />} summary={L.statementsCount(c.balances.length)} flush>
             <div className="ov-tablewrap">
               <table className="ex-table cm-table">
                 <thead>
@@ -149,7 +149,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
               </table>
             </div>
           </Section>
-          <Section id="fin:ln-rate" title={L.rate} icon={Percent} summary={pct(c.rate?.rate ?? null)}>
+          <Section id="fin:ln-rate" title={L.rate} iconNode={<Percent className="ex-ic ex-ic--sm" aria-hidden />} summary={pct(c.rate?.rate ?? null)}>
             <div className="ex-stack">
               <dl className="ov-dl">
                 <dt>{L.rateType}</dt>
@@ -200,7 +200,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
               </div>
             </div>
           </Section>
-          <Section id="fin:ln-proj" title={L.assumptions} icon={TrendingUp} summary={L.estimateTag} defaultClosed>
+          <Section id="fin:ln-proj" title={L.assumptions} iconNode={<TrendingUp className="ex-ic ex-ic--sm" aria-hidden />} summary={L.estimateTag} defaultClosed>
             <div className="ex-stack">
               <span className="ex-subtle" style={{ fontSize: 12 }}>
                 {L.assumptionsText}
@@ -275,7 +275,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
             <Alert severity="warning">{D.notConfirmed(fresh.ageDays ?? 0)}</Alert>
           </div>
         ) : null}
-        <Section id="fin:db-hist" title={D.movements} icon={List} summary={D.movementsCount(c.movements.length + c.balances.length)} flush>
+        <Section id="fin:db-hist" title={D.movements} iconNode={<List className="ex-ic ex-ic--sm" aria-hidden />} summary={D.movementsCount(c.movements.length + c.balances.length)} flush>
           {[
             ...c.movements.map((m) => ({ key: m.transactionId, date: m.date, label: D.kinds[m.kind] ?? m.kind, amount: m.kind === "borrowing" || m.kind === "lending" ? m.amount : -(m.principal ?? m.amount), note: null as string | null })),
             ...c.balances.filter((b) => b.gap).map((b) => ({ key: b.id, date: b.date, label: D.adjustment, amount: b.gap!, note: b.reason })),
@@ -314,7 +314,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
         <Kpi label={I.kpis.remaining} value={<Amount value={c.outstanding.amount} t={fig} />} meta={I.kpis.remainingMeta((sc?.count ?? 0) - settled)} />
         <Kpi label={I.kpis.fees} value={c.purchase?.feesTransactionId ? I.kpis.feesMeta : I.kpis.feesNone} />
       </div>
-      <Section id="fin:in-sched" title={I.schedule} icon={CalendarRange} summary={I.scheduleCount(settled, sc?.count ?? 0)} flush>
+      <Section id="fin:in-sched" title={I.schedule} iconNode={<CalendarRange className="ex-ic ex-ic--sm" aria-hidden />} summary={I.scheduleCount(settled, sc?.count ?? 0)} flush>
         <div className="ov-tablewrap">
           <table className="ex-table cm-table">
             <thead>
@@ -350,7 +350,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
         </div>
       </Section>
       {c.purchase ? (
-        <Section id="fin:in-pur" title={I.purchase} icon={ReceiptText} flush>
+        <Section id="fin:in-pur" title={I.purchase} iconNode={<ReceiptText className="ex-ic ex-ic--sm" aria-hidden />} flush>
           <div className="ov-li">
             <span className="ov-li__main">
               <span className="ov-li__t">{c.name}</span>

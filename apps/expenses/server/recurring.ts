@@ -70,6 +70,11 @@ export const versionInput = z
 
 export const ruleInput = z.object({ name: z.string().trim().min(1).max(80), endDate: date.nullable(), version: versionInput }).strict();
 
+/** A confirmed occurrence becomes a transaction: expenses and income need their category, like any entry. */
+function checkTemplate(v: z.output<typeof versionInput>) {
+  if ((v.kind === "expense" || v.kind === "income") && !v.categoryId) throw new ServiceError("invalid", "categoryId");
+}
+
 type VersionInput = z.output<typeof versionInput>;
 
 function versionValues(v: VersionInput) {
@@ -168,6 +173,7 @@ async function loadRule(db: Executor, ctx: Ctx, rid: string): Promise<RuleData> 
 
 export async function createRule(db: FinDb, ctx: Ctx, raw: z.input<typeof ruleInput>) {
   const input = parse(ruleInput, raw);
+  checkTemplate(input.version);
   if (input.endDate && compareDates(input.endDate, input.version.anchor) < 0) throw new ServiceError("invalid", "endDate");
   return inTransaction(db, async (tx) => {
     const [row] = await tx.insert(recurringRules).values({ ownerId: ctx.ownerId, name: input.name, endDate: input.endDate }).returning();
@@ -192,6 +198,7 @@ export const ruleUpdate = z
 /** Renames, sets the end, or adds a version from an effective date (same date = that version replaced). Stale revisions are refused. */
 export async function updateRule(db: FinDb, ctx: Ctx, rid: string, expectedRevision: number, raw: z.input<typeof ruleUpdate>) {
   const input = parse(ruleUpdate, raw);
+  if (input.version) checkTemplate(input.version.template);
   return inTransaction(db, async (tx) => {
     const [before] = await tx.select().from(recurringRules).where(and(eq(recurringRules.ownerId, ctx.ownerId), eq(recurringRules.id, rid))).for("update");
     if (!before) throw new ServiceError("not-found", "rule");

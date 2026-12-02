@@ -20,10 +20,11 @@ import type { Frequency } from "@/domain/recurrence";
 import { Button, Field, Segmented, Select, TextInput, Toggle } from "../../_ui/controls";
 import { Alert, Badge, ConfirmDialog } from "../../_ui/feedback";
 import { Amount, type FigureTexts } from "../../_ui/privacy";
+import { usePlanningTexts } from "../../_ui/planning-texts";
 import { Section } from "../../_ui/Section";
 import { MoneyInput, agorotOf, useRun } from "../../statistics/finances/_components/kit";
 import { createRuleAction, duplicateRuleAction, ruleStateAction, updateRuleAction } from "../../transactions/planned/actions";
-import { type FrequencyTexts, frequencyLabel } from "../../transactions/planned/_components/labels";
+import { frequencyLabel } from "../../transactions/planned/_components/labels";
 import type { CommonTexts } from "./common";
 import type { ChangeKind } from "./registry";
 import type { SettingsNavTexts } from "./SettingsNav";
@@ -104,7 +105,7 @@ export interface RulesTexts {
     saveVersion: string;
     created: string;
     saved: string;
-    errors: { name: string; amount: string; every: string; day: string; start: string; end: string; effective: string; payment: string; commitment: string };
+    errors: { name: string; amount: string; every: string; day: string; start: string; end: string; effective: string; payment: string; commitment: string; category: string };
   };
 }
 
@@ -134,13 +135,14 @@ export function RulesView({
   showArchived,
   today,
   locale,
-  t,
-  ft,
   fig,
   c,
   nav,
   kinds,
-}: { rules: RuleRow[]; showArchived: boolean; today: string; locale: Locale; t: RulesTexts; ft: FrequencyTexts; fig: FigureTexts } & Chrome) {
+}: { rules: RuleRow[]; showArchived: boolean; today: string; locale: Locale; fig: FigureTexts } & Chrome) {
+  const texts = usePlanningTexts();
+  const t = texts.rules;
+  const ft = texts.planned.frequency;
   const router = useRouter();
   const { run, error } = useRun(c);
   const [dup, setDup] = useState<RuleRow | null>(null);
@@ -327,12 +329,12 @@ export function RuleEditor({
   confirmedCount,
   today,
   locale,
-  t,
   fig,
   c,
   nav,
   kinds,
-}: { rule: RuleRow | null; opts: EditorOptions; confirmedCount: number; today: string; locale: Locale; t: RulesTexts; fig: FigureTexts } & Chrome) {
+}: { rule: RuleRow | null; opts: EditorOptions; confirmedCount: number; today: string; locale: Locale; fig: FigureTexts } & Chrome) {
+  const t = usePlanningTexts().rules;
   const k = t.editor;
   const router = useRouter();
   const cur = rule?.current;
@@ -388,6 +390,7 @@ export function RuleEditor({
     effective: rule && (!f.effective || compareDates(f.effective, f.start) < 0) ? k.errors.effective : null,
     payment: payment() ? null : k.errors.payment,
     commitment: commitmentType && !f.commitment ? k.errors.commitment : null,
+    category: !commitmentType && !f.category ? k.errors.category : null,
   };
   const valid = Object.values(errors).every((e) => !e);
   const template = (): Omit<RuleVersion, "effectiveDate"> => ({
@@ -505,7 +508,7 @@ export function RuleEditor({
               />
             </Field>
           ) : (
-            <Field label={k.category}>
+            <Field label={k.category} error={err("category")}>
               <Select value={f.category} onChange={(v) => set({ category: v })} aria-label={k.category} options={[{ key: "", label: k.none }, ...cats.map((x) => ({ key: x.id, label: x.label }))]} />
             </Field>
           )}

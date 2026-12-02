@@ -58,7 +58,7 @@ export const frPlanning = {
       unknownExcluded: (n) => `${n} sans date connue, non comptée${n > 1 ? "s" : ""}`,
       reliability: { complete: "Complet", partial: "Partiel", unreliable: "Peu fiable" },
       complete: "Estimation complète : relevés couverts, dates de débit et comptes connus. Le solde déclaré reste la référence.",
-      gapsTitle: (r) => `Estimation ${r} · informations manquantes`,
+      gapsTitle: (r) => `Estimation ${{ complete: "complète", partial: "partielle", unreliable: "peu fiable" }[r]} · informations manquantes`,
       gaps: {
         "unknown-date": (n) => ({ title: `${plural(n, "opération", "opérations")} sans date de débit connue`, text: "Elles peuvent avoir été débitées depuis la déclaration : non comptées, leur effet n’est pas supposé nul." }),
         unconfirmed: (n) => ({ title: `${plural(n, "débit attendu", "débits attendus")} non confirmé${n > 1 ? "s" : ""}`, text: "Leur date est passée mais le débit n’est pas confirmé : non comptés." }),
@@ -147,7 +147,7 @@ export const frPlanning = {
     loan: {
       variable: "Taux variable",
       fixed: "Taux fixe",
-      sub: (l, since, end) => `${l} · depuis le ${since} · fin prévue ${end}`,
+      sub: (l, since, end) => [l, since ? `depuis le ${since}` : null, end ? `fin prévue ${end}` : null].filter(Boolean).join(" · "),
       edit: "Modifier",
       reconcile: "Rapprocher l’encours",
       repay: "Enregistrer un remboursement",
@@ -645,6 +645,7 @@ export const frPlanning = {
         effective: "Date d’effet après le début de la règle",
         payment: "Choisissez un compte ou un moyen de paiement",
         commitment: "Choisissez l’engagement",
+        category: "Choisissez une catégorie",
       },
     },
   },

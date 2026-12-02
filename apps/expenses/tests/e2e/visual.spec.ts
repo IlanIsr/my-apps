@@ -42,6 +42,7 @@ test.afterAll(async () => {
 });
 
 test("screens", async ({ page, isMobile }) => {
+  test.setTimeout(300_000);
   const p = isMobile ? "m" : "d";
   await setPrefs({ locale: "fr", theme: "light" });
   await setPrivacy("visible", "standard");
@@ -84,4 +85,42 @@ test("screens", async ({ page, isMobile }) => {
   await shot(page, "/transactions", `${p}-transactions-dark`);
   await setPrefs({ theme: "light" });
   await shot(page, "/settings/favorites", `${p}-favorites`);
+  // Phase 4: accounts, commitments, planned operations, rules
+  const id = async (q: string) => ((await sql.query(q, [owner()]))[0] as { id: string } | undefined)?.id;
+  const bank = await id("select id from fin.accounts where owner_id = $1 and name = 'P4 Banque'");
+  const loan = await id("select id from fin.commitments where owner_id = $1 and type = 'loan' order by created_at limit 1");
+  const debt = await id("select id from fin.commitments where owner_id = $1 and type = 'debt' order by created_at limit 1");
+  const inst = await id("select id from fin.commitments where owner_id = $1 and type = 'installment' order by created_at limit 1");
+  const rule = await id("select id from fin.recurring_rules where owner_id = $1 order by created_at limit 1");
+  await shot(page, "/statistics", `${p}-statistics`);
+  await shot(page, "/statistics/finances/accounts", `${p}-fin-accounts`);
+  if (bank) await shot(page, `/statistics/finances/accounts/${bank}`, `${p}-fin-account`);
+  await shot(page, "/statistics/finances/commitments", `${p}-fin-commitments`);
+  if (loan) await shot(page, `/statistics/finances/commitments/${loan}`, `${p}-fin-loan`);
+  if (debt) await shot(page, `/statistics/finances/commitments/${debt}`, `${p}-fin-debt`);
+  if (inst) await shot(page, `/statistics/finances/commitments/${inst}`, `${p}-fin-installment`);
+  await shot(page, "/transactions/planned", `${p}-planned`);
+  await shot(page, "/transactions/planned?view=calendar", `${p}-planned-calendar`);
+  const row = page.getByTestId("occurrence").filter({ hasText: /À confirmer|À venir/ }).first();
+  if (await row.count()) {
+    await row.getByRole("button", { name: "Confirmer" }).click();
+    await page.getByRole("button", { name: "Confirmer et créer la transaction" }).waitFor();
+    await page.screenshot({ path: `${dir}/${p}-planned-confirm.png` });
+    await page.keyboard.press("Escape");
+  }
+  await shot(page, "/settings/recurring", `${p}-rules`);
+  if (rule) {
+    await shot(page, `/settings/recurring/${rule}`, `${p}-rule`);
+    await shot(page, `/settings/recurring/${rule}/edit`, `${p}-rule-edit`);
+  }
+  await shot(page, "/settings/commitments", `${p}-set-commitments`);
+  await setPrefs({ locale: "he" });
+  await shot(page, "/transactions/planned", `${p}-planned-he`);
+  if (loan) await shot(page, `/statistics/finances/commitments/${loan}`, `${p}-fin-loan-he`);
+  await setPrefs({ locale: "fr", theme: "dark" });
+  if (bank) await shot(page, `/statistics/finances/accounts/${bank}`, `${p}-fin-account-dark`);
+  await setPrefs({ theme: "light" });
+  await setPrivacy("strict", "strict");
+  if (loan) await shot(page, `/statistics/finances/commitments/${loan}`, `${p}-fin-loan-strict`);
+  await setPrivacy("visible", "standard");
 });

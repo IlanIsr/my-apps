@@ -20,6 +20,6 @@ export async function financeContext() {
     all,
     t: all.finance,
     fig: all.common.figures,
-    x: { t: all.finance, c: all.common, fig: all.common.figures, today: s.today, locale: s.locale, accounts: accs.map((a) => ({ id: a.id, name: a.name })) },
+    x: { c: all.common, fig: all.common.figures, today: s.today, locale: s.locale, accounts: accs.map((a) => ({ id: a.id, name: a.name })) },
   };
 }

@@ -37,9 +37,11 @@ import { Button, Field, Segmented, TextInput } from "../../../_ui/controls";
 import { Alert, Badge, ConfirmDialog, EmptyState } from "../../../_ui/feedback";
 import { useIsMobile } from "../../../_ui/media";
 import { Amount, type FigureTexts } from "../../../_ui/privacy";
+import { usePlanningTexts } from "../../../_ui/planning-texts";
 import { Section } from "../../../_ui/Section";
 import type { CommonTexts } from "../../../settings/_components/common";
-import { Kpi, MoneyInput, agorotOf, useRun } from "../../../statistics/finances/_components/kit";
+import { Kpi } from "../../../statistics/finances/_components/head";
+import { MoneyInput, agorotOf, useRun } from "../../../statistics/finances/_components/kit";
 import { adjustOccurrenceAction, candidatesAction, confirmOccurrenceAction, ignoreOccurrenceAction, matchOccurrenceAction, reopenOccurrenceAction } from "../actions";
 
 export interface PlannedItem {
@@ -138,7 +140,6 @@ export function PlannedView({
   month,
   view,
   locale,
-  t,
   c,
   fig,
 }: {
@@ -147,10 +148,10 @@ export function PlannedView({
   month: string;
   view: "list" | "calendar";
   locale: Locale;
-  t: PlannedTexts;
   c: CommonTexts;
   fig: FigureTexts;
 }) {
+  const t = usePlanningTexts().planned.page;
   const router = useRouter();
   const path = usePathname();
   const [mode, setMode] = useState<Mode>(null);

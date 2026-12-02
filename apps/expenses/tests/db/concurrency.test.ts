@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import * as fin from "@/db/fin";
 import { type FinDb, ServiceError } from "@/server/core";
+import { confirmOccurrence, createRule } from "@/server/recurring";
 import { createTransaction, getTransaction, updateTransaction } from "@/server/transactions";
 
 import { resetTestDatabase, testDatabaseUrl } from "../support/neon-test";
@@ -202,5 +203,39 @@ suite("real Postgres (Neon test branch)", () => {
     const final = await getTransaction(db, ctx, v.transaction.id);
     expect([2_000, 3_000]).toContain(final.transaction.amount);
     expect(final.allocations.map((a) => a.amount)).toEqual([final.transaction.amount]);
+  });
+
+  it("concurrent confirmations of one recurring occurrence: one transaction, the other refused", async () => {
+    const o = owner();
+    const db = drizzle(pool, { schema: fin }) as unknown as FinDb;
+    const ctx = { ownerId: o, origin: "user" as const };
+    const [cat] = await db.insert(fin.categories).values({ ownerId: o, kind: "expense", name: "C" }).returning();
+    const [bank] = await db.insert(fin.accounts).values({ ownerId: o, name: "B", type: "bank" }).returning();
+    const rule = await createRule(db, ctx, {
+      name: "Vaad",
+      endDate: null,
+      version: {
+        kind: "expense",
+        amount: 18000,
+        amountKnown: true,
+        frequency: "m1",
+        anchor: "2026-10-15",
+        categoryId: cat!.id,
+        merchantId: null,
+        payment: { kind: "account", accountId: bank!.id, cardId: null, methodId: null },
+        commitmentId: null,
+      },
+    });
+    const confirm = () => confirmOccurrence(db, ctx, { ruleId: rule.id, dueDate: "2026-10-15", amount: 18000, date: "2026-10-15" }, "2026-11-18");
+    const results = await Promise.allSettled([confirm(), confirm(), confirm()]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    for (const r of results.filter((x): x is PromiseRejectedResult => x.status === "rejected")) {
+      expect(r.reason).toBeInstanceOf(ServiceError);
+      expect((r.reason as ServiceError).code).toBe("conflict");
+    }
+    const txs = await one<{ n: number }>(pool, "select count(*)::int n from fin.transactions where owner_id = $1", [o]);
+    expect(txs.n).toBe(1);
+    const occ = await one<{ n: number }>(pool, "select count(*)::int n from fin.recurring_occurrences where owner_id = $1 and resolution = 'confirmed'", [o]);
+    expect(occ.n).toBe(1);
   });
 });

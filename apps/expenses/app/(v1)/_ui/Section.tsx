@@ -31,6 +31,7 @@ export function Section({
   id,
   title,
   icon: Icon,
+  iconNode,
   summary,
   defaultClosed,
   tools,
@@ -42,6 +43,8 @@ export function Section({
   id: string;
   title: React.ReactNode;
   icon?: LucideIcon;
+  /** The icon already rendered (from a server component, where a component function cannot be passed). */
+  iconNode?: React.ReactNode;
   summary?: React.ReactNode;
   defaultClosed?: boolean;
   tools?: React.ReactNode;
@@ -68,7 +71,7 @@ export function Section({
           <ChevronDown className={`ex-ic ex-ic--sm ex-coll__chev ${closed ? "ov-closed" : ""}`} aria-hidden />
         </Button>
         <span className="ex-card__title">
-          {Icon ? <Icon className="ex-ic ex-ic--sm" aria-hidden /> : null} {title}
+          {Icon ? <Icon className="ex-ic ex-ic--sm" aria-hidden /> : (iconNode ?? null)} {title}
           {closed && summary ? <span className="ov-sum">{summary}</span> : null}
         </span>
         {!closed && tools ? <span className="cm-sect__tools">{tools}</span> : null}

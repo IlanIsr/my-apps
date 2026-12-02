@@ -114,3 +114,18 @@ A refund dated in a closed month invalidates that month. It does not invalidate 
 **Cash expenses (DECISIONS D-012).** The paid (rounded) amount is the transaction amount: it is the expense, the budget consumption and the cash settlement. `cash_rounding` keeps the signed difference (paid − exact, −5…5 agorot) so the exact amount stays known (`amount − cash_rounding`); no posting is ever made for the rounding itself. The allocation lines absorb the difference by `largestRemainder` (weights = the typed lines, ties to the first line). Receipt lines and price observations keep their printed prices (Phase 6), untouched by the payment rounding.
 
 **`largestRemainder`.** Discount and rounding allocation: exact agorot, largest fractional remainders first, ties to the lowest index, symmetric for negative totals.
+
+
+## Balances (Phase 4, DECISIONS D-013)
+
+- **Declared** balances (`fin.balance_snapshots`) are authoritative and never overwritten; corrections supersede.
+- **Estimated** = declared + `account_cash` postings with certainty `confirmed`, dated after the declaration and up to today. Postings with an unknown date, expected past-due postings and postings without account are *gaps* (count and amount shown), never added and never assumed zero.
+- **Projected** = estimated + `account_cash` postings dated after today up to the horizon (expected card debits, instalments) + the account movement of each unresolved upcoming recurring occurrence (`occurrenceMovement`: the card's debit date for a deferred card). Resolved occurrences are excluded: their transaction already contributes its own postings, so nothing is counted twice.
+- **Historical** balance at a date = the snapshot in force then + confirmed movements after it; no snapshot → unknown.
+
+## Commitments (Phase 4)
+
+- Outstanding of a loan / debt / receivable = latest active declared figure (`fin.commitment_balances`) + the `debt` / `receivable` postings dated after it; with no declaration, the postings alone; with neither, unknown.
+- A repayment's principal reduces the debt; interest and fees are expenses (budget « Intérêts & frais financiers »); the total is the cash movement.
+- A reconciliation or confirmation records the declared figure, the estimate at that date and the gap (reason mandatory when ≠ 0); it creates no transaction and no expense.
+- Rates: percent × 10 000 integers; effective rate at a date = fixed rate, or the Prime in force + margin; monthly interest estimate = outstanding × rate / 12 (projections only, labelled as an estimate).

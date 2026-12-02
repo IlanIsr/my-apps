@@ -10,9 +10,10 @@ import { Amount, type FigureTexts } from "../../../_ui/privacy";
 import type { CommonTexts } from "../../../settings/_components/common";
 import { correctBalanceAction, declareBalanceAction } from "../actions";
 import { MoneyInput, agorotOf, useRun } from "./kit";
-import type { FinanceTexts } from "./texts";
+import { usePlanningTexts } from "../../../_ui/planning-texts";
 
-export function DeclareForm({ accountId, today, t, c }: { accountId: string; today: string; t: FinanceTexts["account"]["declare"]; c: CommonTexts }) {
+export function DeclareForm({ accountId, today, c }: { accountId: string; today: string; c: CommonTexts }) {
+  const t = usePlanningTexts().finance.account.declare;
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(today);
   const [note, setNote] = useState("");
@@ -61,7 +62,6 @@ export function CorrectButton({
   accountName,
   dateLabel,
   isLatest,
-  t,
   c,
   fig,
 }: {
@@ -69,10 +69,10 @@ export function CorrectButton({
   accountName: string;
   dateLabel: string;
   isLatest: boolean;
-  t: FinanceTexts["account"];
   c: CommonTexts;
   fig: FigureTexts;
 }) {
+  const t = usePlanningTexts().finance.account;
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");

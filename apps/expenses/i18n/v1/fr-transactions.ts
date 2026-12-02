@@ -145,7 +145,7 @@ export const frTransactions = {
       recurrenceHelp: "Crée une règle : les prochaines échéances seront des prévisions à confirmer, jamais des transactions automatiques.",
       recurrenceNone: "Aucune",
       recurrences: { w1: "Hebdomadaire", m1: "Mensuelle", m2: "Tous les 2 mois", m3: "Trimestrielle", y1: "Annuelle" },
-      debitFrom: (a: string) => `Prélèvement · ${a}`,
+      debitFrom: "Prélèvement · {account}",
       installments: "Paiement en plusieurs fois",
       switchToInstallment: "Passer en achat échelonné",
       notes: "Notes",

@@ -12,8 +12,9 @@ The continuation point for every session; update it at the end of each work bloc
 | 0: Audit and preparation | ✅ done (design source received 2026-12-02, D-009 closed) |
 | 1: Financial foundations | ✅ approved and closed by the user |
 | 2: Settings and references | ✅ approved by the user (2026-12-02) |
-| 3: Transactions | ✅ complete — awaiting the user's approval of the completion report and the D-011 checkpoint (2026-12-02) |
-| 4–13 | ⬜ — Phase 4 does not start before that approval |
+| 3: Transactions | ✅ approved by the user (2026-12-02), with D-012 (cash rounding) |
+| 4: Accounts, commitments, recurring operations | ✅ complete — awaiting the user's approval of the completion report and the D-013 checkpoint (2026-12-02) |
+| 5–13 | ⬜ — Phase 5 does not start before that approval |
 
 ## Phase 0: audit and preparation (done)
 
@@ -103,7 +104,7 @@ Services:
 - Category merge preview grows with rules, favourites, recurring rules, budgets, envelopes, goals and views as they land (SET-06 stays 🟡).
 - Real-device checks (iOS keyboard, screen readers), contrast audit and 320–1440 px sweep → Phase 11.
 
-## Phase 3 — transactions (complete, awaiting approval)
+## Phase 3 — transactions (approved 2026-12-02)
 
 **Phase 2 follow-ups (D-010, commit d672322):** card debit day 1–31 clamped with its anchor (`domain/cards.ts`), joint account = classification only (isolation test), pure shortcut resolver (`domain/shortcuts.ts`), projection defaults centralised (`domain/projection-settings.ts`, stored in preferences).
 
@@ -121,10 +122,28 @@ Services:
 
 **Remaining limitations (by phase plan):** recurring rules and occurrences, loan creation with terms (Phase 4); envelope funding and « À remettre sur le compte » (Phase 5); receipt entry points and links (Phase 6); reconciliation and imports (Phase 7); cross-module navigation banners (Phase 8); closing and revalidation in bulk previews (Phase 10); real-device keyboard checks (Phase 11).
 
+## Phase 4 — accounts, commitments, recurring operations (complete, awaiting approval)
+
+**Phase 3 follow-up (D-012, approved):** cash rounding regression tests (paid amount everywhere, no rounding posting, deterministic residual, nothing paid refused); ACCOUNTING.md.
+
+**Domain (TDD):** `domain/recurrence.ts` (frequencies incl. custom, day of the month kept apart from the start, effective-dated versions, states; property test), `domain/occurrences.ts` (computed occurrences merged with decisions, matching score and reasons, account movement for projections), `domain/balances.ts` (snapshots, freshness, estimate with gaps and reliability, projection, historical balance), `domain/commitments.ts` (rates ×10 000, effective rate with Prime history, preview, outstanding from declarations, reconciliation, repayment check, instalment schedule); quick-add checks: split = amount debited, repayment ≤ outstanding, payment `bank:<account>`.
+
+**Data:** migration `0018_fin_planning` — `balance_snapshots`, `reference_rates`, `commitment_rate_terms`, `commitment_balances`, `recurring_rules`, `recurring_rule_versions`, `recurring_occurrences` (composite owner FKs, decision unique per due date and per transaction, CHECKs), commitment loan columns; revision triggers.
+
+**Services:** `server/balances.ts`, `server/commitments.ts`, `server/recurring.ts` (confirm in one transaction with the entry, match, ignore, reopen, adjust, versions, quick add with recurrence), all owner-scoped, locked and audited.
+
+**UI:** Statistiques › Finances hub; Comptes et cartes and account page (three balances, gaps, declare, correct, history); Prêts, dettes et créances with loan (repayments, statements, terms, Prime, assumptions), debt / receivable and instalment pages and their dialogs; Transactions › Opérations prévues (KPIs, list and calendar, confirm / match side panel, ignore, adjust, restore, count on the tab); Settings › Opérations récurrentes (list, detail, editor with preview) and › Prêts, dettes… (with Prime history); quick add « Prélèvement · compte » and « Récurrence »; transaction detail links to its rule. FR / EN / HE. Screens compared with the prototype (fin-accounts, fin-commit, txn-recurring, set-auto, set-commit) on desktop, mobile, Hebrew RTL, dark and strict masking.
+
+**Bugs found and fixed:** texts with functions and icon components passed from server pages to client components (T-016); a rule without category could not be confirmed (category now required for expense / income rules); E2E specs made independent of their order.
+
+**Validation (2026-12-02):** unit + PGlite 344 green; real Neon `test` branch 9 green (incl. three concurrent confirmations → one transaction); Playwright 20 journeys green (8 settings + 7 transactions + 5 Phase 4: declared balance and correction, loan with Prime / repayment split / reconciliation, debt never over-repaid and confirmed, recurring rule confirmed / matched / ignored / restored with nothing created automatically, mobile bottom sheet), each asserting stored rows; screenshots of every new screen; `pnpm lint` and `pnpm check-types` 11/11, `next build` green.
+
+**Remaining limitations (by phase plan):** statement coverage, imported declarations and reconciliation of instalments / recurring occurrences with statement lines (Phase 7); Statistics › Finances KPIs and widgets (Phase 8); projections engine and scenarios (Phase 9); month-end balances in closing and revalidation (Phase 10); envelopes (Phase 5).
+
 ## Open items for the user
 
-- Approve the Phase 3 completion report (Phase 4 waits for it).
-- Phase 3 checkpoint (D-011): the cash-rounding model (transaction = amount paid) and the refund rule as implemented.
+- Approve the Phase 4 completion report (Phase 5 waits for it).
+- Phase 4 checkpoint (D-013): the balance, loan, debt and recurring rules as implemented, including the « Prélèvement » payment added to quick add.
 
 ## Commands
 

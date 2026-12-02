@@ -58,7 +58,7 @@ export const hePlanning = {
       unknownExcluded: (n) => `${n} ללא תאריך ידוע, לא נספרו`,
       reliability: { complete: "מלא", partial: "חלקי", unreliable: "לא אמין" },
       complete: "הערכה מלאה: דפי חשבון מכוסים, תאריכי חיוב וחשבונות ידועים. היתרה המוצהרת נשארת הבסיס.",
-      gapsTitle: (r) => `הערכה ${r} · מידע חסר`,
+      gapsTitle: (r) => `הערכה ${{ complete: "מלאה", partial: "חלקית", unreliable: "לא אמינה" }[r]} · מידע חסר`,
       gaps: {
         "unknown-date": (n) => ({ title: `${plural(n, "פעולה אחת", "פעולות")} ללא תאריך חיוב ידוע`, text: "ייתכן שחויבו מאז ההצהרה: לא נספרו, ולא מניחים שהשפעתן אפס." }),
         unconfirmed: (n) => ({ title: `${plural(n, "חיוב צפוי אחד", "חיובים צפויים")} לא אושרו`, text: "התאריך עבר אך החיוב לא אושר: לא נספרו." }),
@@ -146,7 +146,7 @@ export const hePlanning = {
     loan: {
       variable: "ריבית משתנה",
       fixed: "ריבית קבועה",
-      sub: (l, since, end) => `${l} · מאז ${since} · סיום צפוי ${end}`,
+      sub: (l, since, end) => [l, since ? `מאז ${since}` : null, end ? `סיום צפוי ${end}` : null].filter(Boolean).join(" · "),
       edit: "עריכה",
       reconcile: "התאמת יתרת ההלוואה",
       repay: "רישום החזר",
@@ -642,6 +642,7 @@ export const hePlanning = {
         effective: "תאריך תוקף אחרי תחילת הכלל",
         payment: "בחרו חשבון או אמצעי תשלום",
         commitment: "בחרו את ההתחייבות",
+        category: "בחרו קטגוריה",
       },
     },
   },

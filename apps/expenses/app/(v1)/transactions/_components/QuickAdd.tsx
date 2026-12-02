@@ -155,7 +155,7 @@ export interface QuickAddTexts {
     recurrenceHelp: string;
     recurrenceNone: string;
     recurrences: Record<"w1" | "m1" | "m2" | "m3" | "y1", string>;
-    debitFrom: (account: string) => string;
+    debitFrom: string;
     installments: string;
     switchToInstallment: string;
     notes: string;
@@ -259,7 +259,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
         { value: "cash", label: c.payments.cash },
         { value: "cibus", label: c.payments.cibus },
         ...opts.methods.map((m) => ({ value: `pm:${m.id}`, label: m.name })),
-        ...opts.accounts.filter((a) => a.type !== "cash" && a.type !== "cibus").map((a) => ({ value: `bank:${a.id}`, label: t.advanced.debitFrom(a.name) })),
+        ...opts.accounts.filter((a) => a.type !== "cash" && a.type !== "cibus").map((a) => ({ value: `bank:${a.id}`, label: t.advanced.debitFrom.replace("{account}", a.name) })),
       ]
     : [];
   const accountOptions = (empty = true) => [...(empty ? [{ key: "", label: t.fields.chooseAccount }] : []), ...(opts?.accounts.map((a) => ({ key: a.id, label: a.name })) ?? [])];

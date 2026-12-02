@@ -52,7 +52,7 @@ export default async function RulePage({ params }: { params: Promise<{ id: strin
           </>
         }
       />
-      <Section id="set:rd-occ" title={t.detail.next} icon={CalendarRange} summary={t.detail.nextCount(full.upcoming.length)}>
+      <Section id="set:rd-occ" title={t.detail.next} iconNode={<CalendarRange className="ex-ic ex-ic--sm" aria-hidden />} summary={t.detail.nextCount(full.upcoming.length)}>
         {full.upcoming.length === 0 ? (
           <span className="ex-subtle">{t.detail.noNext}</span>
         ) : (
@@ -71,7 +71,7 @@ export default async function RulePage({ params }: { params: Promise<{ id: strin
           </div>
         )}
       </Section>
-      <Section id="set:rd-ver" title={t.detail.versions} icon={History} summary={String(row.versions.length)} defaultClosed>
+      <Section id="set:rd-ver" title={t.detail.versions} iconNode={<History className="ex-ic ex-ic--sm" aria-hidden />} summary={String(row.versions.length)} defaultClosed>
         <div className="st-ver">
           {[...row.versions].reverse().map((v) => (
             <div key={v.effectiveDate} className="st-ver__r">
@@ -87,7 +87,7 @@ export default async function RulePage({ params }: { params: Promise<{ id: strin
           ))}
         </div>
       </Section>
-      <Section id="set:rd-conf" title={t.detail.confirmed} icon={CircleCheck} summary={String(full.confirmed.length)} flush>
+      <Section id="set:rd-conf" title={t.detail.confirmed} iconNode={<CircleCheck className="ex-ic ex-ic--sm" aria-hidden />} summary={String(full.confirmed.length)} flush>
         {full.confirmed.length === 0 ? (
           <div className="ex-subtle" style={{ padding: 16 }}>
             {t.detail.noConfirmed}

@@ -12,7 +12,8 @@ import { accountBalances } from "@/server/balances";
 import { Alert, Badge } from "../../../_ui/feedback";
 import { Amount } from "../../../_ui/privacy";
 import { Section } from "../../../_ui/Section";
-import { FreshnessBadge, PageHead } from "../_components/kit";
+import { PageHead } from "../_components/head";
+import { FreshnessBadge } from "../_components/kit";
 
 /** Statistiques › Finances › Comptes et cartes (design FPAGES.accounts): declared, estimated, freshness; cards. */
 export default async function AccountsPage() {
@@ -49,7 +50,7 @@ export default async function AccountsPage() {
         <b>{t.accounts.explain.projected}</b> : {t.accounts.explain.projectedText}
       </Alert>
       <div style={{ height: 12 }} />
-      <Section id="fin:acc-list" title={t.accounts.list} icon={Landmark} summary={t.accounts.count(shown.length)} flush>
+      <Section id="fin:acc-list" title={t.accounts.list} iconNode={<Landmark className="ex-ic ex-ic--sm" aria-hidden />} summary={t.accounts.count(shown.length)} flush>
         <div className="ov-tablewrap">
           <table className="ex-table cm-table">
             <thead>
@@ -79,7 +80,7 @@ export default async function AccountsPage() {
                   </td>
                   <td>{b.declared ? day(b.declared.date) : "—"}</td>
                   <td>
-                    <FreshnessBadge status={b.estimate.freshness.status} ageDays={b.estimate.freshness.ageDays} t={t.freshness} />
+                    <FreshnessBadge status={b.estimate.freshness.status} ageDays={b.estimate.freshness.ageDays} />
                   </td>
                   <td className="ex-num v1-desktop-only">{b.estimate.estimated === null ? "—" : <Amount value={b.estimate.estimated} t={fig} estimated />}</td>
                   <td className="v1-desktop-only">{b.liquid ? <Badge tone="neutral">{t.accounts.liquid}</Badge> : <Badge tone="outline">{t.accounts.notLiquid}</Badge>}</td>
@@ -89,7 +90,7 @@ export default async function AccountsPage() {
           </table>
         </div>
       </Section>
-      <Section id="fin:acc-cards" title={t.accounts.cards} icon={CreditCard} summary={t.accounts.cardsCount(cards.length)} flush>
+      <Section id="fin:acc-cards" title={t.accounts.cards} iconNode={<CreditCard className="ex-ic ex-ic--sm" aria-hidden />} summary={t.accounts.cardsCount(cards.length)} flush>
         {cards.length === 0 ? (
           <div style={{ padding: 16 }} className="ex-subtle">
             {t.accounts.noCard}

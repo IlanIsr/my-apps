@@ -80,7 +80,7 @@ export default async function PlannedPage({ searchParams }: { searchParams: Prom
   });
   return (
     <div className="ex-page">
-      <PlannedView items={items} today={s.today} month={month} view={view} locale={s.locale} t={t.planned.page} c={t.common} fig={t.common.figures} />
+      <PlannedView items={items} today={s.today} month={month} view={view} locale={s.locale} c={t.common} fig={t.common.figures} />
     </div>
   );
 }

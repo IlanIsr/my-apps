@@ -145,7 +145,7 @@ export const heTransactions = {
       recurrenceHelp: "יוצר כלל: המועדים הבאים יהיו תחזיות לאישור, לעולם לא עסקאות אוטומטיות.",
       recurrenceNone: "ללא",
       recurrences: { w1: "שבועי", m1: "חודשי", m2: "כל חודשיים", m3: "רבעוני", y1: "שנתי" },
-      debitFrom: (a: string) => `הוראת קבע · ${a}`,
+      debitFrom: "הוראת קבע · {account}",
       installments: "תשלום בתשלומים",
       switchToInstallment: "מעבר לרכישה בתשלומים",
       notes: "הערות",

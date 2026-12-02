@@ -145,7 +145,7 @@ export const enTransactions = {
       recurrenceHelp: "Creates a rule: the next occurrences are forecasts to confirm, never automatic transactions.",
       recurrenceNone: "None",
       recurrences: { w1: "Weekly", m1: "Monthly", m2: "Every 2 months", m3: "Quarterly", y1: "Yearly" },
-      debitFrom: (a: string) => `Direct debit · ${a}`,
+      debitFrom: "Direct debit · {account}",
       installments: "Pay in instalments",
       switchToInstallment: "Switch to an instalment purchase",
       notes: "Notes",

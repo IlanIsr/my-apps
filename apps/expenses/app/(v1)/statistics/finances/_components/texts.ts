@@ -43,7 +43,7 @@ export interface FinanceTexts {
     unknownExcluded: (n: number) => string;
     reliability: Record<"complete" | "partial" | "unreliable", string>;
     complete: string;
-    gapsTitle: (reliability: string) => string;
+    gapsTitle: (reliability: "complete" | "partial" | "unreliable") => string;
     gaps: Record<GapKind, (count: number, date?: string) => { title: string; text: string }>;
     gapsFoot: string;
     declare: {
@@ -123,7 +123,7 @@ export interface FinanceTexts {
   loan: {
     variable: string;
     fixed: string;
-    sub: (lender: string, since: string, end: string) => string;
+    sub: (lender: string, since: string | null, end: string | null) => string;
     edit: string;
     reconcile: string;
     repay: string;

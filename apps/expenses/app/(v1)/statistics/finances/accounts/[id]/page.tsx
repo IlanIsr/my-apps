@@ -16,7 +16,8 @@ import { Alert, Badge } from "../../../../_ui/feedback";
 import { Amount } from "../../../../_ui/privacy";
 import { Section } from "../../../../_ui/Section";
 import { CorrectButton, DeclareForm } from "../../_components/AccountClient";
-import { FreshnessBadge, PageHead } from "../../_components/kit";
+import { PageHead } from "../../_components/head";
+import { FreshnessBadge } from "../../_components/kit";
 
 const UUID = /^[0-9a-f-]{36}$/;
 
@@ -76,7 +77,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         icon={Landmark}
         badges={
           <>
-            <FreshnessBadge status={e.freshness.status} ageDays={e.freshness.ageDays} t={t.freshness} />
+            <FreshnessBadge status={e.freshness.status} ageDays={e.freshness.ageDays} />
             {b.liquid ? null : <Badge tone="outline">{t.accounts.notLiquid}</Badge>}
           </>
         }
@@ -91,7 +92,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         <div className="fn-bal fn-bal--decl">
           <span className="ex-kpi__label">{a.declared}</span>
           <span className="ex-kpi__value">{b.declared ? <Amount value={b.declared.amount} t={fig} /> : <span className="ex-amt ex-amt--unknown">{a.neverDeclared}</span>}</span>
-          <span className="ex-kpi__meta">{b.declared ? `${a.at(day(b.declared.date, true))} · ${a.declare.title}` : a.declareHint}</span>
+          <span className="ex-kpi__meta">{b.declared ? `${a.at(day(b.declared.date, true))} · ${a.sources[b.declared.source as keyof typeof a.sources]}` : a.declareHint}</span>
         </div>
         <div className="fn-bal fn-bal--est">
           <span className="ex-kpi__label">
@@ -124,7 +125,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           </div>
         ) : (
           <div style={{ marginTop: 8 }}>
-            <Alert severity={e.reliability === "unreliable" ? "danger" : "warning"} title={a.gapsTitle(rel.toLowerCase())}>
+            <Alert severity={e.reliability === "unreliable" ? "danger" : "warning"} title={a.gapsTitle(e.reliability)}>
               <ul style={{ margin: "4px 0 4px 18px", padding: 0 }}>
                 {e.gaps.map((g) => {
                   const x = a.gaps[g.kind](g.count, g.date ? day(g.date) : undefined);
@@ -148,8 +149,8 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         )
       ) : null}
       <div className="cm-grid" style={{ marginTop: 14 }}>
-        <div>{b.archived ? null : <DeclareForm accountId={b.accountId} today={s.today} t={a.declare} c={all.common} />}</div>
-        <Section id="fin:acc-est" title={a.detail} icon={Calculator} summary={e.estimated === null ? "—" : a.detailCount(b.moves.length)} flush>
+        <div>{b.archived ? null : <DeclareForm accountId={b.accountId} today={s.today} c={all.common} />}</div>
+        <Section id="fin:acc-est" title={a.detail} iconNode={<Calculator className="ex-ic ex-ic--sm" aria-hidden />} summary={e.estimated === null ? "—" : a.detailCount(b.moves.length)} flush>
           {b.moves.length === 0 ? (
             <div style={{ padding: "12px 16px" }} className="ex-subtle">
               {e.estimated === null ? a.declareHint : a.detailEmpty}
@@ -172,7 +173,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           </div>
         </Section>
       </div>
-      <Section id="fin:acc-hist" title={a.history} icon={History} summary={a.historyCount(b.history.length)} flush>
+      <Section id="fin:acc-hist" title={a.history} iconNode={<History className="ex-ic ex-ic--sm" aria-hidden />} summary={a.historyCount(b.history.length)} flush>
         {b.history.length === 0 ? (
           <div style={{ padding: 16 }} className="ex-subtle">
             {a.noHistory}
@@ -216,7 +217,6 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
                             accountName={b.name}
                             dateLabel={day(h.date, true)}
                             isLatest={h.id === latestId}
-                            t={a}
                             c={all.common}
                             fig={fig}
                           />
@@ -230,7 +230,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
           </div>
         )}
       </Section>
-      <Section id="fin:acc-cards" title={a.cards} icon={CreditCard} summary={t.accounts.cardsCount(node.cards.length)} flush>
+      <Section id="fin:acc-cards" title={a.cards} iconNode={<CreditCard className="ex-ic ex-ic--sm" aria-hidden />} summary={t.accounts.cardsCount(node.cards.length)} flush>
         {node.cards.length === 0 ? (
           <div style={{ padding: 16 }} className="ex-subtle">
             {t.accounts.noCard}
