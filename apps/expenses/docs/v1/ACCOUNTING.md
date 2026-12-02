@@ -151,3 +151,22 @@ A refund dated in a closed month invalidates that month. It does not invalidate 
 - Receipt total = Σ item lines + Σ adjustment lines − global discount (exact integers); allocations = the total (or the cash amount paid) spread over the item lines by largest remainder, summed per frozen category.
 - Effective price of a line = (line total − its share of the global discount) × 1000 / quantity, rounded once (half away from zero); adjustment lines and cash rounding never enter a price.
 - A refund of a receipt purchase follows D-001 (linked refund transaction); the receipt itself is unchanged.
+
+
+## Statement imports and reconciliation (Phase 7, DECISIONS D-018)
+
+| Statement line | Decision | Effect |
+|---|---|---|
+| Card purchase / credit | match | the purchase (or refund) is reconciled; its settlement is linked to the bill of its charge date |
+| Card purchase / credit | create | an expense (refund linked to its original) through the quick-add rules; settlement linked to the bill |
+| Card instalment k/n | match | the k-th expected instalment settlement of the instalment purchase is reconciled — never a new expense |
+| Bank debit paying a card | bill | the expected bill (card statement total) is confirmed with its linked settlements, on the debit date |
+| Bank debit paying a card | bill-new | a confirmed bill; pending card purchases attached; the unexplained rest is unreconciled consolidated cash |
+| Bank debit / credit | match | the existing settlement on this account is confirmed (expected → confirmed; a confirmed date is kept) |
+| Bank debit / credit | create | expense / fee / income / refund / reimbursement / transfer (counter account required) |
+| Any | occurrence | the planned occurrence is confirmed (one transaction), settlement on the statement date |
+| Any | ignore / later | recorded on the line only; no money |
+
+- **Counted once:** a card purchase is an expense on its purchase date (budget, consumption); the bank account moves once, through the bill. The card statement's total and the bank debit are reconciled (`cardBillDifference`), never added.
+- **Recognition ≠ settlement:** an imported purchase keeps its purchase date as recognition date; its settlement is dated by the bill (card) or the value / charge date (bank). An unknown settlement date stays unknown.
+- **Rollback** restores settlement dates, statuses, accounts and bill links exactly as they were, and deletes only what the import created and nobody changed since.

@@ -129,7 +129,8 @@ test.describe("desktop", () => {
     const p = await latest("and amount = 360000");
     expect(p).toMatchObject({ kind: "expense", schedule_complete: true, commitment_type: "installment" });
     expect((await sql`select count(*)::int n from fin.transaction_settlements where transaction_id = ${p.id}`)[0]!.n).toBe(6);
-    expect((await sql`select count(*)::int n from fin.transactions where owner_id = ${owner()} and amount = 4500`)[0]!.n).toBe(1);
+    // the financing fees: one separate expense created with the purchase (other specs may hold older 45.00 purchases)
+    expect((await sql`select count(*)::int n from fin.transactions where owner_id = ${owner()} and amount = 4500 and created_at >= ${p.created_at as Date}`)[0]!.n).toBe(1);
     await page.getByRole("radio", { name: "Date de débit" }).click();
     await expect(page.locator(`[data-tx="${p.id}"]`)).toHaveCount(6);
   });

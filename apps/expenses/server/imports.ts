@@ -364,7 +364,7 @@ export async function previewImport(db: Executor, ctx: Ctx, id: string, today: I
   const closed = months.length
     ? await db.selectDistinct({ month: envelopeClosings.month }).from(envelopeClosings).where(and(eq(envelopeClosings.ownerId, ctx.ownerId), eq(envelopeClosings.effective, true), inArray(envelopeClosings.month, months)))
     : [];
-  return { batch: b, source: p.source, lines: p.plan.lines, token: p.token, closedMonths: closed.map((c) => c.month).sort() };
+  return { batch: b, source: p.source, lines: p.plan.lines, token: p.token, closedMonths: closed.map((c) => c.month).sort(), occurrences: p.occurrences, deferredCards: p.deferredCards };
 }
 
 // ── apply ──
@@ -548,12 +548,20 @@ export async function applyImport(db: FinDb, ctx: Ctx, id: string, raw: ApplyInp
       }
     }
 
+    // rules that classified a created / matched line: one more use (transparency in Settings)
+    const used = [...new Set(plan.lines.filter((l) => l.ruleId && ["create", "match"].includes(decisions.get(l.line.row)?.action ?? "")).map((l) => l.ruleId!))];
+    if (used.length) await tx.update(importRules).set({ hits: sql`${importRules.hits} + 1`, lastUsedAt: new Date() }).where(and(eq(importRules.ownerId, ictx.ownerId), inArray(importRules.id, used)));
+
     // a deferred card's statement: its purchases and credits are paid by one bill per charge date
     if (source.kind === "card" && source.deferred) await linkCardBills(tx, ictx, b, source, plan.lines, lineIds, effects, months);
 
     if (effects.length) {
+      // « right after the import » = after everything it did (linking to a bill touches the purchase's revision too)
+      const ids = [...new Set(effects.map((e) => e.transactionId))];
+      const revs = await tx.select({ id: transactions.id, revision: transactions.revision }).from(transactions).where(and(eq(transactions.ownerId, ictx.ownerId), inArray(transactions.id, ids)));
+      const rev = new Map(revs.map((r) => [r.id, r.revision]));
       await tx.insert(importEffects).values(
-        effects.map(({ row, ...e }) => ({ ...e, lineId: e.lineId ?? (row !== undefined ? (lineIds.get(row) ?? null) : null) })),
+        effects.map(({ row, ...e }) => ({ ...e, revisionAfter: rev.get(e.transactionId) ?? e.revisionAfter, lineId: e.lineId ?? (row !== undefined ? (lineIds.get(row) ?? null) : null) })),
       );
     }
     await tx.insert(coveragePeriods).values({ ownerId: ictx.ownerId, sourceKey: source.key, batchId: b.id, from: b.periodFrom, to: b.periodTo });
@@ -915,6 +923,11 @@ export async function rollbackImport(db: FinDb, ctx: Ctx, id: string, expectedRe
         case "bill_created": {
           const before0 = await getTransaction(tx, rctx, e.transactionId).catch(() => null);
           if (!before0) break;
+          // rolled-back lines keep their history in the effects; their link to a deleted transaction is cleared
+          await tx
+            .update(statementLines)
+            .set({ transactionId: null, settlementId: null })
+            .where(and(eq(statementLines.ownerId, rctx.ownerId), eq(statementLines.transactionId, e.transactionId), eq(statementLines.state, "rolled_back")));
           // the recurring decision this import confirmed goes back to « to confirm » (FK cascade)
           await tx.delete(transactions).where(and(eq(transactions.ownerId, rctx.ownerId), eq(transactions.id, e.transactionId)));
           await audit(tx, rctx, { entity: "transaction", entityId: e.transactionId, action: "delete", before: before0, months: [monthOf(before0.transaction.date)] });
@@ -1003,3 +1016,15 @@ export async function resetRejections(db: FinDb, ctx: Ctx) {
 }
 
 export type { SourceKind };
+
+/** Whether an account's / a card's statements are required for coverage (audited). */
+export async function setStatementsRequired(db: FinDb, ctx: Ctx, sourceKey: string, required: boolean) {
+  const m = /^(acc|card):([0-9a-f-]{36})$/.exec(sourceKey);
+  if (!m) throw new ServiceError("invalid", "source");
+  await inTransaction(db, async (tx) => {
+    const table = m[1] === "acc" ? accounts : cards;
+    const [row] = await tx.update(table).set({ statementsRequired: required }).where(and(eq(table.ownerId, ctx.ownerId), eq(table.id, m[2]!))).returning({ id: table.id });
+    if (!row) throw new ServiceError("not-found", "source");
+    await audit(tx, ctx, { entity: m[1] === "acc" ? "account" : "card", entityId: m[2]!, action: "statements-required", after: { required } });
+  });
+}

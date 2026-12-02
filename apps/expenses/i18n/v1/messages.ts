@@ -24,6 +24,7 @@ import type { CommitmentSettingsTexts, FinanceTexts } from "@/app/(v1)/statistic
 import type { FrequencyTexts } from "@/app/(v1)/transactions/planned/_components/labels";
 import type { PlannedTexts } from "@/app/(v1)/transactions/planned/_components/PlannedView";
 import type { CommerceTexts } from "@/app/(v1)/commerce/_components/texts";
+import type { ImportTexts } from "@/app/(v1)/transactions/imports/_components/texts";
 
 export interface V1Messages {
   shell: ShellTexts;
@@ -46,4 +47,5 @@ export interface V1Messages {
   commitmentSettings: CommitmentSettingsTexts;
   budgeting: BudgetingTexts;
   commerce: CommerceTexts;
+  imports: ImportTexts;
 }

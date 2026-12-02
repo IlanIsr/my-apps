@@ -295,6 +295,8 @@ export const heTransactions = {
     selection: { mode: "בחירה", done: "סיום", selected: "{n} נבחרו", selectAll: "בחירת הכול ({n})", clear: "ביטול הבחירה", category: "שינוי קטגוריה", nature: "קבועה / משתנה", note: "הוספת הערה", delete: "מחיקה" },
     bulk,
     detail: {
+      statement: "דף חשבון",
+      statementLine: "{file} · שורה {row}",
       title: "פעולה",
       loading: "טוען…",
       close: "סגירה",

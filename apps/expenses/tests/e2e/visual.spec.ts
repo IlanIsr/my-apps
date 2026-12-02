@@ -48,7 +48,7 @@ test.afterAll(async () => {
 });
 
 test("screens", async ({ page, isMobile }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(900_000);
   const p = isMobile ? "m" : "d";
   await setPrefs({ locale: "fr", theme: "light" });
   await setPrivacy("visible", "standard");
@@ -166,5 +166,19 @@ test("screens", async ({ page, isMobile }) => {
   await setPrivacy("strict", "strict");
   if (rc) await shot(page, `/commerce/receipts/${rc.id}`, `${p}-com-receipt-strict`);
   await shot(page, "/commerce/shopping", `${p}-com-shopping-strict`);
+  await setPrivacy("visible", "standard");
+  // Phase 7: imports
+  await shot(page, "/transactions/imports", `${p}-imports`);
+  await shot(page, "/transactions/imports/new", `${p}-import-new`);
+  const ib = (await sql.query("select id from fin.import_batches where owner_id = $1 order by created_at limit 1", [owner()]))[0] as { id: string } | undefined;
+  if (ib) await shot(page, `/transactions/imports/${ib.id}`, `${p}-import-detail`);
+  await shot(page, "/settings/import-rules", `${p}-set-import-rules`);
+  await setPrefs({ locale: "he" });
+  await shot(page, "/transactions/imports", `${p}-imports-he`);
+  await setPrefs({ locale: "fr", theme: "dark" });
+  await shot(page, "/transactions/imports", `${p}-imports-dark`);
+  await setPrefs({ theme: "light" });
+  await setPrivacy("strict", "strict");
+  if (ib) await shot(page, `/transactions/imports/${ib.id}`, `${p}-import-detail-strict`);
   await setPrivacy("visible", "standard");
 });

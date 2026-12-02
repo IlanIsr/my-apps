@@ -1,4 +1,5 @@
 import { frCommerce } from "./fr-commerce";
+import { frImports } from "./fr-imports";
 import { frPlanning } from "./fr-planning";
 import { frTransactions } from "./fr-transactions";
 import type { V1Messages } from "./messages";
@@ -137,6 +138,11 @@ export const fr = {
         title: "Budgets mensuels",
         description: "Par catégorie et sous-catégorie · rythme · date d’effet · historique des montants",
         keywords: "budget montant mensuel categorie sous-categorie date d effet historique rythme lineaire echeances irregulier retroactif",
+      },
+      importRules: {
+        title: "Règles d’import",
+        description: "Classement explicite des lignes de relevé · suggestions écartées",
+        keywords: "regle import releve classement apprentissage automatique libelle rejet correspondance",
       },
       shopping: {
         title: "Courses et prix",
@@ -668,4 +674,5 @@ export const fr = {
   ...frTransactions,
   ...frPlanning,
   commerce: frCommerce,
+  imports: frImports,
 } as const satisfies V1Messages;

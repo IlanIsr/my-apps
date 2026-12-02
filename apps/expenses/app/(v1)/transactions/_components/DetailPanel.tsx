@@ -29,6 +29,10 @@ import { type QuickAddTexts, openQuickAdd, ENTRY_CHANGED_EVENT } from "./QuickAd
 import type { RegisterOptionsData } from "./RegisterView";
 
 export interface DetailTexts {
+  /** Reconciled with a statement line. */
+  statement: string;
+  /** « {file} · ligne {row} » (a template: texts cross the server → client boundary, T-016). */
+  statementLine: string;
   title: string;
   loading: string;
   close: string;
@@ -212,6 +216,18 @@ export function DetailPanel({
           {s.paymentMethodId ? row(t.method, options.methods.find((x) => x.id === s.paymentMethodId)?.name ?? "—") : null}
           {s.method === "cash" ? row(t.method, c.payments.cash) : s.method === "cibus" ? row(t.method, c.payments.cibus) : null}
           {s.accountId ? row(t.account, account(s.accountId)) : null}
+          {data.statements?.length
+            ? row(
+                t.statement,
+                <span className="ex-stack" style={{ gap: 2 }}>
+                  {data.statements.map((x) => (
+                    <a key={`${x.batchId}-${x.row}`} href={`/transactions/imports/${x.batchId}`}>
+                      {t.statementLine.replace("{file}", x.fileName).replace("{row}", String(x.row))}
+                    </a>
+                  ))}
+                </span>,
+              )
+            : null}
           {s.counterAccountId ? row("→", account(s.counterAccountId)) : null}
           {data.commitment ? row(t.commitment, data.commitment.name) : null}
         </div>

@@ -1,4 +1,5 @@
 import { heCommerce } from "./he-commerce";
+import { heImports } from "./he-imports";
 import { hePlanning } from "./he-planning";
 import { heTransactions } from "./he-transactions";
 import type { V1Messages } from "./messages";
@@ -137,6 +138,11 @@ export const he = {
         title: "תקציבים חודשיים",
         description: "לפי קטגוריה ותת־קטגוריה · קצב · חודש תוקף · היסטוריית סכומים",
         keywords: "תקציב חודשי סכום קטגוריה תת קטגוריה חודש תוקף היסטוריה קצב ליניארי מועדים לא סדיר",
+      },
+      importRules: {
+        title: "כללי ייבוא",
+        description: "סיווג מפורש של שורות דף חשבון · הצעות שנדחו",
+        keywords: "כלל ייבוא דף חשבון סיווג לימוד תיאור דחייה התאמה",
       },
       shopping: {
         title: "קניות ומחירים",
@@ -668,4 +674,5 @@ export const he = {
   ...heTransactions,
   ...hePlanning,
   commerce: heCommerce,
+  imports: heImports,
 } as const satisfies V1Messages;

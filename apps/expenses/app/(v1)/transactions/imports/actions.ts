@@ -1,0 +1,101 @@
+"use server";
+
+/**
+ * Statement import actions (Phase 7): thin wrappers over `server/imports`;
+ * the owner comes from the session. The file is read on the server (size and
+ * row limits) and never logged.
+ */
+
+import { ServiceError } from "@/server/core";
+import { runAction } from "@/lib/v1/action";
+import { updatePreferences } from "@/server/preferences";
+import * as imports from "@/server/imports";
+import type { Mapping } from "@/domain/imports/parse";
+
+export async function createDraftAction(form: FormData) {
+  return runAction(
+    async ({ db, ctx, today }) => {
+      const file = form.get("file");
+      const kind = form.get("kind");
+      const id = form.get("sourceId");
+      if (!(file instanceof File) || typeof id !== "string" || (kind !== "bank" && kind !== "card")) throw new ServiceError("invalid", "form");
+      if (file.size > imports.IMPORT_LIMITS.bytes) throw new ServiceError("invalid", "file-size");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const source = kind === "bank" ? { kind: "bank" as const, accountId: id } : { kind: "card" as const, cardId: id };
+      return { id: await imports.createDraft(db, ctx, { source, fileName: file.name, bytes }, today) };
+    },
+    { revalidate: "/transactions/imports" },
+  );
+}
+
+export async function updateDraftAction(id: string, revision: number, patch: { headerRow?: number; mapping?: Mapping; period?: { from: string; to: string } | null }) {
+  return runAction(async ({ db, ctx }) => ({ revision: (await imports.updateDraft(db, ctx, id, revision, patch)).revision }), { revalidate: "/transactions/imports" });
+}
+
+export async function deleteDraftAction(id: string) {
+  return runAction(({ db, ctx }) => imports.deleteDraft(db, ctx, id), { revalidate: "/transactions/imports" });
+}
+
+export async function previewImportAction(id: string) {
+  return runAction(
+    async ({ db, ctx, today }) => {
+      const p = await imports.previewImport(db, ctx, id, today);
+      // the raw cells stay on the server (shown from the draft rows)
+      return {
+        revision: p.batch.revision,
+        token: p.token,
+        closedMonths: p.closedMonths,
+        occurrences: p.occurrences,
+        source: { kind: p.source.kind, accountId: p.source.accountId, cardId: p.source.cardId, deferred: p.source.deferred },
+        lines: p.lines.map((l) => ({ ...l, line: { ...l.line, raw: [] as unknown[] } })),
+      };
+    },
+    { readOnly: true },
+  );
+}
+
+export type ApplyOutcome = { kind: "applied"; batchId: string } | { kind: "stale" } | { kind: "rejected"; row: number; fields: string[] };
+
+export async function applyImportAction(id: string, input: imports.ApplyInput) {
+  return runAction<ApplyOutcome>(
+    async ({ db, ctx, today }) => {
+      try {
+        await imports.applyImport(db, ctx, id, input, today);
+        return { kind: "applied", batchId: id };
+      } catch (e) {
+        if (e instanceof imports.ImportRejected) return { kind: "rejected", row: e.row, fields: e.fields };
+        if (e instanceof ServiceError && (e.code === "stale" || e.code === "conflict")) return { kind: "stale" };
+        throw e;
+      }
+    },
+    { revalidate: "/" },
+  );
+}
+
+export async function rollbackPreviewAction(id: string) {
+  return runAction(({ db, ctx }) => imports.rollbackPreview(db, ctx, id).then((r) => ({ items: r.items, months: r.months, closedMonths: r.closedMonths })), { readOnly: true });
+}
+
+export async function rollbackImportAction(id: string, revision: number, keep: string[]) {
+  return runAction(({ db, ctx }) => imports.rollbackImport(db, ctx, id, revision, keep).then((r) => ({ undone: r.undone, kept: r.kept })), { revalidate: "/" });
+}
+
+export async function setStatementsRequiredAction(sourceKey: string, required: boolean) {
+  return runAction(({ db, ctx }) => imports.setStatementsRequired(db, ctx, sourceKey, required), { revalidate: "/transactions/imports" });
+}
+
+export async function setImportRuleEnabledAction(id: string, enabled: boolean) {
+  return runAction(({ db, ctx }) => imports.setRuleEnabled(db, ctx, id, enabled), { revalidate: "/settings/import-rules" });
+}
+
+export async function deleteImportRuleAction(id: string) {
+  return runAction(({ db, ctx }) => imports.deleteRule(db, ctx, id), { revalidate: "/settings/import-rules" });
+}
+
+export async function resetRejectionsAction() {
+  return runAction(({ db, ctx }) => imports.resetRejections(db, ctx), { revalidate: "/settings/import-rules" });
+}
+
+export async function setImportLearningAction(on: boolean) {
+  return runAction(async ({ db, ctx }) => void (await updatePreferences(db, ctx, { learning: { importRules: on } })), { revalidate: "/settings/import-rules" });
+}

@@ -303,3 +303,20 @@ describe("partial reconciliation, card credits, third-party purchases", () => {
     await expect(db.update(statementLines).set({ transactionId: tp!.id, settlementId: null }).where(eq(statementLines.batchId, a.id))).rejects.toThrow();
   });
 });
+
+describe("rollback of a card statement", () => {
+  it("without later changes there is no conflict; everything is undone", async () => {
+    const s = await setup();
+    const typed = await createEntry(db, s.ctx, { draft: { ...emptyDraft("expense", "2026-11-05", `card:${s.visa.id}`), amount: "45", categoryId: s.cat("restaurant") }, merchantName: "Cafe Noir" }, today);
+    const c = await s.importFile({ kind: "card", cardId: s.visa.id }, `${CARD_HEAD}\n05/11/2026,CAFE NOIR TLV,מסעדות,45.00,10/12/2026\n06/11/2026,SUPER YUDA,מזון,120.50,10/12/2026\n`, {
+      2: { action: "create", kind: "purchase", categoryId: s.cat("groceries"), merchantName: "Super Yuda", merchantId: null, counterAccountId: null },
+    });
+    const applied = await c.apply();
+    const pv = await rollbackPreview(db, s.ctx, c.id);
+    expect(pv.items.filter((i) => i.conflicts.length).map((i) => [i.effect, i.conflicts])).toEqual([]);
+    await rollbackImport(db, s.ctx, c.id, applied.batch.revision, []);
+    expect(await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")))).toHaveLength(0);
+    const t = await getTransaction(db, s.ctx, typed.transaction.transaction.id);
+    expect(t.settlements.map((x) => [x.viaCardBillId, x.status, x.date])).toEqual([[null, "expected", "2026-12-10"]]);
+  });
+});

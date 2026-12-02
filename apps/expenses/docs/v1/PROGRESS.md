@@ -15,8 +15,9 @@ The continuation point for every session; update it at the end of each work bloc
 | 3: Transactions | ✅ approved by the user (2026-12-02), with D-012 (cash rounding) |
 | 4: Accounts, commitments, recurring operations | ✅ approved by the user (2026-12-02), with D-013 clarifications |
 | 5: Budgets, envelopes, goals, savings | ✅ approved by the user (2026-12-02), with D-014 decisions and D-015 clarifications |
-| 6: Commerce, receipts, products, shopping | ✅ complete — awaiting the user's approval of the completion report and the D-016 checkpoint (2026-12-02) |
-| 7–13 | ⬜ — Phase 7 does not start before that approval |
+| 6: Commerce, receipts, products, shopping | ✅ approved by the user (2026-12-02), with the D-017 corrections |
+| 7: Statement imports and reconciliation | ✅ complete — awaiting the user's approval of the completion report and the D-018 checkpoint (2026-12-03) |
+| 8–13 | ⬜ — Phase 8 does not start before that approval |
 
 ## Phase 0: audit and preparation (done)
 
@@ -160,7 +161,7 @@ Services:
 
 **Remaining limitations (by phase plan):** receipts and products (Phase 6); statement imports (Phase 7); Statistics sub-tabs, KPIs and comparisons (Phase 8); projections engine using budgets (Phase 9); the full monthly closing (budgets revalidation, envelope step inside the 18 steps, reports) (Phase 10).
 
-## Phase 6 — commerce, receipts, products, shopping (complete, awaiting approval)
+## Phase 6 — commerce, receipts, products, shopping (approved 2026-12-02)
 
 **Phase 5 follow-ups (D-015):** carry from an unclosed month pending (never guessed), late closing → later month to revalidate, re-closing without duplicate; usable history by coverage (`usableHistoryMonths`, thresholds in the domain); « remis » undone and audited; stale closings flagged in the savings history; probable recurring matches shown as uncertain.
 
@@ -176,10 +177,28 @@ Services:
 
 **Remaining limitations (by phase plan):** statement imports and matching receipts to imported card lines (Phase 7); merchant / product analytics, saved product views, personal quantities, cross-module drill-downs (Phase 8); dedicated loading / error states (Phase 11); restore of the legacy receipts, products, shopping list and friend receipts (→ external) (Phase 12).
 
+## Phase 7 — statement imports and reconciliation (complete, awaiting approval)
+
+**Phase 6 corrections (D-017):** personal ↔ third-party conversion keeps the transaction (same id, history; refunds / occurrence / envelope resolved explicitly; reconciled payments block); ambiguous learnt labels never chosen; label learning listed, disableable and switchable off.
+
+**Domain (TDD):** `domain/imports/parse.ts` (decoding, CSV, exact amounts and dates, instalments, header and mapping), `plan.ts` (fingerprints and occurrences, classification with explicit rules, evidence-based matching, identical-line pairing, rejections, occurrences, refunds' originals, card bills), `impact.ts` (decisions, creatable kinds, monthly impact), `coverage.ts` (monthly coverage from verified periods).
+
+**Data:** migration `0022_fin_imports` — `import_batches`, `statement_lines` (unique applied identity, one line per settlement), `import_effects`, `import_rejections`, `coverage_periods`, `import_rules`; `accounts` / `cards.statements_required` / `statements_from`; trigger `fin.check_statement_line` (source consistency, personal funding only). Migration `0021_fin_labels` (D-017).
+
+**Services:** `server/imports.ts` (draft, preview token, atomic apply under a per-owner lock, card-bill linking, conflict-aware rollback, coverage inputs, rules, rejections); reconciled settlements locked in `updateTransaction`, reconciled transactions not deletable.
+
+**UI:** Transactions › Imports (coverage by required source over 6 months with the « statements required » switches, history), the 12-step wizard (file, source, period, header row, columns, lines, classification, existing transactions, results, impact, confirmation, summary) with per-line decisions and criteria, the import detail with rollback; the transaction detail shows its statement line; Settings › Règles d'import. FR / EN / HE.
+
+**Bugs found and fixed:** effect revisions recorded before the bill linking (settlement changes touch the purchase's revision) made a clean rollback look conflicted; rolled-back lines kept a link to the transactions the rollback deletes.
+
+**Validation (2026-12-03):** unit + PGlite 471 green; real Neon 12 green (three identical imports at once → one applied, the others refused); Playwright journeys green (see the report); lint and check-types; build; preview and preprod checked.
+
+**Remaining limitations (by phase plan):** resolving « later » lines one by one after an import, a full side-by-side reconciliation panel (Phase 11); coverage combined with closing states and acknowledged limitations (Phase 10); statistics using coverage (Phase 8); legacy `import_key` restore without invented source lines (Phase 12).
+
 ## Open items for the user
 
-- Approve the Phase 6 completion report (Phase 7 waits for it).
-- Phase 6 checkpoint (D-016): receipt kinds and conversions, observations and references, optimiser rule.
+- Approve the Phase 7 completion report (Phase 8 waits for it).
+- Phase 7 checkpoint (D-018): classification and matching rules, deferred-card lifecycle, coverage, rollback.
 
 ## Commands
 

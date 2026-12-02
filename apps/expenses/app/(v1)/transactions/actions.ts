@@ -8,7 +8,7 @@
 
 import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 
-import { accounts, cardConfigVersions, cards, categories, commitments, merchants, paymentMethods, recurringOccurrences, recurringRules, stores, transactionAllocations, transactions } from "@/db/fin";
+import { accounts, cardConfigVersions, cards, categories, commitments, importBatches, merchants, paymentMethods, recurringOccurrences, recurringRules, statementLines, stores, transactionAllocations, transactions } from "@/db/fin";
 import { versionAt } from "@/domain/config-history";
 import { addDays, monthOf } from "@/domain/dates";
 import { type EntryDraft, type FavoriteField, type FavoriteTemplate, favoriteFromDraft } from "@/domain/entry";
@@ -179,8 +179,15 @@ export async function transactionDetailAction(id: string) {
         .from(recurringOccurrences)
         .innerJoin(recurringRules, and(eq(recurringRules.ownerId, recurringOccurrences.ownerId), eq(recurringRules.id, recurringOccurrences.ruleId)))
         .where(and(eq(recurringOccurrences.ownerId, ctx.ownerId), eq(recurringOccurrences.transactionId, id)));
+      // the statement line(s) this transaction is reconciled with (source kept on the transaction, FW-08)
+      const statements = await db
+        .select({ batchId: statementLines.batchId, row: statementLines.rowIndex, fileName: importBatches.fileName, date: statementLines.date })
+        .from(statementLines)
+        .innerJoin(importBatches, and(eq(importBatches.ownerId, statementLines.ownerId), eq(importBatches.id, statementLines.batchId)))
+        .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.transactionId, id), eq(statementLines.state, "applied")));
       return {
         stored: storedOf(v),
+        statements,
         rule: occ ?? null,
         id,
         revision: v.transaction.revision,
