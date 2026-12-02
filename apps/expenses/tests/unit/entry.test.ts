@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { validateOperation } from "@/domain/accounting";
+import { postingsOf, totals, validateOperation } from "@/domain/accounting";
+import { parseShekels } from "@/domain/money";
 import { type EntryContext, type EntryDraft, buildEntry, draftFromFavorite, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
 
 const ctx: EntryContext = {
@@ -319,3 +320,63 @@ describe("back to the form (edit, duplicate, favourites)", () => {
     expect(draftFromFavorite({ ...fav, payment: null }, "2026-11-18", "cash").payment).toBe("cash");
   });
 });
+
+describe("cash rounding (D-012, approved): the amount paid is the expense", () => {
+  const asOperation = (t: ReturnType<typeof ok>["transaction"]) => ({
+    id: "x",
+    kind: t.kind,
+    amount: t.amount,
+    date: t.date,
+    funding: t.funding,
+    status: t.status,
+    allocations: t.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount })),
+    settlements: t.settlements.map((s) => ({ date: s.date, amount: s.amount, status: s.status, accountId: s.accountId })),
+    accountId: t.accountId ?? undefined,
+  });
+
+  it("keeps exact, paid and signed difference: exact = amount − cashRounding", () => {
+    for (const [typed, paid, diff] of [
+      ["12,34", 1230, -4],
+      ["12,35", 1240, 5],
+      ["12,30", 1230, 0],
+      ["0,04", 0, -4],
+    ] as const) {
+      const r = buildEntry(draft({ amount: typed, categoryId: "g" }), ctx);
+      if (paid === 0) {
+        expect(r.ok).toBe(false); // nothing paid: not an expense
+        continue;
+      }
+      if (!r.ok) throw new Error(r.errors.join());
+      expect([r.value.transaction.amount, r.value.transaction.cashRounding]).toEqual([paid, diff]);
+      expect(r.value.transaction.amount - r.value.transaction.cashRounding).toBe(parseShekelsStrict(typed));
+    }
+  });
+
+  it("expense, budget and cash postings all use the paid amount; no posting for the rounding itself", () => {
+    const t = ok(draft({ amount: "100,05", categoryId: null, split: [{ categoryId: "a", amount: "60,03" }, { categoryId: "b", amount: "40,02" }] })).transaction;
+    const ps = postingsOf(asOperation(t));
+    const sum = (m: string) => ps.filter((p) => p.measure === m).reduce((s, p) => s + p.amount, 0);
+    expect(totals(ps).grossExpense).toBe(10010);
+    expect(sum("budget")).toBe(10010);
+    expect(sum("external_cash")).toBe(-10010);
+    expect(ps.some((p) => Math.abs(p.amount) <= 5)).toBe(false);
+  });
+
+  it("the residual is spread by largest remainder, deterministically (ties to the first line)", () => {
+    const split = [
+      { categoryId: "a", amount: "0,05" },
+      { categoryId: "b", amount: "0,05" },
+      { categoryId: "c", amount: "0,05" },
+    ];
+    const a = ok(draft({ amount: "0,15", categoryId: null, split })).transaction;
+    expect(a.amount).toBe(20);
+    expect(a.allocations.map((x) => x.amount)).toEqual([7, 7, 6]);
+    expect(ok(draft({ amount: "0,15", categoryId: null, split })).transaction.allocations).toEqual(a.allocations);
+  });
+});
+
+function parseShekelsStrict(s: string): number {
+  const v = parseShekels(s);
+  if (v === null) throw new Error(s);
+  return v;
+}

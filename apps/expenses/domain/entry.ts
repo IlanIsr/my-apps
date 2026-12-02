@@ -310,6 +310,8 @@ export function buildEntry(d: EntryDraft, ctx: EntryContext): EntryResult {
   // cash rounding: what was paid in coins is the expense
   const amount = gross === null ? null : k === "expense" && paid?.method === "cash" ? cashRound(gross) : gross;
   const cashRounding = gross !== null && amount !== null ? amount - gross : 0;
+  // a cash amount under 5 agorot rounds to nothing paid: not an operation
+  if (amount !== null && amount <= 0) errs.add("amount");
 
   // ── categories ──
   let allocations: TransactionDraft["allocations"] = [];

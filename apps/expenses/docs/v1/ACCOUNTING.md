@@ -111,4 +111,6 @@ A refund dated in a closed month invalidates that month. It does not invalidate 
 
 **`cashRound`.** Cash payments round to 10 agorot, half away from zero. For non-negative amounts this is identical to the legacy `Math.round(sum / 10) * 10`.
 
+**Cash expenses (DECISIONS D-012).** The paid (rounded) amount is the transaction amount: it is the expense, the budget consumption and the cash settlement. `cash_rounding` keeps the signed difference (paid − exact, −5…5 agorot) so the exact amount stays known (`amount − cash_rounding`); no posting is ever made for the rounding itself. The allocation lines absorb the difference by `largestRemainder` (weights = the typed lines, ties to the first line). Receipt lines and price observations keep their printed prices (Phase 6), untouched by the payment rounding.
+
 **`largestRemainder`.** Discount and rounding allocation: exact agorot, largest fractional remainders first, ties to the lowest index, symmetric for negative totals.

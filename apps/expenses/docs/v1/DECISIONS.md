@@ -138,9 +138,9 @@ The cutover is controlled and runs under maintenance mode. Production migrations
 - **Shortcuts:** the design's table (`n`, `/`, `h`, `g` then `t`) as a pure, tested resolver (`domain/shortcuts.ts`); disabled while typing (fields, editable content, forms), with an open dialog / sheet / menu / listbox, during IME composition, with Ctrl/Meta/Alt, on mobile, or when turned off.
 - **Projection defaults centralised:** `domain/projection-settings.ts` (schema + defaults) is the only source; stored per user in preferences (`projection`) and edited in Settings › Projections (Phase 9); presentation components only read them.
 
-### D-011 Phase 3 — transactions (2026-12-02, to confirm at the Phase 3 checkpoint)
+### D-011 Phase 3 — transactions (2026-12-02, approved with Phase 3)
 
-- **Cash rounding (to confirm):** a cash expense is rounded to 10 agorot; the **transaction amount is what was paid** (the legacy behaviour), `cash_rounding` keeps the difference (−5…5 agorot, cash expenses only, DB CHECK) for display, and allocation lines absorb it by largest remainder (C-02). The prototype's wording « la dépense reste le montant exact » is replaced by « c’est le montant de la dépense ». Why: the settlement then equals the amount (no 1–5 agorot left unsettled forever) and the legacy data restores unchanged.
+- **Cash rounding (approved, see D-012):** a cash expense is rounded to 10 agorot; the **transaction amount is what was paid** (the legacy behaviour), `cash_rounding` keeps the difference (−5…5 agorot, cash expenses only, DB CHECK) for display, and allocation lines absorb it by largest remainder (C-02). The prototype's wording « la dépense reste le montant exact » is replaced by « c’est le montant de la dépense ». Why: the settlement then equals the amount (no 1–5 agorot left unsettled forever) and the legacy data restores unchanged.
 - **Refund rule in quick add (D-001 applied):** a refund is always linked to its purchase, inherits its allocation categories in proportion (largest remainder), is recognised on its own date, is never income, and never exceeds the purchase (form + DB trigger for the total of several refunds). A reimbursement may be « attendu » (pending, no cash — never reduces confirmed net expense).
 - **Deferred card debit** in quick add: the configured day of the following month, clamped (D-010), *expected* until a statement confirms it; a typed debit date replaces the estimate (still expected). Immediate card, cash, Cibus and custom methods settle on the day (expected when the date is in the future).
 - **Instalment purchase:** one expense, a new instalment commitment named after the merchant (else « Achat en plusieurs fois · date »), N expected debits keeping the first debit's day (P14), financing fees a separate « Intérêts & frais financiers » expense.
@@ -149,6 +149,17 @@ The cutover is controlled and runs under maintenance mode. Production migrations
 - **Reconciliation status** in the register is derived: *reconciled* when every settlement is carried by a card bill, *unreconciled* for card and bank-account operations otherwise, none for cash / Cibus; statement lines join in Phase 7.
 - **Bulk edits:** category, fixed / variable, note, delete (and recurring), always previewed; a split transaction is never recategorised by a simple bulk edit (skipped with its reason); a refunded purchase or a card-reconciled operation is never bulk-deleted; amounts never change; applying is refused as stale when the preview no longer matches; the selection is frozen when the dialog opens.
 - **Receipt entry points** (« Photo du ticket », « Code-barres ») and the link to a receipt are shown with receipts (Phase 6); envelope funding and loan links in the advanced fields with envelopes (Phase 5) and commitments (Phase 4).
+
+### D-012 Cash rounding and refunds — approved (2026-12-02)
+
+**Cash rounding.** The amount actually paid in cash is the recognised expense, as in the legacy application.
+- Kept for every cash expense: the paid amount (`amount`), the signed difference (`cash_rounding` = paid − exact, −5…5 agorot) and therefore the exact pre-rounding amount (`amount − cash_rounding`), all three exact integers.
+- Expenses, budgets, consumption and the cash settlement use the paid amount; the rounding is never a second expense, income or cash movement (`entry.test.ts` « cash rounding »).
+- The difference is spread over the allocation lines by `largestRemainder` (ties to the first line, deterministic); an amount that rounds to nothing paid is refused.
+- Receipts (Phase 6) keep their printed line prices: product price observations come from receipt lines, never from the rounded payment, so rounding never distorts prices or their history.
+- The legacy restore (Phase 12) keeps the legacy stored amounts (already the paid amounts): totals are unchanged.
+
+**Refunds (D-001).** The implementation is approved; the validated rules stay: partial and multiple refunds (their total never exceeds the purchase, DB trigger), pending reimbursements never counted before receipt, categories inherited in proportion, instalment cancellations (`cancelsInstallments`) never counted twice, and closing invalidation of the month that receives the refund (Phase 10).
 
 ## Conflicts between design documents, resolved
 
