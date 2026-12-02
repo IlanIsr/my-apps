@@ -138,6 +138,18 @@ The cutover is controlled and runs under maintenance mode. Production migrations
 - **Shortcuts:** the design's table (`n`, `/`, `h`, `g` then `t`) as a pure, tested resolver (`domain/shortcuts.ts`); disabled while typing (fields, editable content, forms), with an open dialog / sheet / menu / listbox, during IME composition, with Ctrl/Meta/Alt, on mobile, or when turned off.
 - **Projection defaults centralised:** `domain/projection-settings.ts` (schema + defaults) is the only source; stored per user in preferences (`projection`) and edited in Settings › Projections (Phase 9); presentation components only read them.
 
+### D-011 Phase 3 — transactions (2026-12-02, to confirm at the Phase 3 checkpoint)
+
+- **Cash rounding (to confirm):** a cash expense is rounded to 10 agorot; the **transaction amount is what was paid** (the legacy behaviour), `cash_rounding` keeps the difference (−5…5 agorot, cash expenses only, DB CHECK) for display, and allocation lines absorb it by largest remainder (C-02). The prototype's wording « la dépense reste le montant exact » is replaced by « c’est le montant de la dépense ». Why: the settlement then equals the amount (no 1–5 agorot left unsettled forever) and the legacy data restores unchanged.
+- **Refund rule in quick add (D-001 applied):** a refund is always linked to its purchase, inherits its allocation categories in proportion (largest remainder), is recognised on its own date, is never income, and never exceeds the purchase (form + DB trigger for the total of several refunds). A reimbursement may be « attendu » (pending, no cash — never reduces confirmed net expense).
+- **Deferred card debit** in quick add: the configured day of the following month, clamped (D-010), *expected* until a statement confirms it; a typed debit date replaces the estimate (still expected). Immediate card, cash, Cibus and custom methods settle on the day (expected when the date is in the future).
+- **Instalment purchase:** one expense, a new instalment commitment named after the merchant (else « Achat en plusieurs fois · date »), N expected debits keeping the first debit's day (P14), financing fees a separate « Intérêts & frais financiers » expense.
+- **Loans and personal debts in quick add:** a loan movement picks an existing loan (loans are created with their terms in Phase 4); borrowing from / lending to a person creates the debt / receivable named after them when none is chosen.
+- **Recurring flag:** quick add records `recurring` on the transaction (filter « Récurrence »); recurring rules and expected occurrences arrive in Phase 4 (TX-14 stays a Phase 4 deliverable, per the approved plan).
+- **Reconciliation status** in the register is derived: *reconciled* when every settlement is carried by a card bill, *unreconciled* for card and bank-account operations otherwise, none for cash / Cibus; statement lines join in Phase 7.
+- **Bulk edits:** category, fixed / variable, note, delete (and recurring), always previewed; a split transaction is never recategorised by a simple bulk edit (skipped with its reason); a refunded purchase or a card-reconciled operation is never bulk-deleted; amounts never change; applying is refused as stale when the preview no longer matches; the selection is frozen when the dialog opens.
+- **Receipt entry points** (« Photo du ticket », « Code-barres ») and the link to a receipt are shown with receipts (Phase 6); envelope funding and loan links in the advanced fields with envelopes (Phase 5) and commitments (Phase 4).
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |
@@ -170,6 +182,8 @@ The cutover is controlled and runs under maintenance mode. Production migrations
 | T-011 | Theme, language, direction and privacy level come from the user's preferences (database) and are rendered by the server on `<html>`; masked figures render **no digits** (Amount / Percent / Sensitive), the design CSS gives the mask look. | No flash at load; nothing to copy or read aloud when masked (spec §30); no DOM text replacement. |
 | T-012 | V1 i18n: component-owned `XxxTexts`, dictionaries `i18n/v1/{fr,en,he}.ts` (`satisfies V1Messages`), locale from preferences (rendered by the server). | The repo's i18n pattern, without the legacy localStorage flash. |
 | T-013 | Sections not built yet show an honest placeholder ("coming in a later step"), never a fake screen. | Never claim unimplemented functionality. |
+| T-014 | The register reads the owner's ledger and applies the pure rules of `domain/register.ts` on the server; the client receives one page (100 lines) plus the subtotals of every whole group. A date range by transaction date is pushed down to SQL. | One tested implementation of filters / grouping / subtotals; a personal ledger is a few thousand rows. Revisit (SQL aggregation) if a ledger grows past ~50k rows (Phase 11 performance budget). |
+| T-015 | Quick add validates with the same pure builder as the server (`domain/entry.ts` `buildEntry`); the service re-validates and writes merchant / commitment / transaction / fees in one database transaction (`insertTransaction` reusable inside a caller's transaction). | Identical errors in the form and the server; atomic multi-record entries. |
 
 ## Resolved from the validated design (2026-12-02)
 

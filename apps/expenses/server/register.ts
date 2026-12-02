@@ -70,7 +70,7 @@ export interface RegisterRefs {
 export interface RegisterResult extends RegisterPage {
   refs: RegisterRefs;
   /** Per line: extra display facts (refunds received, linked purchase, split, labels, pending). */
-  facts: Record<string, { split: number; refunded: boolean; refundOf: string | null; note: string | null; counterparty: string | null; labels: string[]; cashRounding: number }>;
+  facts: Record<string, { split: number; refunded: boolean; refundOf: string | null; note: string | null; counterparty: string | null; labels: string[]; cashRounding: number; nextDebit: string | null }>;
 }
 
 /**
@@ -178,6 +178,7 @@ export async function queryRegister(
       counterparty: t.counterparty,
       labels: a.map((x) => x.label).filter((x): x is string => !!x),
       cashRounding: t.cashRounding,
+      nextDebit: s.filter((x) => x.status === "expected" && x.date).map((x) => x.date!).sort()[0] ?? null,
     };
     if (q.perspective === "transaction") {
       lines.push({

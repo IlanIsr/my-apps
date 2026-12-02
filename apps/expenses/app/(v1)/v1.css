@@ -88,3 +88,30 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .ex-search input.st-q { box-shadow: none; height: auto; border-radius: 0; }
 /* Current place in the header (settings gear). */
 .ex-app .ex-header__actions a[aria-current="page"], .ex-app .m-top a[aria-current="page"] { background: var(--brand-soft); color: var(--brand-ink); }
+/* HeroUI checkbox: box and label on one row (its default stacks them). */
+.ex-app .ex-check.checkbox { flex-direction: row; align-items: center; gap: var(--space-2); }
+.ex-app .tx-row .ex-check.checkbox, .ex-app .tx-group .ex-check.checkbox { gap: 0; }
+.ex-app .ex-amt--est { text-decoration: underline dotted; text-underline-offset: 2px; }
+/* The amount field is one bordered box: the input inside it is bare (design `amtInput`). */
+.ex-app .ex-amount-input .ex-input { border: 0; background: transparent; box-shadow: none; outline: none; height: auto; padding: 0; min-width: 0; flex: 1; }
+.ex-app .en-amount .ex-input { font-size: 26px; line-height: 34px; font-weight: 500; }
+/* Detail panel: label / value rows (design `kv`), the big signed amount, component tiles. */
+.ex-app .tx-kv { display: flex; flex-direction: column; }
+.ex-app .tx-kv > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; font-size: 13px; }
+.ex-app .tx-kv > div > span:first-child { color: var(--ink-muted); flex: none; }
+.ex-app .tx-kv > div > b { font-weight: 400; text-align: end; }
+.ex-app .tx-amount-xl { font-size: 32px; line-height: 40px; font-weight: 600; }
+.ex-app .tx-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ex-app .tx-tiles > div { background: var(--surface-sunken); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 12px; color: var(--ink-muted); }
+.ex-app .tx-tiles b { display: block; font-size: 15px; color: var(--ink); font-weight: 500; }
+.ex-app .tx-panel-section { border-top: 1px solid var(--border); padding-top: 10px; }
+/* Register toolbar: compact selects (HeroUI trigger) like the design's `tx-sel`. */
+.ex-app .tx-bar .ex-select { height: var(--control-sm); min-height: 0; font-size: 13px; }
+.ex-app .tx-bar .select { align-self: center; }
+/* The checkbox cell sits at the start of the grid row; on mobile it shows in selection mode only (screens.css). */
+.ex-app .tx-row .tx-cb { width: auto; height: auto; }
+/* HeroUI's select root is a column: the design's `flex: 1 1 110px` on the trigger would become its height. */
+.ex-app .tx-bar .select .ex-select { flex: none; }
+.ex-app .tx-bar .select { flex: 1 1 110px; min-width: 0; }
+.ex-app .ex-chips { justify-content: flex-start; }
+.ex-app .en-amount { align-items: center; }

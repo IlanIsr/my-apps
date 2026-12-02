@@ -63,4 +63,25 @@ test("screens", async ({ page, isMobile }) => {
   await setPrefs({ locale: "fr" });
   await setPrivacy("strict", "strict");
   await shot(page, "/settings/categories", `${p}-categories-strict`);
+  await shot(page, "/transactions", `${p}-transactions-strict`);
+  await setPrivacy("visible", "standard");
+  // Phase 3: register, quick add, detail
+  await shot(page, "/transactions", `${p}-transactions`);
+  if (isMobile) await page.locator(".m-tabbar").getByRole("button", { name: "Ajouter" }).click();
+  else await page.locator(".ex-header").getByRole("button", { name: "Ajouter", exact: true }).click();
+  await page.getByText("Ce que cette opération change").waitFor();
+  await page.screenshot({ path: `${dir}/${p}-quickadd.png` });
+  await page.keyboard.press("Escape");
+  const first = page.locator("[data-tx]").first();
+  if (await first.count()) {
+    await first.click();
+    await page.getByText("Montants et dates").waitFor();
+    await page.screenshot({ path: `${dir}/${p}-detail.png` });
+  }
+  await setPrefs({ locale: "he" });
+  await shot(page, "/transactions", `${p}-transactions-he`);
+  await setPrefs({ locale: "fr", theme: "dark" });
+  await shot(page, "/transactions", `${p}-transactions-dark`);
+  await setPrefs({ theme: "light" });
+  await shot(page, "/settings/favorites", `${p}-favorites`);
 });

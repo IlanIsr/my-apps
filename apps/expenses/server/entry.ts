@@ -182,7 +182,14 @@ async function createCommitment(tx: Executor, ctx: Ctx, spec: { type: "loan" | "
 const asInput = (t: TransactionDraft) => ({ ...t, allocations: t.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount, ...(a.label ? { label: a.label } : {}) })) });
 
 /** Creates the operation entered in quick add. */
-export async function createEntry(db: FinDb, ctx: Ctx, raw: EntryInput, today: IsoDate): Promise<{ transaction: TransactionView; fees: TransactionView | null }> {
+export async function createEntry(
+  db: FinDb,
+  ctx: Ctx,
+  raw: EntryInput,
+  today: IsoDate,
+  /** Name of a new instalment commitment when the purchase has no merchant (translated by the caller). */
+  commitmentFallback = "—",
+): Promise<{ transaction: TransactionView; fees: TransactionView | null }> {
   const parsed = entryInput.safeParse(raw);
   if (!parsed.success) throw new ServiceError("invalid", parsed.error.issues[0]?.path.join(".") || "entry");
   const { draft, merchantName } = parsed.data;
@@ -194,7 +201,7 @@ export async function createEntry(db: FinDb, ctx: Ctx, raw: EntryInput, today: I
     const { transaction, fees, commitment } = built.value;
     if (commitment) {
       const [m] = merchantId ? await tx.select({ name: merchants.name }).from(merchants).where(and(eq(merchants.ownerId, ctx.ownerId), eq(merchants.id, merchantId))) : [];
-      transaction.commitmentId = await createCommitment(tx, ctx, commitment, m?.name ?? "—", d.date);
+      transaction.commitmentId = await createCommitment(tx, ctx, commitment, m?.name ?? commitmentFallback, d.date);
     }
     const view = await insertTransaction(tx, ctx, asInput(transaction));
     const feeView = fees ? await insertTransaction(tx, ctx, asInput(fees)) : null;

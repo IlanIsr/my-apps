@@ -202,6 +202,7 @@ export const heTransactions = {
     },
   },
   register: {
+    tabs: { label: "אזורי התנועות", register: "יומן", planned: "פעולות מתוכננות", imports: "ייבוא" },
     title: "תנועות",
     search: "חיפוש: בית עסק, הערה, סכום…",
     filters: "מסננים",
@@ -253,7 +254,7 @@ export const heTransactions = {
       reconciliation: "התאמה",
       reconciliations: { all: "הכול", reconciled: "הותאמו", unreconciled: "לא" },
     },
-    groupLabels: { week: "שבוע של {date}", unknownDate: "תאריך חיוב לא ידוע", noCategory: "ללא קטגוריה", noMerchant: "ללא בית עסק", all: "כל הפעולות" },
+    groupLabels: { week: "שבוע של {date}", today: "היום", yesterday: "אתמול", unknownDate: "תאריך חיוב לא ידוע", noCategory: "ללא קטגוריה", noMerchant: "ללא בית עסק", all: "כל הפעולות" },
     operations: "{n} פעולות",
     shown: "מוצגות {shown} פעולות מתוך {total}",
     byPerspective: { transaction: "מקובצות לפי תאריך רכישה", settlement: "מקובצות לפי תאריך חיוב · רכישות בתשלומים מוחלפות בתשלומים שלהן" },
@@ -269,6 +270,7 @@ export const heTransactions = {
       refundOf: "החזר",
       pending: "צפוי",
       estimatedDebit: "חיוב משוער",
+      debitOn: "≈ חיוב ב־{date}",
       unknownDebit: "חיוב לא ידוע",
       reconciled: "הותאמה",
       unreconciled: "לא הותאמה",
@@ -279,7 +281,7 @@ export const heTransactions = {
     empty: { title: "עדיין אין תנועות", body: "הוסיפו הוצאה בכמה שניות; ייבוא דפי חשבון יגיע בשלב הבא.", add: "הוספת הוצאה" },
     noMatch: { title: "אין תנועה שמתאימה", body: "{n} מסננים פעילים", hiddenIncoming: "כניסות מוסתרות", hiddenNonBudgetary: "פעולות לא תקציביות מוסתרות" },
     error: { title: "לא ניתן היה לטעון את היומן", body: "שום נתון לא שונה. המסננים שלכם נשמרו.", retry: "ניסיון חוזר" },
-    selection: { selected: "{n} נבחרו", selectAll: "בחירת הכול ({n})", clear: "ביטול הבחירה", category: "שינוי קטגוריה", nature: "קבועה / משתנה", note: "הוספת הערה", delete: "מחיקה" },
+    selection: { mode: "בחירה", done: "סיום", selected: "{n} נבחרו", selectAll: "בחירת הכול ({n})", clear: "ביטול הבחירה", category: "שינוי קטגוריה", nature: "קבועה / משתנה", note: "הוספת הערה", delete: "מחיקה" },
     bulk,
     detail: {
       title: "פעולה",

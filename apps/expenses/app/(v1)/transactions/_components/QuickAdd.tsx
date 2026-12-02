@@ -207,6 +207,9 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
       setEdit(req.edit);
       setFavName(req.favoriteName);
       setSaveFav({ on: false, name: "", keep: ["category", "merchant", "payment"] });
+      // never show (and let the user type into) the previous form while the options load
+      setD(null);
+      setOpts(null);
       const r = await entryOptionsAction();
       if (!r.ok) return setLoadError(true);
       setLoadError(false);
@@ -897,12 +900,27 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
       </div>
       {favName ? <Alert severity="info">{t.favoriteBanner.replace("{name}", favName) + (d.amount ? "" : ` · ${t.favoriteBannerAmount}`)}</Alert> : null}
       {k === "loan_pay" ? null : (
-        <Field label={amountLabel} error={err("amount")} help={d.liters ? t.fromLiters : undefined}>
-          <div className={`ex-amount-input ${err("amount") ? "ex-input--invalid" : ""}`}>
-            <TextInput value={d.liters && built ? (built.transaction.amount / 100).toFixed(2).replace(".", ",") : d.amount} onChange={(v) => set({ amount: v })} inputMode="decimal" dir="ltr" aria-label={amountLabel} autoFocus />
+        <div className="ex-field">
+          <div className={`ex-amount-input en-amount ${err("amount") ? "ex-input--invalid" : ""}`}>
+            <TextInput
+              value={d.liters && built ? (built.transaction.amount / 100).toFixed(2).replace(".", ",") : d.amount}
+              onChange={(v) => set({ amount: v })}
+              inputMode="decimal"
+              dir="ltr"
+              placeholder={amountLabel}
+              aria-label={amountLabel}
+              autoFocus
+            />
             <span className="ex-amount-input__cur">₪</span>
           </div>
-        </Field>
+          {err("amount") ? (
+            <span className="ex-error" role="alert">
+              {err("amount")}
+            </span>
+          ) : d.liters ? (
+            <span className="ex-help">{t.fromLiters}</span>
+          ) : null}
+        </div>
       )}
       {tools()}
       {toolPanels()}

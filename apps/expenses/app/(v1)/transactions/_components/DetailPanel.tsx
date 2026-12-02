@@ -116,7 +116,7 @@ export function DetailPanel({
   const dir = kind ? entryDirection(kind, s?.direction === "out" ? -1 : 1) : "out";
 
   const row = (label: string, value: React.ReactNode) => (
-    <div className="ex-impact__row" key={label}>
+    <div key={label}>
       <span>{label}</span>
       <b>{value}</b>
     </div>
@@ -132,13 +132,34 @@ export function DetailPanel({
         <Badge tone="neutral">{kind ? q.kinds[kind].label : t.cardBill}</Badge>
         <Badge tone={dir === "in" ? "info" : "neutral"}>{t.directions[dir]}</Badge>
         {s.status === "pending" ? <Badge tone="warning">{t.pending}</Badge> : null}
-        <span style={{ flex: 1 }} />
-        <Amount value={s.amount} t={c.figures} direction={dir === "in" ? "in" : undefined} className="ex-kpi__value" />
       </div>
+      <Amount value={dir === "out" ? -s.amount : s.amount} t={c.figures} sign={dir === "out" ? "always" : undefined} direction={dir === "in" ? "in" : undefined} className="tx-amount-xl" />
+      {s.components ? (
+        <div className="tx-tiles">
+          <div>
+            {q.fields.principal}
+            <b>
+              <Amount value={s.components.principal} t={c.figures} />
+            </b>
+          </div>
+          <div>
+            {q.fields.interest}
+            <b>
+              <Amount value={s.components.interest} t={c.figures} />
+            </b>
+          </div>
+          <div>
+            {q.fields.fees}
+            <b>
+              <Amount value={s.components.fees} t={c.figures} />
+            </b>
+          </div>
+        </div>
+      ) : null}
 
-      <section>
+      <section className="tx-panel-section">
         <div className="title-sm">{t.sections.amounts}</div>
-        <div className="ex-impact">
+        <div className="tx-kv">
           {row(t.purchaseDate, day(s.date))}
           {data.settlements.length === 0
             ? row(t.debits, t.noDebit)
@@ -155,23 +176,15 @@ export function DetailPanel({
           {s.litersMilli && s.pricePerLiter
             ? row(t.liters, `${(s.litersMilli / 1000).toString().replace(".", ",")} L × ${(s.pricePerLiter / 100).toFixed(2).replace(".", ",")} ₪`)
             : null}
-          {s.components
-            ? row(
-                q.fields.repaymentSum,
-                <>
-                  <Amount value={s.components.principal} t={c.figures} /> + <Amount value={s.components.interest} t={c.figures} /> + <Amount value={s.components.fees} t={c.figures} />
-                </>,
-              )
-            : null}
         </div>
       </section>
 
       {s.allocations.length ? (
-        <section>
+        <section className="tx-panel-section">
           <div className="title-sm">{t.sections.categories}</div>
-          <div className="ex-impact">
+          <div className="tx-kv">
             {s.allocations.map((a, i) => (
-              <div className="ex-impact__row" key={i}>
+              <div key={i}>
                 <span>{a.label ? `${a.label} · ${cat(a.categoryId)}` : cat(a.categoryId)}</span>
                 <b>
                   <Amount value={a.amount} t={c.figures} />
@@ -182,9 +195,9 @@ export function DetailPanel({
         </section>
       ) : null}
 
-      <section>
+      <section className="tx-panel-section">
         <div className="title-sm">{t.sections.payment}</div>
-        <div className="ex-impact">
+        <div className="tx-kv">
           {merchant ? row(t.sections.merchant, `${merchant}${store ? ` · ${store}` : ""}`) : null}
           {s.counterparty ? row(t.counterparty, s.counterparty) : null}
           {s.cardId ? row(t.card, options.cards.find((x) => x.id === s.cardId)?.label ?? "—") : null}
@@ -197,11 +210,11 @@ export function DetailPanel({
       </section>
 
       {data.links.length ? (
-        <section>
+        <section className="tx-panel-section">
           <div className="title-sm">{t.sections.links}</div>
-          <div className="ex-impact">
+          <div className="tx-kv">
             {data.links.map((l, i) => (
-              <div className="ex-impact__row" key={i}>
+              <div key={i}>
                 <span>{l.type === "refund_of" ? (l.outgoing ? t.refundOf : t.refundedBy) : l.outgoing ? t.reimbursementOf : t.reimbursedBy}</span>
                 <b>
                   {l.other ? (
@@ -219,16 +232,16 @@ export function DetailPanel({
         </section>
       ) : null}
 
-      <section>
+      <section className="tx-panel-section">
         <div className="title-sm">{t.sections.more}</div>
-        <div className="ex-impact">
+        <div className="tx-kv">
           {row(t.nature, s.fixedVariable === "fixed" ? t.fixed : s.fixedVariable === "variable" ? t.variable : "—")}
           {row(t.recurring, s.recurring ? t.recurring : t.oneOff)}
           {s.note ? row(t.note, s.note) : null}
         </div>
       </section>
 
-      <section>
+      <section className="tx-panel-section">
         <div className="title-sm">{t.sections.history}</div>
         <div className="ex-stack" style={{ gap: 4, fontSize: 13 }}>
           {data.history.map((h, i) => (

@@ -157,7 +157,7 @@ test.describe("desktop", () => {
     await page.getByRole("link", { name: "Nouveau commerçant" }).click();
     await page.getByLabel("Nom").fill("Rami Levy");
     await page.getByRole("textbox", { name: "Libellé tel qu’il apparaît sur le relevé" }).fill("רמי לוי");
-    await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+    await page.locator("main .ex-card").getByRole("button", { name: "Ajouter", exact: true }).click();
     await page.getByRole("button", { name: "Créer le commerçant" }).click();
     await expect(page).toHaveURL(/\/settings\/merchants$/);
     const m = (await sql`select id from fin.merchants where owner_id = ${owner()} and name = 'Rami Levy'`)[0]!.id as string;

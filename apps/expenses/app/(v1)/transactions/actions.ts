@@ -128,7 +128,8 @@ export async function entryOptionsAction(): Promise<ActionResult<EntryOptions>> 
 
 export async function createEntryAction(draft: EntryDraft, merchantName: string | null, favorite: { name: string; keep: FavoriteField[] } | null) {
   return runAction(async ({ db, ctx, today }) => {
-    const r = await createEntry(db, ctx, { draft, merchantName }, today);
+    const t = v1Dictionary((await getPreferences(db, ctx)).locale);
+    const r = await createEntry(db, ctx, { draft, merchantName }, today, `${t.quickAdd.kinds.installment.label} · ${draft.date}`);
     if (favorite) {
       const merchantId = r.transaction.transaction.merchantId;
       await favs.createFavorite(db, ctx, favorite.name, favoriteFromDraft({ ...draft, merchantId }, favorite.keep));

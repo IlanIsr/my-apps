@@ -202,6 +202,7 @@ export const frTransactions = {
     },
   },
   register: {
+    tabs: { label: "Sections des transactions", register: "Registre", planned: "Opérations prévues", imports: "Imports" },
     title: "Transactions",
     search: "Rechercher : commerçant, note, montant…",
     filters: "Filtres",
@@ -253,7 +254,7 @@ export const frTransactions = {
       reconciliation: "Rapprochement",
       reconciliations: { all: "Tous", reconciled: "Rapprochées", unreconciled: "Non" },
     },
-    groupLabels: { week: "Semaine du {date}", unknownDate: "Date de débit inconnue", noCategory: "Sans catégorie", noMerchant: "Sans commerçant", all: "Toutes les opérations" },
+    groupLabels: { week: "Semaine du {date}", today: "Aujourd’hui", yesterday: "Hier", unknownDate: "Date de débit inconnue", noCategory: "Sans catégorie", noMerchant: "Sans commerçant", all: "Toutes les opérations" },
     operations: "{n} opération(s)",
     shown: "{shown} opérations affichées sur {total}",
     byPerspective: { transaction: "groupées par date d’achat", settlement: "groupées par date de débit · achats en plusieurs fois remplacés par leurs échéances" },
@@ -269,6 +270,7 @@ export const frTransactions = {
       refundOf: "Remboursement",
       pending: "Attendu",
       estimatedDebit: "Débit estimé",
+      debitOn: "≈ débit le {date}",
       unknownDebit: "Débit inconnu",
       reconciled: "Rapprochée",
       unreconciled: "Non rapprochée",
@@ -279,7 +281,7 @@ export const frTransactions = {
     empty: { title: "Aucune transaction pour l’instant", body: "Ajoutez une dépense en quelques secondes ; l’import de relevés arrive dans une prochaine étape.", add: "Ajouter une dépense" },
     noMatch: { title: "Aucune transaction ne correspond", body: "{n} filtre(s) actif(s)", hiddenIncoming: "entrées masquées", hiddenNonBudgetary: "opérations non budgétaires masquées" },
     error: { title: "Le registre n’a pas pu être chargé", body: "Aucune donnée n’a été modifiée. Vos filtres sont conservés.", retry: "Réessayer" },
-    selection: { selected: "{n} sélectionnée(s)", selectAll: "Tout sélectionner ({n})", clear: "Désélectionner", category: "Changer la catégorie", nature: "Fixe / variable", note: "Ajouter une note", delete: "Supprimer" },
+    selection: { mode: "Sélectionner", done: "Terminer", selected: "{n} sélectionnée(s)", selectAll: "Tout sélectionner ({n})", clear: "Désélectionner", category: "Changer la catégorie", nature: "Fixe / variable", note: "Ajouter une note", delete: "Supprimer" },
     bulk,
     detail: {
       title: "Opération",

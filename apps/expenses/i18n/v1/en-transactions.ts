@@ -202,6 +202,7 @@ export const enTransactions = {
     },
   },
   register: {
+    tabs: { label: "Transaction sections", register: "Register", planned: "Planned operations", imports: "Imports" },
     title: "Transactions",
     search: "Search: merchant, note, amount…",
     filters: "Filters",
@@ -253,7 +254,7 @@ export const enTransactions = {
       reconciliation: "Reconciliation",
       reconciliations: { all: "All", reconciled: "Reconciled", unreconciled: "Not" },
     },
-    groupLabels: { week: "Week of {date}", unknownDate: "Unknown debit date", noCategory: "Uncategorised", noMerchant: "No merchant", all: "All operations" },
+    groupLabels: { week: "Week of {date}", today: "Today", yesterday: "Yesterday", unknownDate: "Unknown debit date", noCategory: "Uncategorised", noMerchant: "No merchant", all: "All operations" },
     operations: "{n} operation(s)",
     shown: "{shown} operations shown of {total}",
     byPerspective: { transaction: "grouped by purchase date", settlement: "grouped by debit date · instalment purchases replaced by their instalments" },
@@ -269,6 +270,7 @@ export const enTransactions = {
       refundOf: "Refund",
       pending: "Expected",
       estimatedDebit: "Estimated debit",
+      debitOn: "≈ debit on {date}",
       unknownDebit: "Unknown debit",
       reconciled: "Reconciled",
       unreconciled: "Not reconciled",
@@ -279,7 +281,7 @@ export const enTransactions = {
     empty: { title: "No transactions yet", body: "Add an expense in a few seconds; statement imports arrive in a later step.", add: "Add an expense" },
     noMatch: { title: "No transaction matches", body: "{n} active filter(s)", hiddenIncoming: "incoming hidden", hiddenNonBudgetary: "non-budgetary operations hidden" },
     error: { title: "The register couldn't be loaded", body: "No data was changed. Your filters are kept.", retry: "Try again" },
-    selection: { selected: "{n} selected", selectAll: "Select all ({n})", clear: "Clear selection", category: "Change the category", nature: "Fixed / variable", note: "Add a note", delete: "Delete" },
+    selection: { mode: "Select", done: "Done", selected: "{n} selected", selectAll: "Select all ({n})", clear: "Clear selection", category: "Change the category", nature: "Fixed / variable", note: "Add a note", delete: "Delete" },
     bulk,
     detail: {
       title: "Operation",

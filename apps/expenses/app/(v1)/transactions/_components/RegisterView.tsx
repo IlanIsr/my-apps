@@ -9,7 +9,7 @@
  * pages, selection with bulk edits, saved views, and the detail panel.
  */
 
-import { ArrowDown, ArrowUp, Bookmark, ChevronDown, Filter, ListFilter, Plus, ReceiptText, Repeat, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bookmark, ChevronDown, Filter, ListFilter, Plus, ReceiptText, Repeat, Search, SquareCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -17,6 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { Dropdown } from "@repo/ui/dropdown";
 import { Input } from "@repo/ui/input";
 
+import { addDays } from "@/domain/dates";
 import { formatDay, formatMonth } from "@/domain/format";
 import { EMPTY_FILTERS, type GroupBy, type LineKind, type RegisterFilters, type RegisterLine, type SortKey, activeFilterCount } from "@/domain/register";
 import { type ViewRange, resolveRange } from "@/domain/views";
@@ -33,6 +34,7 @@ import { BulkDialog, type BulkTexts } from "./BulkDialog";
 import { DetailPanel, type DetailTexts } from "./DetailPanel";
 import { ENTRY_CHANGED_EVENT, openQuickAdd, type QuickAddTexts } from "./QuickAdd";
 import type { RegisterResult } from "@/server/register";
+import type { TransactionsTabsTexts } from "./TransactionsTabs";
 
 export interface RegisterOptionsData {
   today: string;
@@ -57,6 +59,7 @@ export interface RegisterState {
 
 export interface RegisterTexts {
   title: string;
+  tabs: TransactionsTabsTexts;
   search: string;
   filters: string;
   resetFilters: string;
@@ -98,7 +101,7 @@ export interface RegisterTexts {
     reconciliation: string;
     reconciliations: { all: string; reconciled: string; unreconciled: string };
   };
-  groupLabels: { week: string; unknownDate: string; noCategory: string; noMerchant: string; all: string };
+  groupLabels: { week: string; today: string; yesterday: string; unknownDate: string; noCategory: string; noMerchant: string; all: string };
   operations: string;
   shown: string;
   byPerspective: { transaction: string; settlement: string };
@@ -114,6 +117,7 @@ export interface RegisterTexts {
     refundOf: string;
     pending: string;
     estimatedDebit: string;
+    debitOn: string;
     unknownDebit: string;
     reconciled: string;
     unreconciled: string;
@@ -124,7 +128,7 @@ export interface RegisterTexts {
   empty: { title: string; body: string; add: string };
   noMatch: { title: string; body: string; hiddenIncoming: string; hiddenNonBudgetary: string };
   error: { title: string; body: string; retry: string };
-  selection: { selected: string; selectAll: string; clear: string; category: string; nature: string; note: string; delete: string };
+  selection: { mode: string; done: string; selected: string; selectAll: string; clear: string; category: string; nature: string; note: string; delete: string };
   bulk: BulkTexts;
   detail: DetailTexts;
 }
@@ -160,8 +164,12 @@ export function RegisterView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  /** Mobile: checkboxes appear in selection mode only (design `selmode`). */
+  const [selMode, setSelMode] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
-  const [bulk, setBulk] = useState<null | "category" | "nature" | "note" | "delete">(null);
+  // the selection is frozen when the dialog opens: the preview and the apply step see the same ids
+  const [bulk, setBulkState] = useState<null | { kind: "category" | "nature" | "note" | "delete"; ids: string[] }>(null);
+  const setBulk = (kind: "category" | "nature" | "note" | "delete" | null) => setBulkState(kind ? { kind, ids: [...selected] } : null);
   const [saveView, setSaveView] = useState<{ name: string; range: ViewRange } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const first = useRef(true);
@@ -245,8 +253,10 @@ export function RegisterView({
     if (key === "unknown") return t.groupLabels.unknownDate;
     if (key === "all") return t.groupLabels.all;
     switch (state.group) {
-      case "day":
-        return formatDay(key, locale, { today: options.today, weekday: true });
+      case "day": {
+        const d = formatDay(key, locale, { today: options.today, weekday: true });
+        return key === options.today ? `${t.groupLabels.today} · ${d}` : key === addDays(options.today, -1) ? `${t.groupLabels.yesterday} · ${d}` : d;
+      }
       case "week":
         return t.groupLabels.week.replace("{date}", formatDay(key, locale, { today: options.today }));
       case "month":
@@ -262,7 +272,7 @@ export function RegisterView({
 
   const subtotals = (g: { out: number; in: number; neutral: number }) => (
     <span className="ex-row" style={{ gap: 8, justifyContent: "flex-end" }}>
-      {g.out ? <Amount value={g.out} t={c.figures} /> : null}
+      {g.out ? <Amount value={-g.out} t={c.figures} sign="always" /> : null}
       {g.in ? <Amount value={g.in} t={c.figures} direction="in" /> : null}
       {g.neutral ? (
         <span className="ex-subtle">
@@ -301,7 +311,7 @@ export function RegisterView({
           }
         }}
       >
-        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        <span className="tx-cb" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <Checkbox checked={sel} onChange={(v) => setSelected((s) => toggleSet(s, [l.id], v))}>
             <span className="sr-only">{t.row.select.replace("{name}", title)}</span>
           </Checkbox>
@@ -358,7 +368,7 @@ export function RegisterView({
             {l.status === "pending" ? (
               <Badge tone="warning">{t.row.pending}</Badge>
             ) : l.settlement === "expected" ? (
-              t.row.estimatedDebit
+              <span className="ex-amt--est">{fact?.nextDebit ? t.row.debitOn.replace("{date}", formatDay(fact.nextDebit, locale, { today: options.today })) : t.row.estimatedDebit}</span>
             ) : l.settlement === "unknown" ? (
               <span className="ex-amt--unknown">{t.row.unknownDebit}</span>
             ) : l.reconciliation === "reconciled" ? (
@@ -431,9 +441,11 @@ export function RegisterView({
       return (
         <div key={g.key} role="group" aria-label={groupLabel(g.key)}>
           <div className="ex-group tx-group">
-            <Checkbox checked={allSel} onChange={(v) => setSelected((s) => toggleSet(s, ids, v))}>
-              <span className="sr-only">{t.row.selectGroup}</span>
-            </Checkbox>
+            <span className="tx-cb">
+              <Checkbox checked={allSel} onChange={(v) => setSelected((s) => toggleSet(s, ids, v))}>
+                <span className="sr-only">{t.row.selectGroup}</span>
+              </Checkbox>
+            </span>
             <Button
               className="ov-colbtn"
               variant="ghost"
@@ -461,6 +473,18 @@ export function RegisterView({
           <Search className={ic} aria-hidden />
           <Input ref={searchRef} className="st-q" data-shortcut-search value={qText} onChange={(e) => setQText(e.target.value)} placeholder={t.search} aria-label={t.search} />
         </label>
+        <Button
+          variant={selMode ? "primary" : "secondary"}
+          size="sm"
+          className="v1-mobile-only"
+          icon={<SquareCheck className={ic} />}
+          onClick={() => {
+            if (selMode) setSelected(new Set());
+            setSelMode(!selMode);
+          }}
+        >
+          {selMode ? t.selection.done : t.selection.mode}
+        </Button>
         <Button variant={filtersOpen ? "primary" : "secondary"} size="sm" icon={<ListFilter className={ic} />} onClick={() => setFiltersOpen(!filtersOpen)}>
           {t.filters}
           {chips.length ? <span className={`ex-count ${filtersOpen ? "" : "ex-count--warning"}`}>{chips.length}</span> : null}
@@ -495,18 +519,24 @@ export function RegisterView({
               { value: "settlement", label: t.perspectives.settlement },
             ]}
           />
-          <Select
-            aria-label={t.group}
-            value={state.group}
-            onChange={(v) => setState((s) => ({ ...s, group: v as GroupBy }))}
-            options={(Object.keys(t.groups) as GroupBy[]).map((k) => ({ key: k, label: `${t.group} : ${t.groups[k]}` }))}
-          />
-          <Select
-            aria-label={t.sort}
-            value={sortKey}
-            onChange={(v) => setState((s) => ({ ...s, sort: `${v}_${sortDir}` as SortKey }))}
-            options={(["date", "amount", "category"] as const).map((k) => ({ key: k, label: `${t.sort} : ${t.sortKeys[k]}` }))}
-          />
+          <span className="ex-row" style={{ gap: 4, fontSize: 12 }}>
+            <span className="ex-subtle">{t.group}</span>
+            <Select
+              aria-label={t.group}
+              value={state.group}
+              onChange={(v) => setState((s) => ({ ...s, group: v as GroupBy }))}
+              options={(Object.keys(t.groups) as GroupBy[]).map((k) => ({ key: k, label: t.groups[k] }))}
+            />
+          </span>
+          <span className="ex-row" style={{ gap: 4, fontSize: 12 }}>
+            <span className="ex-subtle">{t.sort}</span>
+            <Select
+              aria-label={t.sort}
+              value={sortKey}
+              onChange={(v) => setState((s) => ({ ...s, sort: `${v}_${sortDir}` as SortKey }))}
+              options={(["date", "amount", "category"] as const).map((k) => ({ key: k, label: t.sortKeys[k] }))}
+            />
+          </span>
           <Button
             variant="secondary"
             size="sm"
@@ -556,7 +586,7 @@ export function RegisterView({
 
       {filtersOpen ? <FilterPanel f={f} setF={setF} perspective={state.perspective} options={options} t={t} q={q} c={c} /> : null}
 
-      <div className={`ex-card tx-list ${selected.size ? "tx-list--sel" : ""}`} aria-busy={loading}>
+      <div className={`ex-card tx-list ${selected.size ? "tx-list--sel" : ""} ${selMode || selected.size ? "tx-list--selmode" : ""}`} aria-busy={loading}>
         {list}
       </div>
       <div className="ex-row" style={{ justifyContent: "space-between", marginTop: 8, fontSize: 12, flexWrap: "wrap", gap: 6 }}>
@@ -601,8 +631,8 @@ export function RegisterView({
 
       {bulk ? (
         <BulkDialog
-          kind={bulk}
-          ids={[...selected]}
+          kind={bulk.kind}
+          ids={bulk.ids}
           categories={options.categories}
           t={t.bulk}
           c={c}
