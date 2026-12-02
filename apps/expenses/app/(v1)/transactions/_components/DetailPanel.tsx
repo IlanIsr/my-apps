@@ -1,0 +1,371 @@
+"use client";
+
+/**
+ * Transaction detail (TX-08, TX-09; spec §28 « Detail views »): a side panel
+ * on desktop, a bottom sheet on mobile. Type and direction, amounts and
+ * dates (purchase and each debit), allocation lines, merchant and store,
+ * payment, account and card, commitment, refunds and reimbursements,
+ * nature, recurrence, note and audit history. Actions: edit, duplicate,
+ * refund, create a favourite, delete with impact.
+ */
+
+import { Copy, Pencil, Star, Trash2, Undo2 } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+
+import { Drawer } from "@repo/ui/drawer";
+
+import { formatDay } from "@/domain/format";
+import { FAVORITE_FIELDS, type FavoriteField, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
+
+import type { CommonTexts } from "../../settings/_components/common";
+import { Button, Checkbox, Field, TextInput } from "../../_ui/controls";
+import { Alert, Badge, ConfirmDialog } from "../../_ui/feedback";
+import { useIsMobile } from "../../_ui/media";
+import { Amount, usePrivacy } from "../../_ui/privacy";
+import { useToast } from "../../_ui/Toast";
+import { createFavoriteAction, deleteTransactionAction, transactionDetailAction } from "../actions";
+import { type QuickAddTexts, openQuickAdd } from "./QuickAdd";
+import type { RegisterOptionsData } from "./RegisterView";
+
+export interface DetailTexts {
+  title: string;
+  loading: string;
+  close: string;
+  cardBill: string;
+  sections: { amounts: string; categories: string; merchant: string; payment: string; links: string; more: string; history: string };
+  purchaseDate: string;
+  debits: string;
+  debit: Record<"confirmed" | "expected", string>;
+  unknownDate: string;
+  viaCardBill: string;
+  noDebit: string;
+  account: string;
+  card: string;
+  method: string;
+  commitment: string;
+  refundOf: string;
+  refundedBy: string;
+  reimbursementOf: string;
+  reimbursedBy: string;
+  pending: string;
+  counterparty: string;
+  nature: string;
+  fixed: string;
+  variable: string;
+  recurring: string;
+  oneOff: string;
+  note: string;
+  rounding: string;
+  liters: string;
+  uncategorised: string;
+  directions: Record<"in" | "out" | "neutral" | "none", string>;
+  historyActions: Record<string, string>;
+  origins: Record<string, string>;
+  actions: { edit: string; duplicate: string; refund: string; favorite: string; delete: string };
+  deleteDialog: { title: string; amount: string; month: string; history: string; historyValue: string; confirm: string; done: string };
+  favoriteDialog: { title: string; name: string; keep: string; done: string };
+}
+
+type Detail = Extract<Awaited<ReturnType<typeof transactionDetailAction>>, { ok: true }>["data"];
+const ic = "ex-ic ex-ic--sm";
+
+export function DetailPanel({
+  id,
+  onClose,
+  onChanged,
+  options,
+  t,
+  q,
+  c,
+}: {
+  id: string | null;
+  onClose: () => void;
+  onChanged: () => void;
+  options: RegisterOptionsData;
+  t: DetailTexts;
+  q: QuickAddTexts;
+  c: CommonTexts;
+}) {
+  const mobile = useIsMobile();
+  const { locale } = usePrivacy();
+  const toast = useToast();
+  const [loaded, setLoaded] = useState<{ id: string; data: Detail | null; error: string | null } | null>(null);
+  const [actionError, setError] = useState<string | null>(null);
+  const data = loaded && loaded.id === id ? loaded.data : null;
+  const error = (loaded && loaded.id === id ? loaded.error : null) ?? actionError;
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [fav, setFav] = useState<{ name: string; keep: FavoriteField[] } | null>(null);
+  const [, start] = useTransition();
+
+  useEffect(() => {
+    if (!id) return;
+    start(async () => {
+      const r = await transactionDetailAction(id);
+      setLoaded(r.ok ? { id, data: r.data, error: null } : { id, data: null, error: c.errors[r.error] });
+    });
+  }, [id, c.errors]);
+
+  const s = data?.stored;
+  const kind = s ? entryKindOf(s) : null;
+  const day = (d: string | null) => (d ? formatDay(d, locale, { today: options.today, year: true }) : t.unknownDate);
+  const cat = (cid: string | null) => (cid ? (options.categories.find((x) => x.id === cid)?.label ?? "—") : t.uncategorised);
+  const merchant = s?.merchantId ? (options.merchants.find((m) => m.id === s.merchantId)?.name ?? null) : null;
+  const store = s?.storeId ? (options.stores.find((x) => x.id === s.storeId)?.name ?? null) : null;
+  const account = (aid: string | null) => (aid ? (options.accounts.find((a) => a.id === aid)?.name ?? "—") : "—");
+  const title = merchant ?? s?.counterparty ?? (kind ? q.kinds[kind].label : t.cardBill);
+  const dir = kind ? entryDirection(kind, s?.direction === "out" ? -1 : 1) : "out";
+
+  const row = (label: string, value: React.ReactNode) => (
+    <div className="ex-impact__row" key={label}>
+      <span>{label}</span>
+      <b>{value}</b>
+    </div>
+  );
+
+  const body = !id ? null : error ? (
+    <Alert severity="danger">{error}</Alert>
+  ) : !data || !s ? (
+    <div className="ex-subtle">{t.loading}</div>
+  ) : (
+    <div className="ex-stack" style={{ padding: "12px 16px" }}>
+      <div className="ex-row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <Badge tone="neutral">{kind ? q.kinds[kind].label : t.cardBill}</Badge>
+        <Badge tone={dir === "in" ? "info" : "neutral"}>{t.directions[dir]}</Badge>
+        {s.status === "pending" ? <Badge tone="warning">{t.pending}</Badge> : null}
+        <span style={{ flex: 1 }} />
+        <Amount value={s.amount} t={c.figures} direction={dir === "in" ? "in" : undefined} className="ex-kpi__value" />
+      </div>
+
+      <section>
+        <div className="title-sm">{t.sections.amounts}</div>
+        <div className="ex-impact">
+          {row(t.purchaseDate, day(s.date))}
+          {data.settlements.length === 0
+            ? row(t.debits, t.noDebit)
+            : data.settlements.map((x, i) =>
+                row(
+                  `${t.debits}${data.settlements.length > 1 ? ` ${i + 1}/${data.settlements.length}` : ""}`,
+                  <>
+                    {day(x.date)} · <Amount value={x.amount} t={c.figures} /> · {t.debit[x.status]}
+                    {x.viaCardBill ? ` · ${t.viaCardBill}` : ""} · {account(x.accountId)}
+                  </>,
+                ),
+              )}
+          {s.cashRounding ? row(t.rounding, <Amount value={s.cashRounding} t={c.figures} sign="always" />) : null}
+          {s.litersMilli && s.pricePerLiter
+            ? row(t.liters, `${(s.litersMilli / 1000).toString().replace(".", ",")} L × ${(s.pricePerLiter / 100).toFixed(2).replace(".", ",")} ₪`)
+            : null}
+          {s.components
+            ? row(
+                q.fields.repaymentSum,
+                <>
+                  <Amount value={s.components.principal} t={c.figures} /> + <Amount value={s.components.interest} t={c.figures} /> + <Amount value={s.components.fees} t={c.figures} />
+                </>,
+              )
+            : null}
+        </div>
+      </section>
+
+      {s.allocations.length ? (
+        <section>
+          <div className="title-sm">{t.sections.categories}</div>
+          <div className="ex-impact">
+            {s.allocations.map((a, i) => (
+              <div className="ex-impact__row" key={i}>
+                <span>{a.label ? `${a.label} · ${cat(a.categoryId)}` : cat(a.categoryId)}</span>
+                <b>
+                  <Amount value={a.amount} t={c.figures} />
+                </b>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section>
+        <div className="title-sm">{t.sections.payment}</div>
+        <div className="ex-impact">
+          {merchant ? row(t.sections.merchant, `${merchant}${store ? ` · ${store}` : ""}`) : null}
+          {s.counterparty ? row(t.counterparty, s.counterparty) : null}
+          {s.cardId ? row(t.card, options.cards.find((x) => x.id === s.cardId)?.label ?? "—") : null}
+          {s.paymentMethodId ? row(t.method, options.methods.find((x) => x.id === s.paymentMethodId)?.name ?? "—") : null}
+          {s.method === "cash" ? row(t.method, c.payments.cash) : s.method === "cibus" ? row(t.method, c.payments.cibus) : null}
+          {s.accountId ? row(t.account, account(s.accountId)) : null}
+          {s.counterAccountId ? row("→", account(s.counterAccountId)) : null}
+          {data.commitment ? row(t.commitment, data.commitment.name) : null}
+        </div>
+      </section>
+
+      {data.links.length ? (
+        <section>
+          <div className="title-sm">{t.sections.links}</div>
+          <div className="ex-impact">
+            {data.links.map((l, i) => (
+              <div className="ex-impact__row" key={i}>
+                <span>{l.type === "refund_of" ? (l.outgoing ? t.refundOf : t.refundedBy) : l.outgoing ? t.reimbursementOf : t.reimbursedBy}</span>
+                <b>
+                  {l.other ? (
+                    <>
+                      {day(l.other.date)} · <Amount value={l.other.amount} t={c.figures} />
+                      {l.other.status === "pending" ? ` · ${t.pending}` : ""}
+                    </>
+                  ) : (
+                    "—"
+                  )}
+                </b>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      <section>
+        <div className="title-sm">{t.sections.more}</div>
+        <div className="ex-impact">
+          {row(t.nature, s.fixedVariable === "fixed" ? t.fixed : s.fixedVariable === "variable" ? t.variable : "—")}
+          {row(t.recurring, s.recurring ? t.recurring : t.oneOff)}
+          {s.note ? row(t.note, s.note) : null}
+        </div>
+      </section>
+
+      <section>
+        <div className="title-sm">{t.sections.history}</div>
+        <div className="ex-stack" style={{ gap: 4, fontSize: 13 }}>
+          {data.history.map((h, i) => (
+            <div key={i} className="ex-row" style={{ gap: 6 }}>
+              <span className="ex-subtle">{new Date(h.at).toLocaleString(locale === "he" ? "he-IL" : locale === "en" ? "en-GB" : "fr-FR", { dateStyle: "short", timeStyle: "short" })}</span>
+              <span>{t.historyActions[h.action] ?? h.action}</span>
+              <span className="ex-subtle">· {t.origins[h.origin] ?? h.origin}</span>
+              {h.reason ? <span className="ex-subtle">· {h.reason}</span> : null}
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+
+  const editable = data && s && kind;
+  const foot = editable ? (
+    <div className="ex-row" style={{ gap: 6, flexWrap: "wrap", width: "100%" }}>
+      <Button
+        variant="primary"
+        size="sm"
+        icon={<Pencil className={ic} />}
+        onClick={() => {
+          const d = draftFromTransaction(s, "edit", options.today);
+          if (d) openQuickAdd({ draft: d, edit: { id: data.id, revision: data.revision } });
+          onClose();
+        }}
+      >
+        {t.actions.edit}
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
+        icon={<Copy className={ic} />}
+        onClick={() => {
+          const d = draftFromTransaction(s, "duplicate", options.today);
+          if (d) openQuickAdd({ draft: d });
+          onClose();
+        }}
+      >
+        {t.actions.duplicate}
+      </Button>
+      {kind === "expense" || kind === "installment" ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<Undo2 className={ic} />}
+          onClick={() => {
+            const pay = s.cardId ? `card:${s.cardId}` : s.paymentMethodId ? `pm:${s.paymentMethodId}` : s.method === "cibus" ? "cibus" : "cash";
+            openQuickAdd({ draft: { ...emptyDraft("refund", options.today, pay), linkedTo: data.id } });
+            onClose();
+          }}
+        >
+          {t.actions.refund}
+        </Button>
+      ) : null}
+      <Button variant="ghost" size="sm" icon={<Star className={ic} />} onClick={() => setFav({ name: title, keep: ["category", "merchant", "payment"] })}>
+        {t.actions.favorite}
+      </Button>
+      <span style={{ flex: 1 }} />
+      <Button variant="ghost" size="sm" className="ex-btn--danger-text" icon={<Trash2 className={ic} />} onClick={() => setConfirmDelete(true)}>
+        {t.actions.delete}
+      </Button>
+    </div>
+  ) : null;
+
+  return (
+    <>
+      <Drawer.Backdrop isOpen={!!id} onOpenChange={(o: boolean) => !o && onClose()}>
+        <Drawer.Content placement={mobile ? "bottom" : "right"}>
+          <Drawer.Dialog aria-label={title || t.title} className="ex-panel-drawer">
+            <Drawer.Header>
+              <Drawer.Heading>{title || t.title}</Drawer.Heading>
+              <Drawer.CloseTrigger aria-label={t.close} />
+            </Drawer.Header>
+            <Drawer.Body>{body}</Drawer.Body>
+            {foot ? <Drawer.Footer>{foot}</Drawer.Footer> : null}
+          </Drawer.Dialog>
+        </Drawer.Content>
+      </Drawer.Backdrop>
+
+      {data && s ? (
+        <ConfirmDialog
+          isOpen={confirmDelete}
+          onClose={() => setConfirmDelete(false)}
+          title={t.deleteDialog.title.replace("{name}", title)}
+          cancelLabel={c.cancel}
+          confirmLabel={t.deleteDialog.confirm}
+          danger
+          error={error}
+          impact={[
+            { label: t.deleteDialog.amount, to: <Amount value={s.amount} t={c.figures} /> },
+            { label: t.deleteDialog.month, to: day(s.date) },
+            { label: t.deleteDialog.history, to: t.deleteDialog.historyValue },
+          ]}
+          onConfirm={async () => {
+            const r = await deleteTransactionAction(data.id, data.revision);
+            if (!r.ok) return setError(c.errors[r.error]);
+            toast(t.deleteDialog.done);
+            setConfirmDelete(false);
+            onClose();
+            onChanged();
+          }}
+        />
+      ) : null}
+
+      {data && s && fav ? (
+        <ConfirmDialog
+          isOpen
+          onClose={() => setFav(null)}
+          title={t.favoriteDialog.title}
+          cancelLabel={c.cancel}
+          confirmLabel={c.create}
+          confirmDisabled={!fav.name.trim()}
+          onConfirm={async () => {
+            const d = draftFromTransaction(s, "duplicate", options.today);
+            if (!d) return;
+            const r = await createFavoriteAction(fav.name.trim(), favoriteFromDraft(d, fav.keep));
+            toast(r.ok ? t.favoriteDialog.done.replace("{name}", fav.name.trim()) : c.errors[r.error]);
+            if (r.ok) setFav(null);
+          }}
+        >
+          <div className="ex-stack">
+            <Field label={t.favoriteDialog.name}>
+              <TextInput value={fav.name} onChange={(v) => setFav({ ...fav, name: v })} maxLength={60} autoFocus />
+            </Field>
+            <span className="ex-label">{t.favoriteDialog.keep}</span>
+            <div className="ex-row" style={{ gap: 10, flexWrap: "wrap" }}>
+              {FAVORITE_FIELDS.map((f) => (
+                <Checkbox key={f} checked={fav.keep.includes(f)} onChange={(v) => setFav({ ...fav, keep: v ? [...fav.keep, f] : fav.keep.filter((x) => x !== f) })}>
+                  {q.footer.keep[f]}
+                </Checkbox>
+              ))}
+            </div>
+          </div>
+        </ConfirmDialog>
+      ) : null}
+    </>
+  );
+}

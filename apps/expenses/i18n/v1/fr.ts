@@ -1,3 +1,4 @@
+import { frTransactions } from "./fr-transactions";
 import type { V1Messages } from "./messages";
 
 const categoryNames = {
@@ -91,6 +92,7 @@ export const fr = {
       unknown: "Une erreur est survenue. Aucune donnée n’a été modifiée.",
     },
     figures: { masked: "Montant masqué", unknown: "Inconnu" },
+    payments: { cash: "Espèces", cibus: "Cibus" },
   },
   settingsNav: {
     title: "Paramètres",
@@ -128,6 +130,21 @@ export const fr = {
         title: "Comptes, cartes et moyens de paiement",
         description: "Comptes courants, espèces, épargne, Cibus · cartes à débit immédiat ou différé · moyens de paiement par défaut",
         keywords: "compte banque carte visa isracard debit differe immediat jour cibus especes epargne moyen de paiement defaut archiver bit paybox",
+      },
+      favorites: {
+        title: "Favoris de saisie",
+        description: "Modèles pré-remplis · champs retenus · ordre de la saisie rapide",
+        keywords: "favori modele saisie rapide pre-rempli champs retenus montant",
+      },
+      views: {
+        title: "Vues et analyses enregistrées",
+        description: "Vues du registre · période relative ou absolue · renommer, dupliquer",
+        keywords: "vue enregistree analyse filtre renommer dupliquer periode relative absolue",
+      },
+      bulk: {
+        title: "Recatégorisation en masse",
+        description: "Sélection, nouvelle catégorie, aperçu de l’impact, confirmation",
+        keywords: "recategoriser masse categorie selection apercu",
       },
     },
   },
@@ -219,8 +236,8 @@ export const fr = {
       key: "Touche",
       action: "Action",
       actions: {
-        quickAdd: "Nouvelle transaction (disponible avec le registre)",
-        search: "Rechercher dans les transactions (disponible avec le registre)",
+        quickAdd: "Nouvelle transaction",
+        search: "Rechercher dans les transactions",
         privacy: "Masquer ou afficher les montants",
         goTransactions: "Aller aux transactions",
       },
@@ -616,4 +633,5 @@ export const fr = {
     methodArchived: "Moyen archivé",
     methodReactivated: "Moyen réactivé",
   },
+  ...frTransactions,
 } as const satisfies V1Messages;

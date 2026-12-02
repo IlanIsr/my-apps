@@ -13,6 +13,11 @@ import type { MerchantEditorTexts } from "@/app/(v1)/settings/_components/Mercha
 import type { MerchantsTexts } from "@/app/(v1)/settings/_components/MerchantsView";
 import type { SettingsNavTexts } from "@/app/(v1)/settings/_components/SettingsNav";
 import type { ShellTexts } from "@/app/(v1)/_ui/Shell";
+import type { BulkPageTexts } from "@/app/(v1)/settings/_components/BulkRecategorizeView";
+import type { FavoritesTexts } from "@/app/(v1)/settings/_components/FavoritesView";
+import type { ViewsTexts } from "@/app/(v1)/settings/_components/ViewsView";
+import type { QuickAddTexts } from "@/app/(v1)/transactions/_components/QuickAdd";
+import type { RegisterTexts } from "@/app/(v1)/transactions/_components/RegisterView";
 
 export interface V1Messages {
   shell: ShellTexts;
@@ -24,4 +29,9 @@ export interface V1Messages {
   merchants: MerchantsTexts;
   merchantEditor: MerchantEditorTexts;
   accounts: AccountsTexts;
+  quickAdd: QuickAddTexts;
+  register: RegisterTexts;
+  favorites: FavoritesTexts;
+  views: ViewsTexts;
+  bulkPage: BulkPageTexts;
 }

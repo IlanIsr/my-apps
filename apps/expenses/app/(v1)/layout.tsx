@@ -19,6 +19,7 @@ import { v1Session } from "@/lib/v1/session";
 import { PRIVACY_ATTR, startPrivacy } from "@/domain/preferences";
 import { V1Providers } from "./_ui/Providers";
 import { Shell } from "./_ui/Shell";
+import { QuickAdd } from "./transactions/_components/QuickAdd";
 
 const plexSans = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-plex-sans", display: "swap" });
 const plexHebrew = IBM_Plex_Sans_Hebrew({ subsets: ["hebrew"], weight: ["400", "500", "600"], variable: "--font-plex-hebrew", display: "swap" });
@@ -44,9 +45,10 @@ export default async function V1RootLayout({ children }: { children: React.React
       <body>
         <AuthProvider>
           <V1Providers locale={locale} initialLevel={initial} eyeLevel={prefs.privacy.eyeLevel} decimals={prefs.display.decimals}>
-            <Shell t={t.shell} reviewCount={0} quickAdd={null} shortcuts={prefs.shortcuts.enabled}>
+            <Shell t={t.shell} reviewCount={0} quickAdd shortcuts={prefs.shortcuts.enabled}>
               {children}
             </Shell>
+            <QuickAdd t={t.quickAdd} c={t.common} />
           </V1Providers>
         </AuthProvider>
       </body>

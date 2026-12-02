@@ -4,7 +4,10 @@
  * appears once one of its pages is built.
  */
 import {
+  Bookmark,
   CalendarClock,
+  ListChecks,
+  Star,
   ChartPie,
   Database,
   FileText,
@@ -39,6 +42,9 @@ export const SETTINGS_PAGES = [
   { key: "categories", group: "refs", href: "/settings/categories", icon: Tags, kind: "reference" },
   { key: "merchants", group: "refs", href: "/settings/merchants", icon: Store, kind: "reference" },
   { key: "accounts", group: "refs", href: "/settings/accounts", icon: Landmark, kind: "reference" },
+  { key: "favorites", group: "auto", href: "/settings/favorites", icon: Star, kind: "configuration" },
+  { key: "views", group: "analytics", href: "/settings/views", icon: Bookmark, kind: "configuration" },
+  { key: "bulk", group: "admin", href: "/settings/bulk", icon: ListChecks, kind: "sensitive" },
 ] as const satisfies readonly { key: string; group: SettingsGroup; href: string; icon: LucideIcon; kind: ChangeKind }[];
 
 export type SettingsPage = (typeof SETTINGS_PAGES)[number]["key"];

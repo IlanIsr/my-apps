@@ -37,6 +37,8 @@ export interface CommonTexts {
   changeKinds: Record<ChangeKind, ChangeKindTexts>;
   errors: Record<ActionCode, string>;
   figures: FigureTexts;
+  /** Built-in payment sources. */
+  payments: { cash: string; cibus: string };
 }
 
 /** Wording of an action error (stable code → sentence). */

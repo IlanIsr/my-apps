@@ -213,6 +213,22 @@ describe("bulk edits", () => {
     expect((await previewBulk(db, other.ctx, ids, { type: "recurring", value: true })).skipped.every((x) => x.reason === "not-found")).toBe(true);
   });
 
+  it("bulk delete leaves refunded purchases (and their refunds' history) alone; bulk note appends", async () => {
+    const s = await setup();
+    const a = await createEntry(db, s.ctx, { draft: draft({ amount: "20", categoryId: s.cat("groceries") }) }, today);
+    const p = await createEntry(db, s.ctx, { draft: draft({ amount: "50", categoryId: s.cat("clothing"), payment: `card:${s.visa.id}` }) }, today);
+    await createEntry(db, s.ctx, { draft: { ...emptyDraft("refund", today, `card:${s.visa.id}`), amount: "10", linkedTo: p.transaction.transaction.id } }, today);
+    const ids = [a.transaction.transaction.id, p.transaction.transaction.id];
+    const noted = await previewBulk(db, s.ctx, ids, { type: "note", value: "remboursable" });
+    await applyBulk(db, s.ctx, ids, { type: "note", value: "remboursable" }, { eligible: noted.eligible.length, total: noted.total });
+    expect((await getTransaction(db, s.ctx, ids[0]!)).transaction.note).toBe("remboursable");
+    const del = await previewBulk(db, s.ctx, ids, { type: "delete" });
+    expect(del.skipped).toEqual([{ id: ids[1], reason: "refunded" }]);
+    await applyBulk(db, s.ctx, ids, { type: "delete" }, { eligible: 1, total: 2000 });
+    await expect(getTransaction(db, s.ctx, ids[0]!)).rejects.toSatisfy((e: unknown) => e instanceof ServiceError && e.code === "not-found");
+    expect((await getTransaction(db, s.ctx, ids[1]!)).transaction.amount).toBe(5000);
+  });
+
   it("nature and recurring flags", async () => {
     const s = await setup();
     const a = await createEntry(db, s.ctx, { draft: draft({ amount: "20", categoryId: s.cat("housing") }) }, today);

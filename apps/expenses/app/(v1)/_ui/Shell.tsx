@@ -49,8 +49,9 @@ const TABS = [
   { key: "commerce", href: "/commerce", icon: Store },
 ] as const;
 
-/** Window event the quick-add sheet listens to (shortcut n). */
+/** Window event the quick-add form listens to (shortcut n, buttons, detail panel). */
 export const QUICK_ADD_EVENT = "expenses:quick-add";
+const openAdd = () => window.dispatchEvent(new CustomEvent(QUICK_ADD_EVENT, { detail: {} }));
 
 function PrivacyControls({ t, compact }: { t: ShellTexts; compact?: boolean }) {
   const { level, eyeLevel, toggle, setEyeLevel } = usePrivacy();
@@ -104,8 +105,8 @@ export function Shell({
   t: ShellTexts;
   /** Unresolved À vérifier items (critical + warnings). */
   reviewCount: number;
-  /** Quick-add trigger (available from Phase 3); null = not yet available. */
-  quickAdd: ReactNode | null;
+  /** Quick add (global form mounted by the layout) is available. */
+  quickAdd: boolean;
   shortcuts: boolean;
   children: ReactNode;
 }) {
@@ -136,7 +137,7 @@ export function Shell({
       e.preventDefault();
       if (r.action === "privacy") toggle();
       else if (r.action === "goTransactions") router.push("/transactions");
-      else if (r.action === "quickAdd") window.dispatchEvent(new CustomEvent(QUICK_ADD_EVENT));
+      else if (r.action === "quickAdd") openAdd();
       else {
         const search = document.querySelector<HTMLElement>("[data-shortcut-search]");
         if (search) search.focus();
@@ -224,7 +225,12 @@ export function Shell({
           >
             <Settings className="ex-ic" aria-hidden />
           </Link>
-          {quickAdd}
+          {quickAdd ? (
+            <Button className="ex-btn ex-btn--primary ex-btn--sm" onPress={openAdd}>
+              <Plus className="ex-ic ex-ic--sm" aria-hidden />
+              {t.add}
+            </Button>
+          ) : null}
         </div>
       </header>
       <main className="ov-main">{children}</main>
@@ -237,7 +243,9 @@ export function Shell({
         ))}
         <span className="ex-tabbar__fab">
           {quickAdd ? (
-            quickAdd
+            <Button className="ex-fab" onPress={openAdd} aria-label={t.add}>
+              <Plus className="ex-ic" aria-hidden />
+            </Button>
           ) : (
             <span className="ex-fab" aria-hidden>
               <Plus className="ex-ic" />

@@ -1,3 +1,4 @@
+import { heTransactions } from "./he-transactions";
 import type { V1Messages } from "./messages";
 
 const categoryNames = {
@@ -91,6 +92,7 @@ export const he = {
       unknown: "אירעה שגיאה. שום נתון לא שונה.",
     },
     figures: { masked: "סכום מוסתר", unknown: "לא ידוע" },
+    payments: { cash: "מזומן", cibus: "סיבוס" },
   },
   settingsNav: {
     title: "הגדרות",
@@ -128,6 +130,21 @@ export const he = {
         title: "חשבונות, כרטיסים ואמצעי תשלום",
         description: "חשבונות עו״ש, מזומן, חיסכון, סיבוס · כרטיסים בחיוב מיידי או נדחה · אמצעי תשלום ברירת מחדל",
         keywords: "חשבון בנק כרטיס ויזה ישראכרט חיוב נדחה מיידי יום סיבוס מזומן חיסכון אמצעי תשלום ברירת מחדל ארכיון ביט פייבוקס",
+      },
+      favorites: {
+        title: "מועדפי הזנה",
+        description: "תבניות ממולאות מראש · שדות שנשמרים · סדר ההוספה המהירה",
+        keywords: "מועדף תבנית הוספה מהירה מילוי מראש שדות סכום",
+      },
+      views: {
+        title: "תצוגות וניתוחים שמורים",
+        description: "תצוגות היומן · תקופה יחסית או קבועה · שינוי שם, שכפול",
+        keywords: "תצוגה שמורה ניתוח מסנן שינוי שם שכפול תקופה יחסית קבועה",
+      },
+      bulk: {
+        title: "שינוי קטגוריה מרוכז",
+        description: "בחירה, קטגוריה חדשה, תצוגת השפעה, אישור",
+        keywords: "שינוי קטגוריה מרוכז בחירה תצוגה מקדימה",
       },
     },
   },
@@ -219,8 +236,8 @@ export const he = {
       key: "מקש",
       action: "פעולה",
       actions: {
-        quickAdd: "תנועה חדשה (זמין עם היומן)",
-        search: "חיפוש בתנועות (זמין עם היומן)",
+        quickAdd: "תנועה חדשה",
+        search: "חיפוש בתנועות",
         privacy: "הסתרה או הצגה של הסכומים",
         goTransactions: "מעבר לתנועות",
       },
@@ -616,4 +633,5 @@ export const he = {
     methodArchived: "האמצעי הועבר לארכיון",
     methodReactivated: "האמצעי הופעל מחדש",
   },
+  ...heTransactions,
 } as const satisfies V1Messages;

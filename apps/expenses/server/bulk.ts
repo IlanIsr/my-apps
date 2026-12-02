@@ -13,7 +13,7 @@ import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
-import { categories, transactionAllocations, transactions } from "@/db/fin";
+import { categories, transactionAllocations, transactionLinks, transactionSettlements, transactions } from "@/db/fin";
 import { monthOf } from "@/domain/dates";
 import { MoneySum } from "@/domain/money";
 
@@ -23,10 +23,12 @@ export const bulkChange = z.discriminatedUnion("type", [
   z.object({ type: z.literal("category"), categoryId: z.uuid() }).strict(),
   z.object({ type: z.literal("nature"), value: z.enum(["fixed", "variable"]).nullable() }).strict(),
   z.object({ type: z.literal("recurring"), value: z.boolean() }).strict(),
+  z.object({ type: z.literal("note"), value: z.string().trim().min(1).max(120) }).strict(),
+  z.object({ type: z.literal("delete") }).strict(),
 ]);
 export type BulkChange = z.infer<typeof bulkChange>;
 
-export type SkipReason = "not-found" | "kind" | "split" | "category-kind" | "unchanged";
+export type SkipReason = "not-found" | "kind" | "split" | "category-kind" | "unchanged" | "too-long" | "refunded" | "reconciled";
 
 export interface BulkPreview {
   eligible: string[];
@@ -55,6 +57,18 @@ async function compute(db: Executor, ctx: Ctx, ids: string[], change: BulkChange
     target = c;
   }
   const found = new Map(txs.map((t) => [t.id, t]));
+  const [targets, billed] =
+    change.type === "delete" && txs.length
+      ? await Promise.all([
+          db.select({ id: transactionLinks.toId }).from(transactionLinks).where(and(eq(transactionLinks.ownerId, ctx.ownerId), inArray(transactionLinks.toId, txs.map((t) => t.id)))),
+          db
+            .select({ id: transactionSettlements.transactionId, bill: transactionSettlements.viaCardBillId })
+            .from(transactionSettlements)
+            .where(and(eq(transactionSettlements.ownerId, ctx.ownerId), inArray(transactionSettlements.transactionId, txs.map((t) => t.id)))),
+        ])
+      : [[], []];
+  const refunded = new Set(targets.map((x) => x.id));
+  const reconciled = new Set(billed.filter((x) => x.bill).map((x) => x.id));
   const out: BulkPreview = { eligible: [], total: 0, byMonth: [], fromCategories: [], skipped: [], closedMonths: [] };
   const total = new MoneySum();
   const months = new Map<string, { s: MoneySum; n: number }>();
@@ -74,6 +88,13 @@ async function compute(db: Executor, ctx: Ctx, ids: string[], change: BulkChange
       else if (cats.size > 1) reason = "split";
       else if (kindOfCategory !== target!.kind) reason = "category-kind";
       else if (cats.size === 1 && cats.has(change.categoryId)) reason = "unchanged";
+    } else if (change.type === "delete") {
+      if (t.kind === "card_settlement") reason = "kind";
+      else if (refunded.has(id)) reason = "refunded";
+      else if (reconciled.has(id)) reason = "reconciled";
+    } else if (change.type === "note") {
+      if ((t.note ?? "").includes(change.value)) reason = "unchanged";
+      else if ((t.note ? t.note.length + 3 : 0) + change.value.length > 300) reason = "too-long";
     } else if (change.type === "nature" ? t.fixedVariable === change.value : t.recurring === change.value) reason = "unchanged";
     if (reason) {
       out.skipped.push({ id, reason });
@@ -122,6 +143,21 @@ export async function applyBulk(
         .update(transactionAllocations)
         .set({ categoryId: change.categoryId })
         .where(and(eq(transactionAllocations.ownerId, ctx.ownerId), inArray(transactionAllocations.transactionId, p.eligible)));
+    } else if (change.type === "delete") {
+      for (const id of p.eligible) {
+        const [before] = await tx.select().from(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, id)));
+        await tx.delete(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, id)));
+        await audit(tx, { ...ctx, reason: ctx.reason ?? "bulk delete" }, { entity: "transaction", entityId: id, action: "delete", before, months: [monthOf(before!.date)] });
+      }
+      return p;
+    } else if (change.type === "note") {
+      for (const id of p.eligible) {
+        const [t] = await tx.select({ note: transactions.note }).from(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, id)));
+        await tx
+          .update(transactions)
+          .set({ note: t!.note ? `${t!.note} · ${change.value}` : change.value })
+          .where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, id)));
+      }
     } else {
       await tx
         .update(transactions)

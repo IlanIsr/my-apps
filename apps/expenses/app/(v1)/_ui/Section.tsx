@@ -8,25 +8,18 @@
  */
 
 import { ChevronDown, type LucideIcon } from "lucide-react";
-import { createContext, useContext, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, useContext, useState, useTransition } from "react";
 
 import { Button } from "@repo/ui/button";
 
 import { setSectionCollapsedAction } from "../actions";
+import { useIsMobile } from "./media";
 
 interface SectionsState {
   collapsed: Record<string, boolean>;
   mode: "remember" | "mobile";
   labels: { expand: string; collapse: string };
 }
-
-const MOBILE = "(max-width: 719px)";
-const subscribeMobile = (cb: () => void) => {
-  const m = window.matchMedia(MOBILE);
-  m.addEventListener("change", cb);
-  return () => m.removeEventListener("change", cb);
-};
-const useIsMobile = () => useSyncExternalStore(subscribeMobile, () => window.matchMedia(MOBILE).matches, () => false);
 
 const SectionsContext = createContext<SectionsState>({ collapsed: {}, mode: "remember", labels: { expand: "", collapse: "" } });
 

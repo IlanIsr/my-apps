@@ -9,6 +9,7 @@ import { type ReactNode, createContext, useContext, useId } from "react";
 
 import { Button as HeroButton } from "@repo/ui/button";
 import { Checkbox as HeroCheckbox } from "@repo/ui/checkbox";
+import { ComboBox } from "@repo/ui/combo-box";
 import { Input } from "@repo/ui/input";
 import { ListBox } from "@repo/ui/list-box";
 import { Select as HeroSelect } from "@repo/ui/select";
@@ -103,9 +104,13 @@ export function TextInput({
   inputMode,
   autoFocus,
   dir,
+  type,
+  max,
   "aria-label": ariaLabel,
 }: {
   id?: string;
+  type?: "text" | "date";
+  max?: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
@@ -129,7 +134,9 @@ export function TextInput({
       maxLength={maxLength}
       inputMode={inputMode}
       autoFocus={autoFocus}
-      dir={dir ?? "auto"}
+      dir={type === "date" ? "ltr" : (dir ?? "auto")}
+      type={type}
+      max={max}
       aria-label={ariaLabel}
     />
   );
@@ -259,5 +266,62 @@ export function Segmented<T extends string>({
         </ToggleButton>
       ))}
     </ToggleButtonGroup>
+  );
+}
+
+/**
+ * Free text with suggestions (HeroUI ComboBox, custom values allowed):
+ * controlled by its text; `onPick` fires with the chosen suggestion's key.
+ */
+export function Combo({
+  value,
+  onChange,
+  options,
+  onPick,
+  placeholder,
+  "aria-label": ariaLabel,
+}: {
+  value: string;
+  onChange: (text: string) => void;
+  options: Option[];
+  onPick?: (key: string) => void;
+  placeholder?: string;
+  "aria-label": string;
+}) {
+  const field = useContext(FieldContext);
+  const q = value.trim().toLowerCase();
+  const shown = (q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options).slice(0, 50);
+  return (
+    <ComboBox
+      aria-label={ariaLabel}
+      allowsCustomValue
+      allowsEmptyCollection
+      menuTrigger="input"
+      inputValue={value}
+      onInputChange={onChange}
+      onSelectionChange={(key) => {
+        if (key === null) return;
+        const o = options.find((x) => x.key === String(key));
+        if (o) onChange(o.label);
+        onPick?.(String(key));
+      }}
+      items={shown}
+      className="min-w-0"
+      fullWidth
+    >
+      <ComboBox.InputGroup>
+        <Input id={field?.id} className="ex-input" placeholder={placeholder} dir="auto" />
+        <ComboBox.Trigger />
+      </ComboBox.InputGroup>
+      <ComboBox.Popover>
+        <ListBox>
+          {(o: Option) => (
+            <ListBox.Item id={o.key} textValue={o.label}>
+              {o.label}
+            </ListBox.Item>
+          )}
+        </ListBox>
+      </ComboBox.Popover>
+    </ComboBox>
   );
 }

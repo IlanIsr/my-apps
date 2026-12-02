@@ -1,3 +1,4 @@
+import { enTransactions } from "./en-transactions";
 import type { V1Messages } from "./messages";
 
 const categoryNames = {
@@ -91,6 +92,7 @@ export const en = {
       unknown: "Something went wrong. No data was changed.",
     },
     figures: { masked: "Amount hidden", unknown: "Unknown" },
+    payments: { cash: "Cash", cibus: "Cibus" },
   },
   settingsNav: {
     title: "Settings",
@@ -128,6 +130,21 @@ export const en = {
         title: "Accounts, cards and payment methods",
         description: "Current accounts, cash, savings, Cibus · immediate or deferred debit cards · default payment methods",
         keywords: "account bank card visa isracard debit deferred immediate day cibus cash savings payment method default archive bit paybox",
+      },
+      favorites: {
+        title: "Entry favourites",
+        description: "Prefilled templates · fields kept · quick-add order",
+        keywords: "favourite favorite template quick add prefilled fields amount",
+      },
+      views: {
+        title: "Saved views and analyses",
+        description: "Register views · relative or fixed period · rename, duplicate",
+        keywords: "saved view analysis filter rename duplicate period relative fixed",
+      },
+      bulk: {
+        title: "Bulk recategorisation",
+        description: "Selection, new category, impact preview, confirmation",
+        keywords: "recategorise bulk category selection preview",
       },
     },
   },
@@ -219,8 +236,8 @@ export const en = {
       key: "Key",
       action: "Action",
       actions: {
-        quickAdd: "New transaction (available with the register)",
-        search: "Search transactions (available with the register)",
+        quickAdd: "New transaction",
+        search: "Search transactions",
         privacy: "Hide or show amounts",
         goTransactions: "Go to transactions",
       },
@@ -616,4 +633,5 @@ export const en = {
     methodArchived: "Method archived",
     methodReactivated: "Method reactivated",
   },
+  ...enTransactions,
 } as const satisfies V1Messages;
