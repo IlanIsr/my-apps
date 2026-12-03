@@ -130,3 +130,14 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
   .ex-app .cm-savebar > .ex-subtle { display: none; }
   .ex-app .cm-savebar > .ex-btn { flex: 1; min-width: 0; white-space: normal; }
 }
+
+/* Statistics period bar: one scrolling row on phones (design: horizontally scrolling controls) */
+@media (max-width: 719px) {
+  .st-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .st-bar > * { flex: none; }
+  .ca-grid { grid-template-columns: minmax(0, 1fr); }
+  .ca-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* KPI meta badges wrap inside their tile */
+.ex-kpi__meta .ex-badge { white-space: normal; height: auto; min-height: 20px; }

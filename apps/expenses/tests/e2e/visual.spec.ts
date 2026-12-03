@@ -182,3 +182,37 @@ test("screens", async ({ page, isMobile }) => {
   if (ib) await shot(page, `/transactions/imports/${ib.id}`, `${p}-import-detail-strict`);
   await setPrivacy("visible", "standard");
 });
+
+test("phase 8 statistics screens", async ({ page, isMobile }) => {
+  test.setTimeout(600_000);
+  const p = isMobile ? "m" : "d";
+  await setPrefs({ locale: "fr", theme: "light" });
+  await setPrivacy("visible", "standard");
+  for (const [path, name] of [
+    ["/statistics", "stats-overview"],
+    ["/statistics?period=last3&compare=prev&perspective=purchase", "stats-overview-q"],
+    ["/statistics?period=month&compare=prev&perspective=settlement", "stats-overview-settlement"],
+    ["/statistics/expenses", "stats-expenses"],
+    ["/statistics/finances", "stats-finances"],
+    ["/statistics/trends", "stats-trends"],
+    ["/statistics/analysis", "stats-analysis"],
+    ["/statistics/projections", "stats-projections"],
+  ] as const) {
+    await shot(page, path, `${p}-${name}`);
+  }
+  await setPrefs({ theme: "dark" });
+  await shot(page, "/statistics", `${p}-stats-overview-dark`);
+  await shot(page, "/statistics/expenses", `${p}-stats-expenses-dark`);
+  await setPrefs({ theme: "light", locale: "he" });
+  await shot(page, "/statistics", `${p}-stats-overview-he`);
+  await shot(page, "/statistics/analysis", `${p}-stats-analysis-he`);
+  await setPrefs({ locale: "en" });
+  await shot(page, "/statistics/trends", `${p}-stats-trends-en`);
+  await setPrefs({ locale: "fr" });
+  await setPrivacy("strict", "strict");
+  await shot(page, "/statistics", `${p}-stats-overview-strict`);
+  await shot(page, "/statistics/expenses", `${p}-stats-expenses-strict`);
+  await setPrivacy("standard", "standard");
+  await shot(page, "/statistics", `${p}-stats-overview-standard`);
+  await setPrivacy("visible", "standard");
+});

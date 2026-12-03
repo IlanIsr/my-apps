@@ -3,6 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { accounts, cards, categories, merchants, paymentMethods, stores, transactions } from "@/db/fin";
 import { isIsoDate } from "@/domain/dates";
 import { EMPTY_FILTERS, type RegisterFilters } from "@/domain/register";
+import { ENTRY_KINDS } from "@/domain/entry";
 import { resolveRange } from "@/domain/views";
 import { v1Dictionary } from "@/i18n/v1";
 import { v1Session } from "@/lib/v1/session";
@@ -14,6 +15,7 @@ import { categoryLabel } from "../settings/_components/labels";
 import { type RegisterOptionsData, type RegisterState, RegisterView } from "./_components/RegisterView";
 
 const UUID = /^[0-9a-f-]{36}$/;
+const LINE_KINDS = [...ENTRY_KINDS, "card_bill"] as const;
 
 /**
  * Transactions › Registre. Defaults from the user's register preferences
@@ -26,18 +28,29 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const t = v1Dictionary(s.locale);
   await ensureDefaultCategories(s.db, s.ctx);
   const label = (c: { name: string | null; defaultKey: string | null }) => categoryLabel(c, t.categories.names);
+  // drill-down from Statistics (ST-EX-10): the segment's filter, the period and the perspective
+  const kinds = (sp.kinds ?? "").split(",").filter((k): k is RegisterFilters["kinds"][number] => (LINE_KINDS as readonly string[]).includes(k));
   const filters: RegisterFilters = {
     ...EMPTY_FILTERS,
     categoryIds: sp.category && UUID.test(sp.category) ? [sp.category] : [],
     merchantIds: sp.merchant && UUID.test(sp.merchant) ? [sp.merchant] : [],
+    store: sp.store && UUID.test(sp.store) ? sp.store : null,
+    payments: sp.payment && /^(cash|cibus|bank|card:[0-9a-f-]{36}|pm:[0-9a-f-]{36})$/.test(sp.payment) ? [sp.payment] : [],
+    accountIds: sp.account && UUID.test(sp.account) ? [sp.account] : [],
+    cardIds: sp.card && UUID.test(sp.card) ? [sp.card] : [],
+    kinds,
+    nature: sp.nature === "fixed" || sp.nature === "variable" ? sp.nature : null,
+    recurring: sp.recurring === "yes" || sp.recurring === "no" ? sp.recurring : null,
+    settlement: sp.settlement === "confirmed" || sp.settlement === "expected" || sp.settlement === "unknown" ? sp.settlement : null,
     from: sp.from && isIsoDate(sp.from) ? sp.from : null,
     to: sp.to && isIsoDate(sp.to) ? sp.to : null,
   };
   const reg = s.prefs.register;
+  const drilledIncoming = kinds.some((k) => k === "income" || k === "refund" || k === "reimbursement" || k === "recv_pay" || k === "loan_in" || k === "debt_in");
   let state: RegisterState = {
-    perspective: reg.perspective,
-    showIncoming: reg.showIncoming,
-    showNonBudgetary: reg.showNonBudgetary,
+    perspective: sp.perspective === "settlement" ? "settlement" : sp.perspective === "purchase" ? "transaction" : reg.perspective,
+    showIncoming: reg.showIncoming || drilledIncoming,
+    showNonBudgetary: reg.showNonBudgetary || kinds.length > 0,
     sort: reg.sort,
     group: reg.group,
     filters,

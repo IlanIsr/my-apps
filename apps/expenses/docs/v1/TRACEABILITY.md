@@ -7,18 +7,18 @@ Source: the 213 rows of the approved design `traceability.md` (Claude Design art
 | ID | Requirement | Production need | Phase | Status | Evidence |
 |---|---|---|---|---|---|
 | DEC-01 | Visual direction and design system approved | Implement as designed | 11 | ⬜ |  |
-| DEC-02 | Day-for-day comparison of incomplete periods | Implement as designed | 11 | ⬜ |  |
+| DEC-02 | Day-for-day comparison of incomplete periods | Implement as designed | 11 | ✅ | Running periods compared day for day with the equivalent elapsed period (`domain/stats/periods.ts` comparisonRange) — unit + PGlite |
 | DEC-03 | Persistent À vérifier counter | Implement as designed | 11 | ⬜ |  |
 | DEC-04 | Side panel for context and quick edit, pages for analyses and workflows, sheet or full screen on mobile | Implement as designed | 11 | ⬜ |  |
 | DEC-05 | Strict privacy level | Implement as designed | 11 | 🟡 | Strict level: `Percent`/`Sensitive` masked in strict (`_ui/privacy.tsx`); charts/progress come with their components |
-| DEC-06 | *Autres* always expandable and drillable | Implement as designed | 11 | ⬜ |  |
+| DEC-06 | *Autres* always expandable and drillable | Implement as designed | 11 | ✅ | « Autres (n) » row expandable to every hidden group, each drillable (`HBars`); donut « Autres (n) » — Statistics screens, E2E |
 | DEC-07 | Single-key shortcuts disabled while typing, in forms, dialogs or sheets, during IME composition, with modifiers | Implement as designed | 11 | ✅ | `n`, `/`, `h`, `g` then `t` (design table) — pure resolver `domain/shortcuts.ts` (unit: typing, forms, dialogs, menus, IME, modifiers, mobile, off), wired in the shell; E2E `tests/e2e/transactions.spec.ts` uses `n` |
-| DEC-08 | KPI count is not limited; adaptive grid | Implement as designed | 11 | ⬜ |  |
+| DEC-08 | KPI count is not limited; adaptive grid | Implement as designed | 11 | ✅ | KPI picker without maximum, at least one kept, adaptive grid (`ov-kpis` auto-fit) — `domain/stats/dashboard.ts` unit + E2E |
 | DEC-09 | Privacy level persists across navigation, refresh and reopening; no flash at start-up | Implement as designed | 11 | 🟡 | Level and eye level stored in preferences and rendered by the server on `<html data-privacy>` (fixed: the constant now lives in a server-safe module — the E2E caught it missing from the server HTML); start-up behaviour last / hidden / visible; E2E asserts the server HTML |
 | DEC-10 | Plain-text figures are covered by the privacy safety net | Implement as designed | 11 | 🟡 | Masked figures render no digits (no DOM text replacement needed); every figure must go through Amount/Percent/Sensitive — enforced by review, audit in Phase 11 |
 | DEC-11 | Pace tick only on linear budgets; scheduled budgets project from bills; irregular budgets project from history when sufficient; each method labelled | Implement as designed | 11 | ✅ | Pace marker only on linear budgets; scheduled = spent + remaining occurrences; irregular = 3-month history, else « Insuffisant »; method labelled with its formula — `domain/budgets.ts` (unit), budgets screen |
 | DEC-12 | Prototype shortcuts tracked as unfinished | Implement as designed | 11 | ⬜ |  |
-| DEC-13 | Year-over-year availability depends on data coverage (≥ 90 % of days of the comparison period), not on elapsed time | Remaining period options (P1) | 11 | ⬜ |  |
+| DEC-13 | Year-over-year availability depends on data coverage (≥ 90 % of days of the comparison period), not on elapsed time | Remaining period options (P1) | 11 | ✅ | Comparisons need ≥ 90 % statement coverage of the compared range; unverified without requirement; unavailable before the history (`domain/stats/quality.ts`) — unit + PGlite |
 | DEC-14 | Projections show the reference date of each declared balance; stale balances (> 7 days) reduce reliability, > 30 days flagged as unreliable | Implement as designed | 11 | 🟡 | Each balance shows its date and age (freshness badge, 7 / 30 days, configurable); projections engine Phase 9 |
 | DEC-15 | Shared prototype code split by concern (no oversized shared file) | Implement as designed | 11 | ⬜ |  |
 | DEC-16 | P14: an instalment purchase is one expense on the purchase date; each instalment is a settlement that reduces the commitment; by debit date the actual instalment debits appear on their own dates; financing interest and fees are separate expenses; nothing is counted twice | Implement as designed | 11 | ✅ | Instalment purchase counted once (Phase 1 postings), schedule page and settlement confirmation (Phase 4); nothing counted twice (unit + PGlite) |
@@ -46,28 +46,28 @@ Source: the 213 rows of the approved design `traceability.md` (Claude Design art
 | DLV-08 | Reusable components | Implement as designed | 11 | ⬜ |  |
 | DLV-09 | Empty, loading, error and incomplete-data states | Implement as designed | 11 | ⬜ |  |
 | DLV-10 | Printable monthly report | Real email sending and recipient verification (P19, P27) | 11 | ⬜ |  |
-| ST-G-01 | Period selector | Remaining period options (P1) | 8 | ⬜ |  |
-| ST-G-02 | Comparison with previous equivalent period and with same period last year | Implement as designed | 8 | ⬜ |  |
-| ST-G-03 | Incomplete periods understandable | Implement as designed | 8 | ⬜ |  |
-| ST-G-04 | Period kept across sub-tabs | Implement as designed | 8 | ⬜ |  |
-| ST-G-05 | Purchase vs settlement perspective, always visible, including on mobile | Implement as designed | 8 | ⬜ |  |
-| ST-G-06 | Unknown settlement dates shown separately, never as zero | Implement as designed | 8 | 🟡 | Unknown debit dates listed as a gap of the estimate (count + amount), never zero; Statistics views Phase 8 |
+| ST-G-01 | Period selector | Remaining period options (P1) | 8 | ✅ | Current / previous / chosen month, last 3 / 6 / 12 months, year, all history, custom range (`resolvePeriod`) — unit + E2E |
+| ST-G-02 | Comparison with previous equivalent period and with same period last year | Implement as designed | 8 | ✅ | Previous equivalent period and same period last year, day for day while running; deltas only when comparable — unit + PGlite + E2E |
+| ST-G-03 | Incomplete periods understandable | Implement as designed | 8 | ✅ | Period note: dates, provisional / incomplete / unverified state, coverage %, partial history, comparison range and why unavailable (`FrameNote`) |
+| ST-G-04 | Period kept across sub-tabs | Implement as designed | 8 | ✅ | Period, comparison and perspective in the URL of every sub-tab and drill-down, remembered in preferences — E2E |
+| ST-G-05 | Purchase vs settlement perspective, always visible, including on mobile | Implement as designed | 8 | ✅ | Purchase / debit date segmented control on every Statistics screen, mobile included; explained in the period note |
+| ST-G-06 | Unknown settlement dates shown separately, never as zero | Implement as designed | 8 | ✅ | Debit-date perspective: facts without a debit date counted apart (amount + count) in KPIs, categories, analyses — never dated (unit + PGlite) |
 | ST-G-07 | Budgets on calendar months | Implement as designed | 8 | ✅ | Budgets on calendar months (month selector; past months final) — `budgetMonth` |
-| ST-EX-01 | Gross and net | Implement as designed | 8 | ⬜ |  |
-| ST-EX-02 | By category and subcategory | Implement as designed | 8 | ⬜ |  |
-| ST-EX-03 | By merchant, store, payment method, account or card | Implement as designed | 8 | ⬜ |  |
-| ST-EX-04 | Fixed vs variable, recurring vs one-off | Implement as designed | 8 | ⬜ |  |
-| ST-EX-05 | Daily average, average purchase, transaction count | Implement as designed | 8 | ⬜ |  |
-| ST-EX-06 | Evolution and comparisons | Implement as designed | 8 | ⬜ |  |
-| ST-EX-07 | Personal consumption vs personally funded | Implement as designed | 8 | ⬜ |  |
-| ST-EX-08 | Refunds and reimbursements | Implement as designed | 8 | ⬜ |  |
-| ST-EX-09 | Heatmap | Implement as designed | 8 | ⬜ |  |
-| ST-EX-10 | Drill-down from every KPI and segment | Implement as designed | 8 | ⬜ |  |
+| ST-EX-01 | Gross and net | Implement as designed | 8 | ✅ | Gross → refunds → reimbursements → net (Expenses summary, `figures()`) — PGlite consistency |
+| ST-EX-02 | By category and subcategory | Implement as designed | 8 | ✅ | Category (sub-categories rolled up) and sub-category breakdowns, reimbursements apart — unit + PGlite |
+| ST-EX-03 | By merchant, store, payment method, account or card | Implement as designed | 8 | ✅ | Merchant, store, payment method, account, card breakdowns (chart / table, comparison) — E2E drill |
+| ST-EX-04 | Fixed vs variable, recurring vs one-off | Implement as designed | 8 | ✅ | Fixed / variable and recurring / one-off breakdowns from stored transaction attributes (U8) |
+| ST-EX-05 | Daily average, average purchase, transaction count | Implement as designed | 8 | ✅ | Daily average, average purchase, purchase count (Expenses summary, `daily` KPI) |
+| ST-EX-06 | Evolution and comparisons | Implement as designed | 8 | ✅ | Comparison marker and column per segment; six-month evolution; Trends |
+| ST-EX-07 | Personal consumption vs personally funded | Implement as designed | 8 | ✅ | Consumption (whoever paid) vs paid by someone else, never personal expense — PGlite |
+| ST-EX-08 | Refunds and reimbursements | Implement as designed | 8 | ✅ | Refunds and reimbursements of the period (month received), linked originals, expected ones apart |
+| ST-EX-09 | Heatmap | Implement as designed | 8 | ✅ | Calendar heatmap (weeks by weekday; long periods by week), each day drillable |
+| ST-EX-10 | Drill-down from every KPI and segment | Implement as designed | 8 | ✅ | Every KPI, row, group, day and bar opens the register with period, perspective and filter (`domain/stats/drill.ts`); register total = segment (PGlite) — E2E |
 | ST-BU-01 | Budgets: budgeted, spent, remaining, %, daily allowance, end-of-month projection, overspend warnings, history | Implement as designed | 8 | ✅ | Budgeted, spent, remaining, %, per day (linear), month-end projection by pace, warn ≥ 85 % or projection > 103 %, over, 3 previous months — Statistiques › Budgets, unit + PGlite + E2E |
 | ST-BU-02 | Category and subcategory levels | Implement as designed | 8 | ✅ | Category and sub-category budgets; parent covers children, no double counting in totals; children above parent flagged (unit + PGlite) |
 | ST-BU-03 | Envelopes: allocation, consumption, remaining, to return to the bank, carried forward, to savings at closing, three policies (savings by default) | Implement as designed | 8 | ✅ | Envelopes: allocation, carried in, used, available, to put back on the account, outcome at closing; surplus policies (savings default, carry_over, reset) and deficit policies (record_only default, carry_deficit, deduct_from_savings); closing by revision, idempotent, corrections replace (unit + PGlite + real Neon + E2E) |
 | ST-BU-04 | Goals separate from budgets and envelopes | Implement as designed | 8 | ✅ | Goals in their own section, separate from budgets and envelopes; legacy derived cash savings goal kept |
-| ST-BU-05 | Concepts explained visually | Implement as designed | 8 | ⬜ |  |
+| ST-BU-05 | Concepts explained visually | Implement as designed | 8 | 🟡 | Budget / envelope / savings concepts explained in widgets and Budgets screen texts; illustrated explainer polish Phase 11 |
 | ST-BU-06 | Edit with date of application, kept history | Implement as designed | 8 | ⬜ |  |
 | ST-FI-01 | Accounts: declared balance, date, history, outdated warning, easy update, no implied synchronisation | Implement as designed | 8 | 🟡 | Account page: declared balance, date, history, freshness warning, declare form, no implied synchronisation; Statistics › Finances overview Phase 8 |
 | ST-FI-02 | Declared vs projected balances | Implement as designed | 8 | 🟡 | Declared / estimated / projected shown side by side (account page); KPIs Phase 8 |
@@ -76,12 +76,12 @@ Source: the 213 rows of the approved design `traceability.md` (Claude Design art
 | ST-FI-05 | Personal debts and receivables: amount, counterparty, outstanding, history | Implement as designed | 8 | 🟡 | Debt / receivable pages (amount, counterparty, outstanding, history); Statistics widgets Phase 8 |
 | ST-FI-06 | Instalment purchases | Implement as designed | 8 | 🟡 | Instalment plans list and schedule page; Statistics widgets Phase 8 |
 | ST-FI-07 | Savings: potential, allocated, actual, never interchangeable | Implement as designed | 8 | ✅ | Potential, allocated, actual savings side by side, never added; allocated never negative (unit + PGlite + real Neon) |
-| ST-FI-08 | KPIs: liquidity, debt, receivables, net position, monthly commitments, effort ratio, principal repaid, interest paid, savings evolution | Implement as designed | 8 | ⬜ |  |
-| ST-TR-01 | Income, expenses, budget performance, savings, balances, debt, habits | Implement as designed | 8 | ⬜ |  |
-| ST-TR-02 | Product prices | Implement as designed | 8 | ⬜ |  |
-| ST-TR-03 | Personal inflation | Implement as designed | 8 | ⬜ |  |
-| ST-TR-04 | Monthly and yearly comparisons | Implement as designed | 8 | ⬜ |  |
-| ST-TR-05 | Missing or incomplete data distinguished | Implement as designed | 8 | ⬜ |  |
+| ST-FI-08 | KPIs: liquidity, debt, receivables, net position, monthly commitments, effort ratio, principal repaid, interest paid, savings evolution | Implement as designed | 8 | ✅ | Finances: liquidity, savings, debt, receivables, net position (unknown while a balance is missing), monthly commitments, effort ratio, principal repaid, interest paid, allocated savings over 12 months |
+| ST-TR-01 | Income, expenses, budget performance, savings, balances, debt, habits | Implement as designed | 8 | ✅ | Trends: net, income, potential savings, budget balance, consumption, purchases and average purchase per month; balances and debt in Finances |
+| ST-TR-02 | Product prices | Implement as designed | 8 | ✅ | Products: quantities and average paid price per product, change vs the comparison period (personal receipts only) — unit + PGlite |
+| ST-TR-03 | Personal inflation | Implement as designed | 8 | ✅ | Personal inflation on the common basket (Paasche), products left out counted, unknown without common product — unit + PGlite |
+| ST-TR-04 | Monthly and yearly comparisons | Implement as designed | 8 | ✅ | Month-over-month and year-over-year modes, only between comparable months |
+| ST-TR-05 | Missing or incomplete data distinguished | Implement as designed | 8 | ✅ | Coverage strip and column per month; before history, running, not comparable, pending statement lines — never 0 |
 | ST-PR-01 | 3 / 6 / 12 months; optimistic, realistic and conservative scenarios | Implement as designed | 9 | ⬜ |  |
 | ST-PR-02 | All listed inputs | Implement as designed | 9 | ⬜ |  |
 | ST-PR-03 | All listed outputs, including the negative-balance period and payments freed when commitments end | Implement as designed | 9 | ⬜ |  |
@@ -89,19 +89,19 @@ Source: the 213 rows of the approved design `traceability.md` (Claude Design art
 | ST-PR-05 | Assumptions inspectable | Implement as designed | 9 | ⬜ |  |
 | ST-PR-06 | Works with one month of data | Implement as designed | 9 | ⬜ |  |
 | ST-PR-07 | Not presented as guaranteed; no what-if simulator | Implement as designed | 9 | ⬜ |  |
-| ST-CA-01 | Date range (relative or absolute), perspective, filters, dimension (12), metric (5), visualisation | Implement as designed | 8 | ⬜ |  |
-| ST-CA-02 | Save, edit, duplicate, delete | Implement as designed | 8 | ⬜ |  |
-| ST-CA-03 | Pin to the Overview | Implement as designed | 8 | ⬜ |  |
-| ST-CA-04 | No SQL, formulas or BI platform | Implement as designed | 8 | ⬜ |  |
-| FD-02 | Income vs incoming | Implement as designed | 8 | 🟡 | Model done; register shows direction (chip, sign, colour) separately from nature; KPIs Phase 8 |
-| FD-03 | Expense vs outgoing | Implement as designed | 8 | 🟡 | Model done: `gross_expense` ≠ `external_cash`; UI pending |
-| FD-04 | Gross vs net | Implement as designed | 8 | 🟡 | Model done: `totals().netExpense` = gross − refunds − reimbursements; UI pending |
-| FD-05 | Consumption vs personally funded | Implement as designed | 8 | 🟡 | Model done: `consumption` vs `budget`/`gross_expense`, third-party funding; UI pending |
-| FD-06 | Principal vs interest | Implement as designed | 8 | 🟡 | Model done: repayment components, CHECK `transactions_repayment_ck`; UI pending |
-| FD-07 | Potential, allocated and actual savings | Implement as designed | 8 | ✅ | Same as ST-FI-07 (budgets screen); dashboard KPI in Phase 8 |
-| FD-08 | Declared vs projected balances | Implement as designed | 8 | 🟡 | Declared vs projected balances on the account pages; dashboard Phase 8 |
-| FD-09 | Confirmed, known, estimated and missing | Implement as designed | 8 | 🟡 | Model done: posting `certainty` confirmed/expected/unknown, confirmed-only totals; UI pending |
-| FD-10 | Missing vs zero | Implement as designed | 8 | 🟡 | Model done: unknown dates stay null, unscheduled amounts explicit (`accounting.test.ts`); UI pending |
+| ST-CA-01 | Date range (relative or absolute), perspective, filters, dimension (12), metric (5), visualisation | Implement as designed | 8 | ✅ | Relative / fixed range, perspective, category and payment filters, 12 dimensions, 5 measures, 4 visuals with the compatibility rule — unit + E2E |
+| ST-CA-02 | Save, edit, duplicate, delete | Implement as designed | 8 | ✅ | Save, update, save as, duplicate (« (copie) »), delete with impact text — PGlite + E2E |
+| ST-CA-03 | Pin to the Overview | Implement as designed | 8 | ✅ | Pin from the save dialog (checked by default), the list or the dashboard; pinned widget at the top; unpin — PGlite + real Neon + E2E |
+| ST-CA-04 | No SQL, formulas or BI platform | Implement as designed | 8 | ✅ | One dimension × one measure × filters; no formula, no SQL |
+| FD-02 | Income vs incoming | Implement as designed | 8 | ✅ | Income facts only from income operations; money in from refunds, reimbursements, loans and transfers is never income |
+| FD-03 | Expense vs outgoing | Implement as designed | 8 | ✅ | Expense facts never from transfers, loan principal, lending or card bills |
+| FD-04 | Gross vs net | Implement as designed | 8 | ✅ | Gross vs net in KPIs and Expenses |
+| FD-05 | Consumption vs personally funded | Implement as designed | 8 | ✅ | Consumption vs personally funded (Expenses) |
+| FD-06 | Principal vs interest | Implement as designed | 8 | ✅ | Interest and fees are expenses, principal is debt (facts, Finances principal / interest) |
+| FD-07 | Potential, allocated and actual savings | Implement as designed | 8 | ✅ | Potential, allocated and actual savings: savings widget and KPIs, never merged |
+| FD-08 | Declared vs projected balances | Implement as designed | 8 | ✅ | Declared, estimated and projected balances side by side (Finances, accounts widget) |
+| FD-09 | Confirmed, known, estimated and missing | Implement as designed | 8 | ✅ | Confirmed / expected / unknown in KPIs (expected debits, undated cash), quality badges |
+| FD-10 | Missing vs zero | Implement as designed | 8 | ✅ | Unknown shown as « Inconnu », before-history periods unknown, empty state without data — never 0 |
 | TX-01 | Date ↓, group by day, expenses only by default; *Afficher les entrées* checkbox; separate toggle for transfers and non-budgetary operations | Implement as designed | 3 | ✅ | Defaults date ↓, by day, expenses only; « Afficher les entrées » and a separate toggle for transfers / non-budgetary — `domain/register.ts` `isVisible` (unit), `queryRegister` (PGlite), E2E `tests/e2e/transactions.spec.ts` |
 | TX-02 | All 15 filters (dates, amount, categories and subcategories, merchant, store, payment, account, card, type, nature, recurrence, settlement, reconciliation, text) | Implement as designed | 3 | ✅ | All filters: dates, amount, categories (sub-categories included), merchant, store (incl. « non précisé »), payment, account, card, type, nature, recurrence, debit status, reconciliation, text (names, notes, amount) — `matches`, `FilterPanel`; active filters stay visible as chips; tests unit + E2E `tests/e2e/transactions.spec.ts` |
 | TX-03 | Sorting by date, amount or category, both directions | Implement as designed | 3 | ✅ | Date / amount / category, both directions, total deterministic order — `sortLines` (unit) |
@@ -171,7 +171,7 @@ Source: the 213 rows of the approved design `traceability.md` (Claude Design art
 | SET-01 | Navigation: nine groups, collapsible, searchable (titles, descriptions, keywords), breadcrumbs, contextual explanations, consistent *Annuler / Enregistrer* bar, unsaved-change warning on navigation, inline validation, desktop sidebar and mobile list | Implement as designed | 2+ | ✅ | Nine-group registry (`registry.ts`, groups listed as their pages land — S-05), collapsible groups, search on titles/descriptions/keywords/group names (`SettingsNav.tsx`), breadcrumbs + icon + kind tag (`StHead.tsx`), sticky Annuler/Enregistrer bar + unsaved-change dialog on in-app navigation and tab close (`common.tsx` `SaveBar`/`useUnsavedGuard`), inline validation, desktop sidebar / mobile list-first with back link (`SettingsFrame.tsx`); E2E `tests/e2e/settings.spec.ts` (desktop + mobile, DB asserted) (unsaved dialog, mobile list); remaining groups arrive with their phases |
 | SET-02 | Change kinds distinguished: configuration, derived calculation setting, reference data correction, sensitive operation (tag with definition on every page) | Implement as designed | 2+ | ✅ | Change-kind tag with icon and definition tooltip on every page and in the hub (`StHead.tsx` `KindTag`), FR/EN/HE definitions from design `SKINDS` |
 | SET-03 | General: language FR (default) / EN / HE, light / dark / system theme, density, decimals, default and persisted privacy level, entry defaults (type, payment method, account, category), register grouping, sorting, financial perspective (transaction date by default), collapsible sections, keyboard shortcuts, balance and price freshness, reset per section and globally | Complete string catalogue (P24) | 2+ | ✅ | `domain/preferences.ts` v2 (design GEN_DEF: eye level + start-up behaviour, decimals auto/always, shortcuts on/off, sections mode, freshness with order rules), upgrade from v1, deep-merged updates, per-section and global reset (`replacePreferenceSections`); `GeneralView.tsx` auto-saves each change with a toast; tests `references.test.ts` « preferences »; E2E `tests/e2e/settings.spec.ts` (desktop + mobile, DB asserted) |
-| SET-04 | Dashboard: widget catalogue, visibility, order, KPI selection (6 by default, no maximum), pinned analyses (pin, edit, unpin), reset; critical alerts always shown; same preferences as the Overview *Personnaliser* mode | Implement as designed | 2+ | ⬜ |  |
+| SET-04 | Dashboard: widget catalogue, visibility, order, KPI selection (6 by default, no maximum), pinned analyses (pin, edit, unpin), reset; critical alerts always shown; same preferences as the Overview *Personnaliser* mode | Implement as designed | 2+ | ✅ | Customise mode: KPI picker and order, widget order / hide / show, pinned analyses, reset (analyses kept); critical alerts always shown; stored in preferences (same on every device) — unit + E2E |
 | SET-05 | Categories: create categories and subcategories (2 levels max), income and expense, names, icons, reorder, archive, reactivate, usage and related transactions, default fixed / variable and recurring proposal; no essential / non-essential in V1 | Implement as designed | 2+ | ✅ | 2 levels, income/expense, the design's 24 icons, reorder, archive (cascades to sub-categories) / reactivate (not under an archived parent), usage (transactions + total, parent includes children), default nature (sub-category may inherit) + recurring; editor pages `/settings/categories/new|[id]` (type and level fixed after creation); E2E `tests/e2e/settings.spec.ts` (desktop + mobile, DB asserted); links from usage to the register come in Phase 3 (S-07) |
 | SET-06 | Category merge: preview of transactions, allocation lines, product defaults, merchant defaults, rules, favourites, recurring rules, budgets (sum or keep, effective month), envelopes, goals, saved views, subcategories, closed months; explicit confirmation; totals verified unchanged (no double counting) | Implement as designed | 2+ | 🟡 | Merge dialog with impact table (transactions, allocation lines, shared splits, months, merchant defaults, sub-categories moved or joined, closed months), reason, explicit checkbox; same kind and level only; stale check; totals verified — `mergeCategories`, E2E `tests/e2e/settings.spec.ts` (desktop + mobile, DB asserted); preview rows for rules/favourites/recurring/budgets/envelopes/goals/views are added as those entities land (Phases 3–8) |
 | SET-07 | Merchants and stores: create, edit, aliases (unique), default category, physical and online stores, addresses, archive, merge merchants, merge stores, move a store to another merchant, duplicate review; receipts, observations, products and history preserved; no fictitious store for an unknown branch | Implement as designed | 2+ | ✅ | Merchant editor (name, type, online, default category, aliases unique per owner, saved in one transaction — `saveMerchant`; rename keeps the old name as alias), store editor (physical needs address; no fictitious store), archive (stores follow, restored together), merge merchants (clashing stores renamed), merge stores (same merchant only), move store (name clash refused), duplicate review with remembered dismissals (`domain/duplicates.ts`), search over names/aliases/stores/addresses — `server/merchants.ts`, `MerchantsView.tsx`, `MerchantEditor.tsx`, unit + PGlite tests, E2E `tests/e2e/settings.spec.ts` (desktop + mobile, DB asserted); receipts/observations rows join the impact previews in Phase 6 |

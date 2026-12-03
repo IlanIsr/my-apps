@@ -169,6 +169,13 @@
       "when": 1796287393465,
       "tag": "0023_fin_requirements",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796288624810,
+      "tag": "0024_fin_analyses",
+      "breakpoints": true
     }
   ]
 }

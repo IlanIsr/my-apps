@@ -4,6 +4,7 @@
  * Skipped when no guarded test database is configured.
  */
 import { type PoolClient, Pool, neon } from "@neondatabase/serverless";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -323,4 +324,34 @@ suite("real Postgres (Neon test branch)", () => {
     );
     expect(counts).toEqual({ l: 2, t: 2 });
   });
+
+  it("statistics on the production driver: KPIs equal the postings; concurrent pins keep one consistent layout", async () => {
+    const { overview, productAnalytics } = await import("@/server/stats");
+    const { createAnalysis, setAnalysisPinned } = await import("@/server/analyses");
+    const { getPreferences } = await import("@/server/preferences");
+    const { postingsForRange } = await import("@/server/transactions");
+    const { totals } = await import("@/domain/accounting");
+    const { DEFAULT_DASHBOARD } = await import("@/domain/stats/dashboard");
+    const o = owner();
+    const db = drizzle(pool, { schema: fin }) as unknown as FinDb;
+    const ctx = { ownerId: o, origin: "user" as const };
+    const [cat] = await db.insert(fin.categories).values({ ownerId: o, kind: "expense", name: "C" }).returning();
+    await db.insert(fin.accounts).values({ ownerId: o, name: "Cash", type: "cash" }).returning();
+    for (const [date, amount] of [["2026-11-03", "120"], ["2026-11-09", "80,50"], ["2026-10-20", "40"]] as const) {
+      await createEntry(db, ctx, { draft: { ...emptyDraft("expense", date, "cash"), amount, categoryId: cat!.id }, merchantName: null }, "2026-11-18");
+    }
+    const q = { period: { key: "month" as const }, compare: "prev" as const, perspective: "purchase" as const };
+    const ov = await overview(db, ctx, q, "2026-11-18", DEFAULT_DASHBOARD);
+    const t = totals((await postingsForRange(db, ctx, "2026-11-01", "2026-11-18")).postings);
+    expect(ov.kpis.find((k) => k.key === "net")!.value).toBe(t.netExpense);
+    expect(t.netExpense).toBe(20050);
+    expect((await productAnalytics(db, ctx, q, "2026-11-18")).products).toEqual([]);
+    const ids = await Promise.all(["A", "B", "C"].map(async (name) => (await createAnalysis(db, ctx, { name, config: {} })).id));
+    await Promise.allSettled(ids.map((id) => setAnalysisPinned(db, ctx, id, true)));
+    const pinnedRows = (await db.select().from(fin.savedViews).where(eq(fin.savedViews.ownerId, o))).filter((v) => v.pinned).map((v) => `pin:${v.id}`).sort();
+    const order = (await getPreferences(db, ctx)).dashboard.order.filter((k) => k.startsWith("pin:")).sort();
+    // whatever won the races, the layout and the analyses agree
+    expect(order).toEqual(pinnedRows);
+  });
 });
+

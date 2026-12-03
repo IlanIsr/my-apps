@@ -41,7 +41,7 @@ export async function listViews(db: Executor, ctx: Ctx): Promise<ViewRow[]> {
 }
 
 async function owned(db: Executor, ctx: Ctx, id: string) {
-  const [r] = await db.select().from(savedViews).where(and(eq(savedViews.ownerId, ctx.ownerId), eq(savedViews.id, id)));
+  const [r] = await db.select().from(savedViews).where(and(eq(savedViews.ownerId, ctx.ownerId), eq(savedViews.scope, "transactions"), eq(savedViews.id, id)));
   if (!r) throw new ServiceError("not-found", "view");
   return r;
 }
@@ -50,7 +50,7 @@ export async function createView(db: FinDb, ctx: Ctx, rawName: string, rawConfig
   const name = parse(nameInput, rawName);
   const config = parse(viewConfig, rawConfig);
   return inTransaction(db, async (tx) => {
-    const n = (await tx.select({ id: savedViews.id }).from(savedViews).where(eq(savedViews.ownerId, ctx.ownerId))).length;
+    const n = (await tx.select({ id: savedViews.id }).from(savedViews).where(and(eq(savedViews.ownerId, ctx.ownerId), eq(savedViews.scope, "transactions")))).length;
     const [row] = await tx.insert(savedViews).values({ ownerId: ctx.ownerId, scope: "transactions", name, nameKey: keyOf(name), position: n, config }).returning();
     await audit(tx, ctx, { entity: "saved_view", entityId: row!.id, action: "create", after: row });
     return { ...row!, config };

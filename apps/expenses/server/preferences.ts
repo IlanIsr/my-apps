@@ -4,7 +4,7 @@
  */
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { userPreferences } from "@/db/fin";
 import {
@@ -29,6 +29,15 @@ export async function getPreferences(db: Executor, ctx: Ctx): Promise<Preference
   return parsed.success ? parsed.data : DEFAULT_PREFERENCES;
 }
 
+/**
+ * Preferences are read, changed and written as one document: concurrent
+ * changes of one owner are serialised (else a pin or a layout change could
+ * be lost — real-Neon test).
+ */
+async function lockPreferences(tx: Executor, ctx: Ctx) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"prefs:" + ctx.ownerId}))`);
+}
+
 function merge<T>(base: T, patch: DeepPartial<T>): T {
   if (typeof base !== "object" || base === null || Array.isArray(base)) return (patch as T) ?? base;
   const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
@@ -46,6 +55,7 @@ function merge<T>(base: T, patch: DeepPartial<T>): T {
 /** Applies a partial update; the whole result is validated before it is stored. */
 export async function updatePreferences(db: FinDb, ctx: Ctx, patch: DeepPartial<Preferences>): Promise<Preferences> {
   return inTransaction(db, async (tx) => {
+    await lockPreferences(tx, ctx);
     const before = await getPreferences(tx, ctx);
     const parsed = preferencesSchema.safeParse(merge(before, patch));
     if (!parsed.success) throw new ServiceError("invalid", parsed.error.issues[0]?.path.join(".") || "preferences");
@@ -65,6 +75,7 @@ export async function replacePreferenceSections(
   sections: Partial<Preferences>,
 ): Promise<Preferences> {
   return inTransaction(db, async (tx) => {
+    await lockPreferences(tx, ctx);
     const before = await getPreferences(tx, ctx);
     const parsed = preferencesSchema.safeParse({ ...before, ...sections });
     if (!parsed.success) throw new ServiceError("invalid", parsed.error.issues[0]?.path.join(".") || "preferences");
@@ -75,4 +86,21 @@ export async function replacePreferenceSections(
     await audit(tx, ctx, { entity: "preferences", entityId: ctx.ownerId, action: "reset", before, after: parsed.data });
     return parsed.data;
   });
+}
+
+/**
+ * Changes the dashboard layout inside a caller's transaction (pinning an
+ * analysis updates the analysis and the layout atomically).
+ */
+export async function updateDashboardIn(tx: Executor, ctx: Ctx, change: (l: Preferences["dashboard"]) => Preferences["dashboard"]): Promise<Preferences["dashboard"]> {
+  await lockPreferences(tx, ctx);
+  const before = await getPreferences(tx, ctx);
+  const parsed = preferencesSchema.safeParse({ ...before, dashboard: change(before.dashboard) });
+  if (!parsed.success) throw new ServiceError("invalid", parsed.error.issues[0]?.path.join(".") || "dashboard");
+  await tx
+    .insert(userPreferences)
+    .values({ ownerId: ctx.ownerId, version: PREFERENCES_VERSION, prefs: parsed.data })
+    .onConflictDoUpdate({ target: userPreferences.ownerId, set: { prefs: parsed.data, version: PREFERENCES_VERSION } });
+  await audit(tx, ctx, { entity: "preferences", entityId: ctx.ownerId, action: "update", before: { dashboard: before.dashboard }, after: { dashboard: parsed.data.dashboard } });
+  return parsed.data.dashboard;
 }

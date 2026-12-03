@@ -12,6 +12,7 @@
 import { z } from "zod";
 
 import { projectionSettingsSchema } from "./projection-settings";
+import { dashboardSchema } from "./stats/dashboard";
 
 export const PREFERENCES_VERSION = 2;
 
@@ -98,6 +99,17 @@ export const preferencesSchema = z
         productLabels: z.boolean().default(true),
         /** Statement descriptions → merchant, category and kind (Phase 7). */
         importRules: z.boolean().default(true),
+      })
+      .strict()
+      .prefault({}),
+    /** Dashboard layout: KPIs, widget order and visibility (SET-04; same on every device). */
+    dashboard: dashboardSchema.prefault({}),
+    /** Statistics bar: the last period, comparison and perspective (ST-G-04). */
+    statistics: z
+      .object({
+        period: z.enum(["month", "prev_month", "pick", "last3", "last6", "last12", "ytd", "all", "custom"]).default("month"),
+        compare: z.enum(["prev", "yoy", "none"]).default("prev"),
+        perspective: z.enum(["purchase", "settlement"]).default("purchase"),
       })
       .strict()
       .prefault({}),

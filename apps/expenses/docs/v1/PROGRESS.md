@@ -199,9 +199,24 @@ Services:
 
 Effective-dated statement requirements (`statement_requirements`, migration 0023 with the existing requirements kept) and day / month coverage states (covered / missing / unknown / not applicable; complete / incomplete / pending / unknown); reconciliation completeness shown apart (« lines to process »); manual reconciliation outside the suggestion criteria; evidence for operations without merchant; possible duplicates on boundary days of partial statements (`duplicate`, `skip`, `file_rank`); « later » lines processed again by the next import (`superseded`), pending again on rollback; XLSX decompression limits measured by streaming inflation. Tests: unit (coverage, identity, manual rule, ZIP), PGlite (requirements, rollback × coverage × completeness, deferred lines, duplicates, manual match, bill residual, XLSX), real Neon, Playwright (requirement journey).
 
+## Phase 8 — statistics, dashboard and custom analysis (complete, awaiting approval)
+
+**Domain (TDD):** `domain/stats/periods.ts` (9 periods, day-for-day comparisons), `quality.ts` (comparison quality, figure state, tracking), `facts.ts` (facts reconciled with postings, both perspectives, `figures()`), `analysis.ts` (12 dimensions, 5 measures, 4 visuals, breakdowns, daily series), `kpis.ts` (13 KPIs), `dashboard.ts` (layout), `drill.ts` (register links), `products.ts` (paid prices, personal inflation), `query.ts`; `imports/coverage.ts` gains `rangeCoverage`.
+
+**Data:** migration `0024_fin_analyses` (saved views scope `analysis`); preferences `dashboard` and `statistics` sections.
+
+**Services:** `server/stats.ts` (frame, overview with KPIs / alerts / widgets, Expenses, Trends, Finances, products, analysis, labels) on `rangeLedger` (now shared with `postingsForRange`); `server/analyses.ts` (saved analyses, atomic pin + layout); preference writes serialised per owner.
+
+**UI:** Statistics sub-tabs and period bar (URL + remembered); Vue d'ensemble (alerts, KPI row, 11 widgets + pinned analyses, customise mode, reset); Dépenses (summary, 9 breakdowns, heatmap, 6-month evolution, refunds); Finances (ST-FI-08 tiles, accounts declared / estimated / projected, commitments, allocated savings); Tendances (12 months with coverage, comparable deltas, habits, prices and personal inflation); Projections (Phase 9 notice); Analyse (saved list, editor, chart / table, save dialog). The register accepts drill-down filters. FR / EN / HE.
+
+**Validation (2026-12-03):** see the Phase 8 report (unit + PGlite incl. cross-module consistency, real Neon incl. concurrent pins, Playwright journeys, lint, check-types, build, preview).
+
+**Remaining limitations (by phase plan):** projections (Phase 9); closing states and the « À vérifier » / closing widgets, report pages (Phase 10); illustrated concept explainers and full visual audit (Phase 11).
+
 ## Open items for the user
 
-- Phase 8 in progress.
+- Approve the Phase 8 completion report (Phase 9 waits for it).
+- Phase 8 checkpoint (D-020).
 
 ## Commands
 

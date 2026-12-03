@@ -84,3 +84,21 @@ export function Section({
     </section>
   );
 }
+
+/** The remembered folded state of any collapsible block (dashboard widgets): same storage as `Section`. */
+export function useCollapsed(id: string): [boolean, () => void, { expand: string; collapse: string }] {
+  const { collapsed, mode, labels } = useContext(SectionsContext);
+  const mobile = useIsMobile();
+  const [toggled, setToggled] = useState<boolean | null>(null);
+  const closed = toggled ?? collapsed[id] ?? (mode === "mobile" && mobile);
+  const [, start] = useTransition();
+  return [
+    closed,
+    () => {
+      const next = !closed;
+      setToggled(next);
+      start(async () => void (await setSectionCollapsedAction(id, next)));
+    },
+    labels,
+  ];
+}

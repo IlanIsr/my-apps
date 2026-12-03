@@ -87,3 +87,35 @@ export function monthCoverage(month: IsoMonth, requirements: readonly Requiremen
   const status: MonthCoverageStatus = applicable === 0 ? "unknown" : sources.some((s) => s.missing.length) ? "incomplete" : sources.some((s) => s.unknown.length) ? "pending" : "complete";
   return { month, status, ratio: applicable ? covered / applicable : null, sources };
 }
+
+export interface RangeCoverage {
+  /** Required source-days in the range (elapsed or not). */
+  applicable: number;
+  covered: number;
+  missing: number;
+  unknown: number;
+  /** Covered / required days; null when nothing is required (coverage cannot be asserted). */
+  ratio: number | null;
+  status: MonthCoverageStatus;
+}
+
+/** Statement coverage of any range of days (statistics periods and their comparisons). */
+export function rangeCoverage(from: IsoDate, to: IsoDate, requirements: readonly RequirementPeriod[], periods: readonly CoveredPeriod[], today: IsoDate): RangeCoverage {
+  const keys = [...new Set(requirements.filter((r) => r.from <= to && (r.to === null || r.to >= from)).map((r) => r.key))];
+  let applicable = 0;
+  let covered = 0;
+  let missing = 0;
+  let unknown = 0;
+  for (const key of keys) {
+    for (let d = from; d <= to; d = addDays(d, 1)) {
+      const st = dayState(key, d, requirements, periods, today);
+      if (st === "not_applicable") continue;
+      applicable++;
+      if (st === "covered") covered++;
+      else if (st === "missing") missing++;
+      else unknown++;
+    }
+  }
+  const status: MonthCoverageStatus = applicable === 0 ? "unknown" : missing ? "incomplete" : unknown ? "pending" : "complete";
+  return { applicable, covered, missing, unknown, ratio: applicable ? covered / applicable : null, status };
+}

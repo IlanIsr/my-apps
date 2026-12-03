@@ -172,3 +172,24 @@ A refund dated in a closed month invalidates that month. It does not invalidate 
 - **Rollback** restores settlement dates, statuses, accounts and bill links exactly as they were, and deletes only what the import created and nobody changed since.
 - **A debit of another amount** (D-019): once confirmed, the bill takes the debited amount (cash flow), the purchases keep their recognised amounts, and `cardBillDifference` posts the residual as `external_cash` marked `unreconciled` until it is resolved.
 - **Three distinct notions** (D-019): statement coverage (verified periods of the required sources, per day: covered / missing / unknown / not applicable), reconciliation completeness (applied lines still « later »), financial validation (closing). None of them is derived from transactions, and a rolled-back import supports none.
+
+## Statistics (Phase 8, DECISIONS D-020)
+
+Every statistic is a sum of **facts** (`domain/stats/facts.ts`), derived from the same operations as the postings and tested against them:
+
+| Operation | Expense facts | Income facts | Consumption |
+|---|---|---|---|
+| Purchase (personal) | + allocations | — | + |
+| Purchase paid by a third party | consumption only (`personal: false`) | — | + |
+| Refund (received, its month) | − allocations, original categories | — | − |
+| Reimbursement (received) | − amount, no category | — | — |
+| Loan / debt repayment | + interest and fees (principal = debt) | — | — |
+| Income | — | + allocations | — |
+| Pending refund / reimbursement | — (own indicator) | — | — |
+| Transfer, loan received / given, collection, card bill, adjustment | — | — | — |
+
+- **Net expenses** = Σ personal expense facts = gross − refunds − reimbursements (= `totals().netExpense`). Category breakdowns = the budget measure, plus a « reimbursements » group, so they add up to net.
+- **Debit-date perspective:** each fact is split over its operation's settlements in proportion (exact agorot); the part without a known debit date is reported apart, never dated.
+- **Flow** = confirmed `external_cash` dated in the period; expected and undated cash apart. **Potential savings** = income − net. The two are never substituted.
+- **Budget KPI** per calendar month with the version in force; **liquidity / savings / debt** from declared balances and outstanding (unknown never 0).
+

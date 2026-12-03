@@ -525,13 +525,12 @@ export interface PeriodPostings {
 }
 
 /**
- * All postings of a period (inclusive), owner-scoped. An operation
- * contributes wherever its postings are dated: a purchase in November paid
- * in December puts its expense in November and its cash in December. Card
- * bills are computed with their linked operations loaded from the stored
- * reconciliation relationships.
+ * The ledger of a period (inclusive), owner-scoped: every transaction
+ * recognised in it or with a settlement in it, and — for the card bills
+ * among them — the operations they pay (stored reconciliation links). The
+ * one loader behind postings, statistics facts and reports.
  */
-export async function postingsForRange(db: Executor, ctx: Ctx, from: IsoDate, to: IsoDate): Promise<PeriodPostings> {
+export async function rangeLedger(db: Executor, ctx: Ctx, from: IsoDate, to: IsoDate) {
   if (compareDates(from, to) > 0) throw new ServiceError("invalid", "period");
   const recognised = await db
     .select({ id: transactions.id })
@@ -561,16 +560,20 @@ export async function postingsForRange(db: Executor, ctx: Ctx, from: IsoDate, to
       );
     }
   }
+  return { views, recognisedIds, billOps };
+}
 
+/** The postings of ledger views within [from, to]; undated ones only for operations recognised in the period. */
+export function postingsOfLedger(ledger: Awaited<ReturnType<typeof rangeLedger>>, from: IsoDate, to: IsoDate): PeriodPostings {
   const postings: Posting[] = [];
   const undated: Posting[] = [];
   const recognisedOn: Record<string, IsoDate> = {};
-  for (const v of views) {
+  for (const v of ledger.views) {
     const op = toOperation(v);
-    const ps = postingsOf(op, op.kind === "card_settlement" ? { cardBillOps: billOps.get(op.id) ?? [] } : {});
+    const ps = postingsOf(op, op.kind === "card_settlement" ? { cardBillOps: ledger.billOps.get(op.id) ?? [] } : {});
     for (const p of ps) {
       if (p.date === null) {
-        if (recognisedIds.has(v.transaction.id)) {
+        if (ledger.recognisedIds.has(v.transaction.id)) {
           undated.push(p);
           recognisedOn[v.transaction.id] = v.transaction.date;
         }
@@ -580,4 +583,15 @@ export async function postingsForRange(db: Executor, ctx: Ctx, from: IsoDate, to
     }
   }
   return { postings, undated, recognisedOn };
+}
+
+/**
+ * All postings of a period (inclusive), owner-scoped. An operation
+ * contributes wherever its postings are dated: a purchase in November paid
+ * in December puts its expense in November and its cash in December. Card
+ * bills are computed with their linked operations loaded from the stored
+ * reconciliation relationships.
+ */
+export async function postingsForRange(db: Executor, ctx: Ctx, from: IsoDate, to: IsoDate): Promise<PeriodPostings> {
+  return postingsOfLedger(await rangeLedger(db, ctx, from, to), from, to);
 }
