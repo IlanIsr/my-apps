@@ -42,7 +42,29 @@ export interface PinnedAnalysis {
   result: AnalysisResult;
 }
 
-export function OverviewView({ data, labels, figure, analyses, pinned }: { data: Data; labels: Record<string, string>; figure: Figure; analyses: { id: string; name: string; pinned: boolean }[]; pinned: PinnedAnalysis[] }) {
+export interface ProjectionWidget {
+  scenario: "optimistic" | "realistic" | "conservative";
+  reliability: "reliable" | "reduced" | "unreliable";
+  firstNegative: IsoDate | null;
+  start: number | null;
+  rows: { month: string; partial: boolean; liquidityEnd: number | null; low: { amount: number; date: IsoDate } | null }[];
+}
+
+export function OverviewView({
+  data,
+  labels,
+  figure,
+  analyses,
+  pinned,
+  projection,
+}: {
+  data: Data;
+  labels: Record<string, string>;
+  figure: Figure;
+  analyses: { id: string; name: string; pinned: boolean }[];
+  pinned: PinnedAnalysis[];
+  projection: ProjectionWidget | null;
+}) {
   const t = useStatsTexts();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -131,7 +153,7 @@ export function OverviewView({ data, labels, figure, analyses, pinned }: { data:
       </div>
       <div className="ex-dash">
         {visible.map((k, i) => (
-          <Widget key={k} id={k} data={data} labels={labels} figure={figure} pinned={pinned} customize={customize} first={i === 0} last={i === visible.length - 1} onChange={change} pending={pending} />
+          <Widget key={k} id={k} data={data} labels={labels} figure={figure} pinned={pinned} projection={projection} customize={customize} first={i === 0} last={i === visible.length - 1} onChange={change} pending={pending} />
         ))}
       </div>
       {customize ? (
@@ -392,6 +414,7 @@ function Widget({
   labels,
   figure,
   pinned,
+  projection,
   customize,
   first,
   last,
@@ -403,6 +426,7 @@ function Widget({
   labels: Record<string, string>;
   figure: Figure;
   pinned: PinnedAnalysis[];
+  projection: ProjectionWidget | null;
   customize: boolean;
   first: boolean;
   last: boolean;
@@ -457,7 +481,7 @@ function Widget({
               </div>
             </>
           ) : (
-            <WidgetBody id={id as WidgetId} data={data} labels={labels} figure={figure} />
+            <WidgetBody id={id as WidgetId} data={data} labels={labels} figure={figure} projection={projection} />
           )}
         </div>
       )}
@@ -465,7 +489,7 @@ function Widget({
   );
 }
 
-function WidgetBody({ id, data, labels, figure }: { id: WidgetId; data: Data; labels: Record<string, string>; figure: Figure }) {
+function WidgetBody({ id, data, labels, figure, projection }: { id: WidgetId; data: Data; labels: Record<string, string>; figure: Figure; projection: ProjectionWidget | null }) {
   const t = useStatsTexts();
   const { locale } = usePrivacy();
   const label = useGroupLabel(labels);
@@ -791,6 +815,31 @@ function WidgetBody({ id, data, labels, figure }: { id: WidgetId; data: Data; la
           </div>
           <Link className="ex-btn ex-btn--link" href="/commerce/shopping">
             {t.widgets.shoppingList}
+          </Link>
+        </div>
+      );
+    }
+    case "projection": {
+      const pr = projection;
+      if (!pr) return null;
+      const p = t.projections;
+      return (
+        <div className="ex-stack" style={{ gap: 8 }}>
+          {pr.start === null || pr.rows.every((r) => r.liquidityEnd === null) ? (
+            <p className="ex-subtle">{p.reliabilityHelp.unreliable}</p>
+          ) : (
+            <ColumnChart items={pr.rows.slice(1, 4).map((r) => ({ key: r.month, label: shortMonth(r.month, locale), value: r.liquidityEnd, incomplete: true }))} figure={figure} caption={p.chartCaption} />
+          )}
+          {pr.firstNegative ? (
+            <Alert severity="danger">{p.firstNegative(day(pr.firstNegative))}</Alert>
+          ) : (
+            <span className="ex-subtle" style={{ fontSize: 12 }}>{p.noNegative}</span>
+          )}
+          <span className="ex-subtle" style={{ fontSize: 12 }}>
+            {p.scenarios[pr.scenario]} · <Badge tone={pr.reliability === "reliable" ? "success" : pr.reliability === "reduced" ? "warning" : "danger"}>{p.reliability[pr.reliability]}</Badge>
+          </span>
+          <Link className="ex-btn ex-btn--link" href="/statistics/projections">
+            {p.title}
           </Link>
         </div>
       );

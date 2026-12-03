@@ -217,9 +217,22 @@ Effective-dated statement requirements (`statement_requirements`, migration 0023
 
 Comparison quality on both periods with reconciliation gaps (`limited`) and `unverified` never validated; historical liquidity as of the period's end, estimate apart from declarations; debt-service ratio on three reliable months; inflation basket share and representativeness; privacy regression suite; unconfirmed requirement starts (`undetermined` days, confirm / declare earlier periods, migration 0025).
 
+## Phase 9 — financial projections (complete, awaiting approval)
+
+**Gate:** the complete Playwright suite passed on the Phase 8 + D-021 code (commit 1dd6b34: 46 journeys, 0 failure) before Phase 9 was wired.
+
+**Domain (TDD):** `domain/projection/engine.ts` (`project`, `projectionMonths`: deterministic, cash and accounting apart, scenarios on estimates only, day-by-day balance, low point, negative periods, endings, debt path, reliability, missing inputs), `history.ts` (`variableBase`: avg3 / avg6 / med3 on usable months, one-offs, budget fallback, prorata).
+
+**Services:** `server/projections.ts` (input assembly: start from the liquid accounts' estimates, expected settlements, recurring occurrences without probable matches, commitments without rule, history; read-only).
+
+**UI:** Statistiques › Projections (horizon, scenario, banner and reliability, chart of the three scenarios, monthly table with the accounting view, month detail with linked sources, savings and liquidity, starting point, endings, debt evolution, assumptions, missing information); Settings › Projections; dashboard projection widget. FR / EN / HE.
+
+**Remaining limitations (by phase plan):** report page 6 (Phase 10, same engine); visual audit (Phase 11).
+
 ## Open items for the user
 
-- Phase 9 in progress.
+- Approve the Phase 9 completion report (Phase 10 waits for it).
+- Phase 9 checkpoint (D-022).
 
 ## Commands
 

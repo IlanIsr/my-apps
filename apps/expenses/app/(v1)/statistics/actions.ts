@@ -105,3 +105,16 @@ export async function runAnalysisAction(raw: unknown) {
     { readOnly: true },
   );
 }
+
+/** Settings › Projections: validated by the single schema; only projections change (calculation setting). */
+export async function saveProjectionSettingsAction(raw: unknown) {
+  return runAction(
+    async ({ db, ctx }) => {
+      const { projectionSettingsSchema } = await import("@/domain/projection-settings");
+      const p = projectionSettingsSchema.safeParse(raw);
+      if (!p.success) throw new ServiceError("invalid", p.error.issues[0]?.path.join(".") || "projection");
+      await replacePreferenceSections(db, ctx, { projection: p.data });
+    },
+    { revalidate: "/statistics/projections" },
+  );
+}

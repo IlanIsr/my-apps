@@ -54,6 +54,7 @@ export const SETTINGS_PAGES = [
   { key: "importRules", group: "auto", href: "/settings/import-rules", icon: ListChecks, kind: "calculation" },
   { key: "shopping", group: "shop", href: "/settings/shopping", icon: ShoppingBasket, kind: "calculation" },
   { key: "views", group: "analytics", href: "/settings/views", icon: Bookmark, kind: "configuration" },
+  { key: "projections", group: "analytics", href: "/settings/projections", icon: CalendarClock, kind: "calculation" },
   { key: "bulk", group: "admin", href: "/settings/bulk", icon: ListChecks, kind: "sensitive" },
 ] as const satisfies readonly { key: string; group: SettingsGroup; href: string; icon: LucideIcon; kind: ChangeKind }[];
 

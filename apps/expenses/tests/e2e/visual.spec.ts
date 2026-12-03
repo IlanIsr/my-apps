@@ -216,3 +216,24 @@ test("phase 8 statistics screens", async ({ page, isMobile }) => {
   await shot(page, "/statistics", `${p}-stats-overview-standard`);
   await setPrivacy("visible", "standard");
 });
+
+test("phase 9 projection screens", async ({ page, isMobile }) => {
+  test.setTimeout(300_000);
+  const p = isMobile ? "m" : "d";
+  await setPrefs({ locale: "fr", theme: "light" });
+  await setPrivacy("visible", "standard");
+  await shot(page, "/statistics/projections", `${p}-proj`);
+  await shot(page, "/statistics/projections?h=12&scenario=conservative", `${p}-proj-12-cons`);
+  await shot(page, "/settings/projections", `${p}-set-proj`);
+  await setPrefs({ theme: "dark" });
+  await shot(page, "/statistics/projections", `${p}-proj-dark`);
+  await setPrefs({ theme: "light", locale: "he" });
+  await shot(page, "/statistics/projections", `${p}-proj-he`);
+  await setPrefs({ locale: "en" });
+  await shot(page, "/statistics/projections", `${p}-proj-en`);
+  await setPrefs({ locale: "fr" });
+  await setPrivacy("strict", "strict");
+  await shot(page, "/statistics/projections", `${p}-proj-strict`);
+  await setPrivacy("visible", "standard");
+});
+

@@ -139,6 +139,11 @@ export const fr = {
         description: "Par catégorie et sous-catégorie · rythme · date d’effet · historique des montants",
         keywords: "budget montant mensuel categorie sous-categorie date d effet historique rythme lineaire echeances irregulier retroactif",
       },
+      projections: {
+        title: "Projections",
+        description: "Horizon, scénario, méthode historique, ajustements des estimations",
+        keywords: "projection horizon scenario optimiste realiste prudent methode moyenne mediane historique variable revenus pourcentage",
+      },
       importRules: {
         title: "Règles d’import",
         description: "Classement explicite des lignes de relevé · suggestions écartées",

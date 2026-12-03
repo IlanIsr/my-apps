@@ -18,7 +18,7 @@ export type WidgetId = (typeof WIDGETS)[number];
 export const DEFAULT_ORDER: readonly WidgetId[] = WIDGETS;
 export const DEFAULT_HIDDEN: readonly WidgetId[] = ["merchants", "groceries"];
 /** Widgets whose feature arrives in a later phase (never shown as a fake widget, T-013). */
-export const LATER_WIDGETS: Readonly<Partial<Record<WidgetId, number>>> = { projection: 9, quality: 10, closing: 10 };
+export const LATER_WIDGETS: Readonly<Partial<Record<WidgetId, number>>> = { quality: 10, closing: 10 };
 
 const PIN = /^pin:[0-9a-f-]{36}$/;
 const widgetKey = z.union([z.enum(WIDGETS), z.string().regex(PIN)]);

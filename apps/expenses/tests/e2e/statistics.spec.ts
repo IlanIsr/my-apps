@@ -140,12 +140,13 @@ test.describe("desktop", () => {
 test.describe("mobile", () => {
   test.skip(({ isMobile }) => !isMobile, "mobile journeys");
 
-  test("overview, finances and the projections placeholder on a phone", async ({ page }) => {
+  test("overview, finances and projections on a phone", async ({ page }) => {
     await page.goto("/statistics");
     await expect(page.locator(".ov-kpis .ex-kpi")).toHaveCount(6);
     await page.goto("/statistics/finances");
     await expect(page.getByText("Position nette")).toBeVisible();
     await page.goto("/statistics/projections");
-    await expect(page.getByText(/phase 9/)).toBeVisible();
+    await expect(page.getByTestId("projection-banner")).toBeVisible();
+    await expect(page.getByTestId("projection-table")).toBeVisible();
   });
 });

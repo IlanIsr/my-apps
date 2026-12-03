@@ -1,0 +1,172 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
+import { PROJECTION_DEFAULTS, type ProjectionSettings } from "@/domain/projection-settings";
+import { type Flow, type ProjectionInput, project, projectionMonths } from "@/domain/projection/engine";
+import { variableBase } from "@/domain/projection/history";
+
+const settings: ProjectionSettings = PROJECTION_DEFAULTS;
+let n = 0;
+const flow = (over: Partial<Flow>): Flow => ({ id: `f${++n}`, kind: "fixed", date: "2026-12-05", amount: -10000, certainty: "known", origin: "occurrence", accounting: { income: 0, expense: 10000 }, label: "x", ...over });
+const input = (over: Partial<ProjectionInput> = {}): ProjectionInput => ({
+  today: "2026-11-18",
+  horizon: 3,
+  settings,
+  start: [{ accountId: "bank", name: "Bank", declared: { date: "2026-11-15", amount: 500000 }, estimated: 500000, freshness: { status: "recent", ageDays: 3 }, reliability: "complete" }],
+  undeclared: [],
+  flows: [],
+  variable: { monthly: 300000, source: "history", months: ["2026-10", "2026-09", "2026-08"], method: "avg3", oneOffsExcluded: 0, usable: 3, minMonths: 2 },
+  currentMonth: { income: 0, expense: 0 },
+  undated: { count: 0, amount: 0 },
+  probable: { count: 0, amount: 0 },
+  commitments: [],
+  thresholds: { attentionDays: 7, unreliableDays: 30 },
+  ...over,
+});
+
+describe("projection months (boundaries, short months, leap years)", () => {
+  it("the rest of the current month, then the horizon's calendar months; a month-end reference has no current row", () => {
+    expect(projectionMonths("2026-11-18", 3).map((r) => [r.month, r.from, r.to, r.partial])).toEqual([
+      ["2026-11", "2026-11-19", "2026-11-30", true],
+      ["2026-12", "2026-12-01", "2026-12-31", false],
+      ["2027-01", "2027-01-01", "2027-01-31", false],
+      ["2027-02", "2027-02-01", "2027-02-28", false],
+    ]);
+    expect(projectionMonths("2026-11-30", 3).map((r) => r.month)).toEqual(["2026-12", "2027-01", "2027-02"]);
+    expect(projectionMonths("2028-01-31", 1)).toEqual([{ month: "2028-02", from: "2028-02-01", to: "2028-02-29", partial: false }]);
+  });
+
+  it("variable expenses: the current month only for its remaining days; spread day by day in exact agorot (leap February)", () => {
+    const r = project(input());
+    expect(r.rows[0]!.variable).toBe(Math.round((300000 * 12) / 30));
+    expect(r.rows[1]!.variable).toBe(300000);
+    const leap = project(input({ today: "2028-01-31", horizon: 1, variable: { ...input().variable, monthly: 290001 } }));
+    expect(leap.rows[0]!.variable).toBe(290001);
+    expect(leap.rows[0]!.liquidityEnd).toBe(500000 - 290001);
+  });
+});
+
+describe("start, dated flows, low point and negative periods", () => {
+  it("starts from the liquid accounts' estimates; an undeclared account is listed, never 0; an unknown start leaves liquidity unknown", () => {
+    const r = project(input({ undeclared: [{ accountId: "j", name: "Joint" }] }));
+    expect(r.start.amount).toBe(500000);
+    expect(r.missing).toContainEqual({ kind: "undeclared-account", name: "Joint" });
+    expect(r.reliability).toBe("reduced");
+    const u = project(input({ start: [{ ...input().start[0]!, declared: null, estimated: null, freshness: { status: "never", ageDays: null } }] }));
+    expect(u.start.amount).toBeNull();
+    expect(u.rows.every((x) => x.liquidityEnd === null)).toBe(true);
+    expect(u.reliability).toBe("unreliable");
+  });
+
+  it("the low point comes from dated flows (rent before the salary), negative days are ranges, the first one is reported", () => {
+    const r = project(
+      input({
+        start: [{ ...input().start[0]!, estimated: 100000 }],
+        variable: { ...input().variable, monthly: 0 },
+        flows: [flow({ date: "2026-12-01", amount: -400000, label: "rent" }), flow({ kind: "income", date: "2026-12-10", amount: 900000, accounting: { income: 900000, expense: 0 } })],
+      }),
+    );
+    const dec = r.rows[1]!;
+    expect(dec.low).toEqual({ amount: -300000, date: "2026-12-01" });
+    expect(dec.negative).toEqual([{ from: "2026-12-01", to: "2026-12-09" }]);
+    expect(r.firstNegative).toBe("2026-12-01");
+    expect(dec.liquidityEnd).toBe(600000);
+  });
+
+  it("a deferred card debit falls in its debit month; a settlement moves cash but is not an expense again (accounting apart)", () => {
+    const r = project(input({ variable: { ...input().variable, monthly: 0 }, flows: [flow({ kind: "card", origin: "settlement", accounting: null, date: "2026-12-10", amount: -45000 })] }));
+    expect(r.rows[0]!.cards).toBe(0);
+    expect(r.rows[1]!.cards).toBe(45000);
+    expect(r.rows[1]!.liquidityEnd).toBe(455000);
+    expect(r.rows[1]!.accounting).toEqual({ income: 0, expense: 0, potentialSavings: 0 });
+  });
+});
+
+describe("scenarios adjust estimates only", () => {
+  it("variable expenses −8 / 0 / +12 %, estimated income +2 / 0 / −5 %; known and recorded amounts never move", () => {
+    const flows = [
+      flow({ kind: "income", amount: 1000000, certainty: "known", date: "2026-12-10", accounting: { income: 1000000, expense: 0 } }),
+      flow({ kind: "income", amount: 200000, certainty: "estimated", date: "2026-12-15", accounting: { income: 200000, expense: 0 } }),
+      flow({ kind: "fixed", amount: -50000, certainty: "estimated", date: "2026-12-20" }),
+      flow({ kind: "card", amount: -30000, certainty: "estimated", origin: "settlement", accounting: null, date: "2026-12-10" }),
+    ];
+    const at = (s: "optimistic" | "realistic" | "conservative") => project(input({ flows }), s).rows[1]!;
+    expect(at("realistic")).toMatchObject({ variable: 300000, income: { known: 1000000, estimated: 200000 }, fixed: { estimated: 50000 }, cards: 30000 });
+    expect(at("optimistic")).toMatchObject({ variable: 276000, income: { known: 1000000, estimated: 204000 }, fixed: { estimated: 46000 }, cards: 30000 });
+    expect(at("conservative")).toMatchObject({ variable: 336000, income: { known: 1000000, estimated: 190000 }, fixed: { estimated: 56000 }, cards: 30000 });
+    const r = project(input({ flows }));
+    expect(r.scenarios.optimistic[1]!).toBeGreaterThan(r.scenarios.realistic[1]!);
+    expect(r.scenarios.realistic[1]!).toBeGreaterThan(r.scenarios.conservative[1]!);
+  });
+
+  it("property: repeatable, conserving money, ordered optimistic ≥ realistic ≥ conservative", () => {
+    fc.assert(
+      fc.property(
+        fc.array(fc.record({ day: fc.integer({ min: 1, max: 90 }), amount: fc.integer({ min: -500000, max: 500000 }).filter((a) => a !== 0), estimated: fc.boolean() }), { maxLength: 25 }),
+        fc.integer({ min: 0, max: 900000 }),
+        (rows, variable) => {
+          const flows = rows.map((x, i) => flow({ id: `p${i}`, kind: x.amount > 0 ? "income" : "fixed", amount: x.amount, certainty: x.estimated ? "estimated" : "known", date: new Date(Date.UTC(2026, 10, 18 + x.day)).toISOString().slice(0, 10), accounting: null }));
+          const i = input({ flows, variable: { ...input().variable, monthly: variable } });
+          const a = project(i);
+          expect(project(i)).toEqual(a);
+          const last = a.rows.at(-1)!;
+          const total = a.rows.reduce((s, r) => s + r.datedNet - (r.variable ?? 0), 0);
+          expect(last.liquidityEnd).toBe(500000 + total);
+          const s = a.scenarios;
+          for (let k = 0; k < s.realistic.length; k++) {
+            expect(s.optimistic[k]!).toBeGreaterThanOrEqual(s.realistic[k]!);
+            expect(s.realistic[k]!).toBeGreaterThanOrEqual(s.conservative[k]!);
+          }
+        },
+      ),
+      { numRuns: 150 },
+    );
+  });
+});
+
+describe("history estimate (usable coverage, fallbacks, refunds)", () => {
+  const m = (month: string, variable: number, usable = true, oneOffs = 0) => ({ month, variable, usable, oneOffs });
+  it("avg3 / avg6 / med3 on usable months only; one-offs excluded; refunds and negative months counted, the estimate never negative", () => {
+    const h = [m("2026-10", 300000, true, 100000), m("2026-09", 200000), m("2026-08", 900000, false), m("2026-07", 100000), m("2026-06", -50000)];
+    expect(variableBase(h, settings, null)).toMatchObject({ monthly: 166667, source: "history", months: ["2026-10", "2026-09", "2026-07"], oneOffsExcluded: 100000 });
+    expect(variableBase(h, { ...settings, method: "med3" }, null).monthly).toBe(200000);
+    expect(variableBase(h, { ...settings, method: "avg6" }, null).monthly).toBe(Math.round((300000 + 200000 + 100000 - 50000 - 100000) / 4));
+    expect(variableBase(h, { ...settings, excludeOneOff: false }, null).monthly).toBe(Math.round((300000 + 200000 + 100000) / 3));
+    expect(variableBase([m("2026-10", -80000), m("2026-09", -20000)], settings, null).monthly).toBe(0);
+  });
+
+  it("too little usable history: budgets in force, else unknown — never 0", () => {
+    const h = [m("2026-10", 300000), m("2026-09", 1, false)];
+    expect(variableBase(h, settings, 250000)).toMatchObject({ monthly: 250000, source: "budget", usable: 1, minMonths: 2 });
+    expect(variableBase(h, settings, null)).toMatchObject({ monthly: null, source: "none" });
+    const r = project(input({ variable: variableBase(h, settings, null) }));
+    expect(r.rows.every((x) => x.liquidityEnd === null && x.net === null)).toBe(true);
+    expect(r.missing).toContainEqual({ kind: "history", usable: 1, minMonths: 2, fallback: "none" });
+    // prorata: the running month scaled to a whole month
+    expect(variableBase([m("2026-10", 300000)], { ...settings, history: { minMonths: 1, partial: "prorata" } }, null, { variable: 60000, elapsedDays: 6, days: 30 }).monthly).toBe(300000);
+  });
+});
+
+describe("commitments: completion and debt path", () => {
+  it("an ending loan frees its payment; the outstanding falls by the principal part of each projected payment", () => {
+    const loanFlows = ["2026-12-10", "2027-01-10"].map((d) => flow({ kind: "loan", date: d, amount: -100000, commitmentId: "L", accounting: { income: 0, expense: 3000 } }));
+    const r = project(
+      input({
+        flows: loanFlows,
+        commitments: [
+          { id: "L", name: "Loan", type: "loan", endDate: "2027-01-10", monthly: 100000, outstanding: 600000, rateAt: () => 60000, interestOf: (o) => Math.round(o * 0.005) },
+          { id: "M", name: "Mortgage", type: "loan", endDate: "2046-03-10", monthly: 412000, outstanding: null, rateAt: null },
+        ],
+      }),
+    );
+    expect(r.endings.map((e) => [e.id, e.within])).toEqual([
+      ["L", true],
+      ["M", false],
+    ]);
+    // 600 000 − (100 000 − 3 000) = 503 000; then − (100 000 − 2 515) = 405 515
+    expect(r.debt.find((d) => d.id === "L")!.values).toEqual([600000, 503000, 405515, 405515]);
+    expect(r.debt.find((d) => d.id === "M")!.values).toEqual([null, null, null, null]);
+    expect(r.rows[2]!.loans).toBe(100000);
+    expect(r.rows[3]!.loans).toBe(0);
+  });
+});

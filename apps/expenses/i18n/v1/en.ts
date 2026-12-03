@@ -139,6 +139,11 @@ export const en = {
         description: "By category and sub-category · pace · effective month · amount history",
         keywords: "budget monthly amount category subcategory effective month history pace linear scheduled irregular retroactive",
       },
+      projections: {
+        title: "Projections",
+        description: "Horizon, scenario, historical method, estimate adjustments",
+        keywords: "projection horizon scenario optimistic realistic conservative method average median history variable income percentage",
+      },
       importRules: {
         title: "Import rules",
         description: "Explicit classification of statement lines · dismissed suggestions",

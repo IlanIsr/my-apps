@@ -192,3 +192,18 @@ Every statistic is a sum of **facts** (`domain/stats/facts.ts`), derived from th
 - **Debit-date perspective:** each fact is split over its operation's settlements in proportion (exact agorot); the part without a known debit date is reported apart, never dated.
 - **Flow** = confirmed `external_cash` dated in the period; expected and undated cash apart. **Potential savings** = income − net. The two are never substituted.
 - **Budget KPI** per calendar month with the version in force; **liquidity / savings / debt** from declared balances and outstanding (unknown never 0).
+
+## Projections (Phase 9, DECISIONS D-022)
+
+| Projected item | Cash (liquidity) | Accounting (potential savings) |
+|---|---|---|
+| Start | latest declaration + confirmed movements since, per liquid account | — |
+| Expected settlement of a recorded purchase / card bill / instalment | on its debit date, once | — (recognised at purchase) |
+| Future-dated recorded entry | its settlement date | its recognition month |
+| Recurring income / expense not entered yet | its account and debit date | its month (income / expense) |
+| Loan / debt payment | payment on its date | interest + fees only |
+| Variable expenses (estimate) | spread over the month's days | the month |
+| Probable match, awaiting occurrence, undated settlement | never placed (listed) | — |
+
+Scenarios move estimates only (variable, estimated recurring, estimated income); known and recorded amounts never move. Unknown start or variable estimate → unknown projected liquidity, never 0.
+

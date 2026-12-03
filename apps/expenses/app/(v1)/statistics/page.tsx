@@ -3,6 +3,7 @@ import { v1Session } from "@/lib/v1/session";
 import { resolveRange } from "@/domain/views";
 import { listAnalyses } from "@/server/analyses";
 import { ensureDefaultCategories } from "@/server/categories";
+import { projection } from "@/server/projections";
 import { overview, runAnalysis } from "@/server/stats";
 
 import { labelsOf, queryOf } from "./_components/load";
@@ -28,9 +29,18 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         return { id: a.id, name: a.name, config: a.config, from, to, result: await runAnalysis(s.db, s.ctx, { from, to, perspective: a.config.perspective, dimension: a.config.dimension, measure: a.config.measure, filters: a.config.filters }) };
       }),
   );
+  // the projection widget: the same engine as Statistiques › Projections
+  const proj = data.layout.order.includes("projection") && !data.layout.hidden.includes("projection") ? (await projection(s.db, s.ctx, s.today)).result : null;
   return (
     <div className="ex-page">
-      <OverviewView data={data} labels={labels} figure={v1Dictionary(s.locale).common.figures} analyses={analyses.map((a) => ({ id: a.id, name: a.name, pinned: a.pinned }))} pinned={pinned} />
+      <OverviewView
+        data={data}
+        labels={labels}
+        figure={v1Dictionary(s.locale).common.figures}
+        analyses={analyses.map((a) => ({ id: a.id, name: a.name, pinned: a.pinned }))}
+        pinned={pinned}
+        projection={proj ? { scenario: proj.scenario, reliability: proj.reliability, firstNegative: proj.firstNegative, start: proj.start.amount, rows: proj.rows.map((r) => ({ month: r.month, partial: r.partial, liquidityEnd: r.liquidityEnd, low: r.low })) } : null}
+      />
     </div>
   );
 }

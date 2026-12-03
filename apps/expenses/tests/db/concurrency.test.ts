@@ -353,5 +353,25 @@ suite("real Postgres (Neon test branch)", () => {
     // whatever won the races, the layout and the analyses agree
     expect(order).toEqual(pinnedRows);
   });
+
+  it("projections on the production driver: repeatable, the start equals the balances' estimates, nothing written", async () => {
+    const { projection } = await import("@/server/projections");
+    const { accountBalances, declareBalance } = await import("@/server/balances");
+    const o = owner();
+    const db = drizzle(pool, { schema: fin }) as unknown as FinDb;
+    const ctx = { ownerId: o, origin: "user" as const };
+    const [cat] = await db.insert(fin.categories).values({ ownerId: o, kind: "expense", name: "C" }).returning();
+    const [bank] = await db.insert(fin.accounts).values({ ownerId: o, name: "B", type: "bank" }).returning();
+    await declareBalance(db, ctx, { accountId: bank!.id, date: "2026-11-10", amount: 500000 }, "2026-11-18");
+    await createEntry(db, ctx, { draft: { ...emptyDraft("expense", "2026-11-12", `bank:${bank!.id}`), amount: "120", categoryId: cat!.id }, merchantName: null }, "2026-11-18");
+    const before = await one<{ n: number }>(pool, "select count(*)::int n from fin.transactions where owner_id = $1", [o]);
+    const a = await projection(db, ctx, "2026-11-18", { horizon: 3 });
+    const b = await projection(db, ctx, "2026-11-18", { horizon: 3 });
+    expect(b).toEqual(a);
+    const [acc] = await accountBalances(db, ctx, "2026-11-18");
+    expect(a.result.start.amount).toBe(acc!.estimate.estimated);
+    expect(a.result.start.amount).toBe(488000);
+    expect(await one<{ n: number }>(pool, "select count(*)::int n from fin.transactions where owner_id = $1", [o])).toEqual(before);
+  });
 });
 

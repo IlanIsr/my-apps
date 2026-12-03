@@ -92,7 +92,7 @@ for (const level of ["standard", "strict"] as const) {
       await page.goto("/statistics");
       await assertMasked(page, level);
       // client-side navigation between screens
-      for (const tab of ["Dépenses", "Tendances", "Finances", "Analyse"]) {
+      for (const tab of ["Dépenses", "Tendances", "Finances", "Projections", "Analyse"]) {
         await page.getByRole("link", { name: tab, exact: true }).click();
         await assertMasked(page, level);
       }
