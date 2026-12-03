@@ -28,8 +28,10 @@ async function pick(scope: Page | Locator, page: Page, label: string, option: st
 async function seed() {
   let [card] = await sql`select c.id, c.account_id from fin.cards c where c.owner_id = ${owner()} and c.name = 'P7 Visa'`;
   if (!card) {
-    const [bank] = await sql`insert into fin.accounts (owner_id, name, type, statements_required) values (${owner()}, 'P7 Banque', 'bank', true) returning id`;
-    card = (await sql`insert into fin.cards (owner_id, account_id, name, last4, statements_required) values (${owner()}, ${bank!.id}, 'P7 Visa', '7777', true) returning id, account_id`)[0];
+    const [bank] = await sql`insert into fin.accounts (owner_id, name, type) values (${owner()}, 'P7 Banque', 'bank') returning id`;
+    card = (await sql`insert into fin.cards (owner_id, account_id, name, last4) values (${owner()}, ${bank!.id}, 'P7 Visa', '7777') returning id, account_id`)[0];
+    // statements required from November (explicit, effective-dated — D-019)
+    await sql`insert into fin.statement_requirements (owner_id, source_key, "from") values (${owner()}, ${"acc:" + bank!.id}, '2026-11-01'), (${owner()}, ${"card:" + card!.id}, '2026-11-01')`;
     await sql`insert into fin.card_config_versions (owner_id, card_id, effective_month, debit_type, debit_day) values (${owner()}, ${card!.id}, '2020-01', 'deferred', 10)`;
   }
   let [m] = await sql`select id from fin.merchants where owner_id = ${owner()} and name = 'P7 Cafe Noir'`;
@@ -139,6 +141,25 @@ test.describe("desktop", () => {
     expect(yuda).toHaveLength(0);
     const typed = await sql`select s.via_card_bill_id from fin.transaction_settlements s join fin.transactions t on t.id = s.transaction_id join fin.merchants m on m.id = t.merchant_id where t.owner_id = ${owner()} and m.name = 'P7 Cafe Noir'`;
     expect(typed.map((x) => x.via_card_bill_id)).toEqual([null]);
+  });
+});
+
+test.describe("statement requirements", () => {
+  test.skip(({ isMobile }) => !!isMobile, "desktop journey");
+
+  test("the start of a card's requirement is moved explicitly; earlier months stay not applicable", async ({ page }) => {
+    const { cardId } = await seed();
+    await page.goto("/transactions/imports");
+    const row = page.getByTestId("requirement").filter({ hasText: "P7 Visa" });
+    await expect(row).toContainText("exigé depuis le");
+    await row.getByLabel(/Date · P7 Visa/).fill("2026-10-01");
+    await row.getByRole("button", { name: "Exiger à partir du" }).click();
+    await expect(row).toContainText("2026");
+    await expect
+      .poll(async () => (await sql`select "from"::text as f, "to" from fin.statement_requirements where owner_id = ${owner()} and source_key = ${"card:" + cardId}`).map((r) => [r.f, r.to]))
+      .toEqual([["2026-10-01", null]]);
+    // and back to November for the other journeys
+    await sql`update fin.statement_requirements set "from" = '2026-11-01' where owner_id = ${owner()} and source_key = ${"card:" + cardId}`;
   });
 });
 

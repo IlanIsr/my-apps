@@ -7,7 +7,7 @@
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { coveragePeriods, importRules, statementLines, transactionSettlements, transactions } from "@/db/fin";
+import { coveragePeriods, importRules, statementLines, statementRequirements, transactionSettlements, transactions } from "@/db/fin";
 import { totals } from "@/domain/accounting";
 import { emptyDraft } from "@/domain/entry";
 import type { Decision } from "@/domain/imports/impact";
@@ -16,8 +16,27 @@ import { createAccount, createCard } from "@/server/accounts";
 import { activeCategories, ensureDefaultCategories } from "@/server/categories";
 import { type Ctx, type FinDb, ServiceError } from "@/server/core";
 import { createEntry, updateEntry } from "@/server/entry";
-import { type ApplyInput, ImportRejected, applyImport, createDraft, draftView, previewImport, rollbackImport, rollbackPreview, updateDraft } from "@/server/imports";
+import { monthCoverage } from "@/domain/imports/coverage";
+import {
+  type ApplyInput,
+  ImportRejected,
+  applyImport,
+  coverageInputs,
+  createDraft,
+  draftView,
+  endRequirement,
+  manualCandidates,
+  pendingLines,
+  previewImport,
+  readStatementFile,
+  requireStatements,
+  rollbackImport,
+  rollbackPreview,
+  updateDraft,
+} from "@/server/imports";
 import { deleteTransaction, getTransaction, postingsForRange } from "@/server/transactions";
+
+import { zipSync } from "fflate";
 
 import { createTestDb, newOwner } from "../support/pglite";
 
@@ -46,8 +65,8 @@ async function setup() {
   await ensureDefaultCategories(db, ctx);
   const cats = await activeCategories(db, ctx);
   const cat = (key: string) => cats.find((c) => c.defaultKey === key)!.id;
-  const bank = await createAccount(db, ctx, { name: "Leumi", type: "bank" });
-  const savings = await createAccount(db, ctx, { name: "Épargne", type: "savings" });
+  const bank = await createAccount(db, ctx, { name: "Leumi", type: "bank" }, today);
+  const savings = await createAccount(db, ctx, { name: "Épargne", type: "savings" }, today);
   const { card: visa } = await createCard(db, ctx, { accountId: bank.id, name: "Visa", last4: "4821", config: { debitType: "deferred", debitDay: 10 }, effectiveFrom: { mode: "custom", month: "2026-01" } }, today);
   /** Draft → period → plan → decisions (proposed, plus `extra`) → apply. */
   const importFile = async (source: { kind: "bank"; accountId: string } | { kind: "card"; cardId: string }, text: string, extra: Record<number, Decision> = {}, opts: { bytes?: Uint8Array; period?: { from: string; to: string } } = {}) => {
@@ -127,6 +146,27 @@ describe("the deferred-card lifecycle: purchases counted once, the bank debit on
     expect(p.postings.filter((x) => x.measure === "external_cash" && x.unreconciled)).toHaveLength(0);
   });
 
+  it("a debit of another amount: confirmed explicitly, authoritative for cash flow; purchases unchanged; the difference stays an unreconciled residual", async () => {
+    const s = await setup();
+    const cardText = `${CARD_HEAD}\n05/11/2026,CAFE NOIR TLV,מסעדות,45.00,10/12/2026\n`;
+    await (await s.importFile({ kind: "card", cardId: s.visa.id }, cardText, { 1: { action: "create", kind: "purchase", categoryId: s.cat("restaurant"), merchantName: "Cafe Noir", merchantId: null, counterAccountId: null } })).apply();
+    const [bill] = await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")));
+    const b = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n10/12/2026,10/12/2026,ישראכרט,7001,49.50,\n`);
+    // never automatic: shown with its difference, to confirm
+    expect(b.preview.lines[0]).toMatchObject({ status: "ambiguous" });
+    expect(proposedDecision(b.preview.lines[0]!)).toBeNull();
+    const c = b.preview.lines[0]!.candidates[0]!;
+    const id = b.id;
+    const v = await draftView(db, s.ctx, id);
+    await applyImport(db, s.ctx, id, { token: b.preview.token, expectedRevision: v.batch.revision, decisions: [{ row: 1, decision: { action: "bill", transactionId: c.transactionId, settlementId: c.settlementId! } }] }, today);
+    const p = await postingsForRange(db, s.ctx, "2026-11-01", "2026-12-31");
+    // the purchase keeps its recognised amount; the account is debited what the bank says
+    expect(totals(p.postings).grossExpense).toBe(4500);
+    const cash = p.postings.filter((x) => x.measure === "account_cash" && x.accountId === s.bank.id && x.certainty === "confirmed").reduce((a, x) => a + x.amount, 0);
+    expect(cash).toBe(-4950);
+    expect(p.postings.filter((x) => x.measure === "external_cash" && x.unreconciled).map((x) => [x.sourceId, x.amount])).toEqual([[bill!.id, -450]]);
+  });
+
   it("the bank debit first: a new bill with the card's pending purchases attached; the card statement then links to it", async () => {
     const s = await setup();
     const typed = await createEntry(db, s.ctx, { draft: { ...emptyDraft("expense", "2026-11-05", `card:${s.visa.id}`), amount: "45", categoryId: s.cat("restaurant") }, merchantName: "Cafe Noir" }, today);
@@ -160,11 +200,11 @@ describe("idempotence and identical transactions", () => {
     const r = (rows: string[]) => `${CARD_HEAD}\n${rows.join("\n")}\n`;
     const coffee = "07/11/2026,CAFE X,מסעדות,12.00,10/12/2026";
     const create = (row: number): Record<number, Decision> => ({ [row]: { action: "create", kind: "purchase", categoryId: s.cat("restaurant"), merchantName: "Cafe X", merchantId: null, counterAccountId: null } });
-    const a = await s.importFile({ kind: "card", cardId: s.visa.id }, r([coffee, coffee]), { ...create(1), ...create(2) }, { period: { from: "2026-11-01", to: "2026-11-07" } });
+    const a = await s.importFile({ kind: "card", cardId: s.visa.id }, r([coffee, coffee]), { ...create(1), ...create(2) }, { period: { from: "2026-11-01", to: "2026-11-08" } });
     await a.apply();
     expect(await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "expense")))).toHaveLength(2);
     // overlapping statement: the two coffees again (reordered) plus a new line
-    const b = await s.importFile({ kind: "card", cardId: s.visa.id }, r(["09/11/2026,BOOKS,ספרים,30.00,10/12/2026", coffee, coffee]), create(1));
+    const b = await s.importFile({ kind: "card", cardId: s.visa.id }, r(["09/11/2026,BOOKS,ספרים,30.00,10/12/2026", coffee, coffee]), create(1), { period: { from: "2026-11-05", to: "2026-11-09" } });
     expect(b.preview.lines.map((l) => l.status)).toEqual(["new", "already", "already"]);
     await b.apply();
     expect(await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "expense")))).toHaveLength(3);
@@ -318,5 +358,164 @@ describe("rollback of a card statement", () => {
     expect(await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")))).toHaveLength(0);
     const t = await getTransaction(db, s.ctx, typed.transaction.transaction.id);
     expect(t.settlements.map((x) => [x.viaCardBillId, x.status, x.date])).toEqual([[null, "expected", "2026-12-10"]]);
+  });
+});
+
+describe("statement requirements and coverage (D-019)", () => {
+  it("effective-dated requirements: defaults from the day added, a movable start, an end, history kept, never overlapping", async () => {
+    const s = await setup();
+    const reqs = async () => (await db.select().from(statementRequirements).where(eq(statementRequirements.ownerId, s.ctx.ownerId))).map((r) => [r.sourceKey, r.from, r.to]).sort();
+    // bank account and card required from the day they were added; a savings account is not
+    expect(await reqs()).toEqual([
+      [`acc:${s.bank.id}`, today, null],
+      [`card:${s.visa.id}`, today, null],
+    ]);
+    await requireStatements(db, s.ctx, `card:${s.visa.id}`, "2026-11-01");
+    await endRequirement(db, s.ctx, `card:${s.visa.id}`, "2026-11-30");
+    await rejects(requireStatements(db, s.ctx, `card:${s.visa.id}`, "2026-11-20"), "invalid", "overlap");
+    await requireStatements(db, s.ctx, `card:${s.visa.id}`, "2027-01-01");
+    expect((await reqs()).filter((r) => r[0] === `card:${s.visa.id}`)).toEqual([
+      [`card:${s.visa.id}`, "2026-11-01", "2026-11-30"],
+      [`card:${s.visa.id}`, "2027-01-01", null],
+    ]);
+    const o = await setup();
+    await rejects(requireStatements(db, o.ctx, `card:${s.visa.id}`, "2026-01-01"), "invalid-reference");
+    // October: nothing required → unknown, never « missing »; December: the card is not applicable
+    const cov = await coverageInputs(db, s.ctx);
+    expect(monthCoverage("2026-10", cov.requirements, cov.periods, today).status).toBe("unknown");
+    const dec = monthCoverage("2026-12", cov.requirements, cov.periods, today);
+    expect(dec.sources.map((x) => x.key)).toEqual([`acc:${s.bank.id}`]);
+  });
+
+  it("rollback withdraws only its own coverage; coverage supported by another valid import stays; reconciliation completeness is separate", async () => {
+    const s = await setup();
+    await requireStatements(db, s.ctx, `card:${s.visa.id}`, "2026-11-01");
+    await endRequirement(db, s.ctx, `acc:${s.bank.id}`, today); // only the card for this test
+    await db.delete(statementRequirements).where(and(eq(statementRequirements.ownerId, s.ctx.ownerId), eq(statementRequirements.sourceKey, `acc:${s.bank.id}`)));
+    const nov = async () => {
+      const c = await coverageInputs(db, s.ctx);
+      return monthCoverage("2026-11", c.requirements, c.periods, today);
+    };
+    const a = await s.importFile({ kind: "card", cardId: s.visa.id }, `${CARD_HEAD}
+03/11/2026,ZARA,אופנה,200.00,10/12/2026
+`, { 1: { action: "later" } }, { period: { from: "2026-11-01", to: "2026-11-30" } });
+    const ra = await a.apply();
+    const b = await s.importFile(
+      { kind: "card", cardId: s.visa.id },
+      `${CARD_HEAD}
+20/11/2026,BOOKS,ספרים,30.00,10/12/2026
+`,
+      { 1: { action: "create", kind: "purchase", categoryId: s.cat("books"), merchantName: "Books", merchantId: null, counterAccountId: null } },
+      { period: { from: "2026-11-15", to: "2026-11-30" } },
+    );
+    await b.apply();
+    expect(await nov()).toMatchObject({ status: "complete", ratio: 1 });
+    expect(await pendingLines(db, s.ctx)).toEqual([{ month: "2026-11", sourceKey: `card:${s.visa.id}`, n: 1 }]);
+    // undo the first import: its days are missing again, the second keeps the 15th → 30th; its pending line is gone
+    const pa = await rollbackPreview(db, s.ctx, a.id);
+    await rollbackImport(db, s.ctx, a.id, pa.batch.revision, []);
+    const after = await nov();
+    expect(after.status).toBe("incomplete");
+    expect(after.sources[0]!.missing).toEqual([{ from: "2026-11-01", to: "2026-11-14" }]);
+    expect(await pendingLines(db, s.ctx)).toEqual([]);
+    // a rolled-back import alone never establishes completeness
+    const pb = await rollbackPreview(db, s.ctx, b.id);
+    await rollbackImport(db, s.ctx, b.id, pb.batch.revision, []);
+    expect((await nov()).ratio).toBe(0);
+    expect(ra.impact.counts.later).toBe(1);
+  });
+});
+
+describe("deferred lines, possible duplicates and manual reconciliation (D-019)", () => {
+  const books = (s: Awaited<ReturnType<typeof setup>>): Decision => ({ action: "create", kind: "purchase", categoryId: s.cat("books"), merchantName: "Books", merchantId: null, counterAccountId: null });
+  const expenses = async (s: Awaited<ReturnType<typeof setup>>) => db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "expense")));
+
+  it("a « later » line stays actionable: processed by a re-import (once), pending again if that import is undone", async () => {
+    const s = await setup();
+    const text = `${CARD_HEAD}
+06/11/2026,BOOKS,ספרים,30.00,10/12/2026
+`;
+    const period = { from: "2026-11-01", to: "2026-11-30" };
+    await (await s.importFile({ kind: "card", cardId: s.visa.id }, text, { 1: { action: "later" } }, { period })).apply();
+    const second = await s.importFile({ kind: "card", cardId: s.visa.id }, text, { 1: books(s) }, { period });
+    expect(second.preview.lines[0]).toMatchObject({ deferredBefore: true });
+    expect(second.preview.lines[0]!.status).not.toBe("already");
+    await second.apply();
+    expect(await expenses(s)).toHaveLength(1);
+    expect(await pendingLines(db, s.ctx)).toEqual([]);
+    const states = await db.select({ state: statementLines.state, outcome: statementLines.outcome }).from(statementLines).where(eq(statementLines.ownerId, s.ctx.ownerId));
+    expect(states.map((x) => `${x.state}/${x.outcome}`).sort()).toEqual(["applied/created", "superseded/later"]);
+    // a third import of the same statement: already processed, nothing applied twice
+    const third = await s.importFile({ kind: "card", cardId: s.visa.id }, text, {}, { period });
+    expect(third.preview.lines.map((l) => l.status)).toEqual(["already"]);
+    // undoing the second import: the line is pending again, never lost
+    const p2 = await rollbackPreview(db, s.ctx, second.id);
+    await rollbackImport(db, s.ctx, second.id, p2.batch.revision, []);
+    expect(await pendingLines(db, s.ctx)).toEqual([{ month: "2026-11", sourceKey: `card:${s.visa.id}`, n: 1 }]);
+    expect(await expenses(s)).toHaveLength(0);
+  });
+
+  it("overlapping partial statements: an identical line on a boundary day is exposed, kept when it is another purchase, and a re-import stays idempotent", async () => {
+    const s = await setup();
+    const coffee = "15/11/2026,CAFE X,מסעדות,12.00,10/12/2026";
+    const cafe: Decision = { action: "create", kind: "purchase", categoryId: s.cat("restaurant"), merchantName: "Cafe X", merchantId: null, counterAccountId: null };
+    await (await s.importFile({ kind: "card", cardId: s.visa.id }, `${CARD_HEAD}
+${coffee}
+`, { 1: cafe }, { period: { from: "2026-11-01", to: "2026-11-15" } })).apply();
+    // the next statement starts on the 15th: its coffee may be the same one or a second one
+    const next = `${CARD_HEAD}
+${coffee}
+20/11/2026,BOOKS,ספרים,30.00,10/12/2026
+`;
+    const p = { from: "2026-11-15", to: "2026-11-30" };
+    const b = await s.importFile({ kind: "card", cardId: s.visa.id }, next, { 2: books(s) }, { period: p });
+    expect(b.preview.lines.map((l) => l.status)).toEqual(["duplicate", "new"]);
+    // undecided → refused (never suppressed silently)
+    await expect(b.apply()).rejects.toBeInstanceOf(ImportRejected);
+    // the user says it is a second coffee: both kept
+    const b2 = await s.importFile({ kind: "card", cardId: s.visa.id }, next, { 1: cafe, 2: books(s) }, { period: p });
+    await b2.apply();
+    expect(await expenses(s)).toHaveLength(3);
+    // the same statement again: everything already imported
+    const b3 = await s.importFile({ kind: "card", cardId: s.visa.id }, next, {}, { period: p });
+    expect(b3.preview.lines.map((l) => l.status)).toEqual(["already", "already"]);
+    // a third statement over the same boundary: its coffee is « the line already imported » by decision
+    const c = await s.importFile({ kind: "card", cardId: s.visa.id }, `${CARD_HEAD}
+${coffee}
+`, { 1: { action: "skip" } }, { period: { from: "2026-11-15", to: "2026-11-16" } });
+    expect(c.preview.lines.map((l) => l.status)).toEqual(["duplicate"]);
+    const rc = await c.apply();
+    expect(rc.impact.counts.already).toBe(1);
+    expect(await expenses(s)).toHaveLength(3);
+  });
+
+  it("manual reconciliation outside the suggestion window is allowed and checked; an incompatible transaction is refused", async () => {
+    const s = await setup();
+    const typed = await createEntry(db, s.ctx, { draft: { ...emptyDraft("expense", "2026-10-01", `card:${s.visa.id}`), amount: "30", categoryId: s.cat("books") }, merchantName: "Old shop" }, today);
+    const other = await createEntry(db, s.ctx, { draft: { ...emptyDraft("expense", "2026-11-20", `card:${s.visa.id}`), amount: "31", categoryId: s.cat("books") }, merchantName: "Other" }, today);
+    const id = await createDraft(db, s.ctx, { source: { kind: "card", cardId: s.visa.id }, fileName: "r.csv", bytes: enc(`${CARD_HEAD}
+25/11/2026,UNRELATED,ספרים,30.00,10/12/2026
+`) }, today);
+    const v = await draftView(db, s.ctx, id);
+    const rb = await updateDraft(db, s.ctx, id, v.batch.revision, { period: { from: "2026-11-01", to: "2026-11-30" } });
+    const pv = await previewImport(db, s.ctx, id, today);
+    expect(pv.lines[0]!.candidates).toEqual([]);
+    const found = await manualCandidates(db, s.ctx, id, 1, today);
+    expect(found.map((f) => f.transactionId)).toEqual([typed.transaction.transaction.id]);
+    const settlementId = found[0]!.settlementId;
+    await expect(
+      applyImport(db, s.ctx, id, { token: pv.token, expectedRevision: rb.revision, decisions: [{ row: 1, decision: { action: "match", transactionId: other.transaction.transaction.id, settlementId: null, manual: true } }] }, today),
+    ).rejects.toBeInstanceOf(ImportRejected);
+    await applyImport(db, s.ctx, id, { token: pv.token, expectedRevision: rb.revision, decisions: [{ row: 1, decision: { action: "match", transactionId: typed.transaction.transaction.id, settlementId, manual: true } }] }, today);
+    const [l] = await db.select().from(statementLines).where(eq(statementLines.batchId, id));
+    expect(l).toMatchObject({ outcome: "matched", transactionId: typed.transaction.transaction.id });
+  });
+});
+
+describe("XLSX safety (D-019)", () => {
+  it("a decompression bomb or a damaged workbook is refused before any parsing", async () => {
+    const bomb = zipSync({ "[Content_Types].xml": new Uint8Array(10), "xl/sharedStrings.xml": new Uint8Array(30 * 1024 * 1024) }, { level: 9 });
+    await rejects(readStatementFile(bomb, "x.xlsx"), "invalid", "file-expanded");
+    await rejects(readStatementFile(new Uint8Array([0x50, 0x4b, 3, 4, 1, 2, 3]), "x.xlsx"), "invalid", "file-unreadable");
   });
 });

@@ -80,6 +80,7 @@ export function ImportStart({ sources, c }: { sources: SourceOption[]; c: Common
                 form.set("sourceId", id!);
                 const r = await createDraftAction(form);
                 if (!r.ok) return setError(c.errors[r.error]);
+                if (!r.data.id) return setError(t.file.problems[r.data.problem!]);
                 router.push(`/transactions/imports/${r.data.id}`);
               })
             }

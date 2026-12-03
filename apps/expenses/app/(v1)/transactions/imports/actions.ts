@@ -12,6 +12,9 @@ import { updatePreferences } from "@/server/preferences";
 import * as imports from "@/server/imports";
 import type { Mapping } from "@/domain/imports/parse";
 
+type FileProblem = "file-size" | "file-rows" | "file-empty" | "file-unreadable" | "file-expanded";
+const FILE_PROBLEMS = new Set<string>(["file-size", "file-rows", "file-empty", "file-unreadable", "file-expanded"]);
+
 export async function createDraftAction(form: FormData) {
   return runAction(
     async ({ db, ctx, today }) => {
@@ -22,7 +25,13 @@ export async function createDraftAction(form: FormData) {
       if (file.size > imports.IMPORT_LIMITS.bytes) throw new ServiceError("invalid", "file-size");
       const bytes = new Uint8Array(await file.arrayBuffer());
       const source = kind === "bank" ? { kind: "bank" as const, accountId: id } : { kind: "card" as const, cardId: id };
-      return { id: await imports.createDraft(db, ctx, { source, fileName: file.name, bytes }, today) };
+      try {
+        return { id: await imports.createDraft(db, ctx, { source, fileName: file.name, bytes }, today), problem: null };
+      } catch (e) {
+        // file problems are worded precisely (never the file's content)
+        if (e instanceof ServiceError && e.code === "invalid" && FILE_PROBLEMS.has(e.detail ?? "")) return { id: null, problem: e.detail as FileProblem };
+        throw e;
+      }
     },
     { revalidate: "/transactions/imports" },
   );
@@ -72,6 +81,11 @@ export async function applyImportAction(id: string, input: imports.ApplyInput) {
   );
 }
 
+/** Transactions a line may be reconciled with by hand (outside the suggestion criteria). */
+export async function manualCandidatesAction(id: string, row: number) {
+  return runAction(({ db, ctx, today }) => imports.manualCandidates(db, ctx, id, row, today), { readOnly: true });
+}
+
 export async function rollbackPreviewAction(id: string) {
   return runAction(({ db, ctx }) => imports.rollbackPreview(db, ctx, id).then((r) => ({ items: r.items, months: r.months, closedMonths: r.closedMonths })), { readOnly: true });
 }
@@ -80,8 +94,12 @@ export async function rollbackImportAction(id: string, revision: number, keep: s
   return runAction(({ db, ctx }) => imports.rollbackImport(db, ctx, id, revision, keep).then((r) => ({ undone: r.undone, kept: r.kept })), { revalidate: "/" });
 }
 
-export async function setStatementsRequiredAction(sourceKey: string, required: boolean) {
-  return runAction(({ db, ctx }) => imports.setStatementsRequired(db, ctx, sourceKey, required), { revalidate: "/transactions/imports" });
+export async function requireStatementsAction(sourceKey: string, from: string) {
+  return runAction(({ db, ctx }) => imports.requireStatements(db, ctx, sourceKey, from), { revalidate: "/transactions/imports" });
+}
+
+export async function endRequirementAction(sourceKey: string, to: string) {
+  return runAction(({ db, ctx }) => imports.endRequirement(db, ctx, sourceKey, to), { revalidate: "/transactions/imports" });
 }
 
 export async function setImportRuleEnabledAction(id: string, enabled: boolean) {

@@ -32,6 +32,7 @@ import {
   merchants,
   recurringOccurrences,
   statementLines,
+  statementRequirements,
   transactionLinks,
   transactionSettlements,
   transactions,
@@ -43,7 +44,8 @@ import { type IsoDate, addDays, monthOf } from "@/domain/dates";
 import { type EntryDraft, emptyDraft } from "@/domain/entry";
 import { type Decision, NEEDS_CATEGORY, creatableKinds, importImpact } from "@/domain/imports/impact";
 import { type Mapping, type SourceKind, type StatementLine, decodeStatement, findHeaderRow, guessMapping, normalizeRows, parseCsv } from "@/domain/imports/parse";
-import { type ImportRule, LINE_KINDS, type LedgerTx, type OpenOccurrence, type PlanSource, type PlannedLine, planImport } from "@/domain/imports/plan";
+import { ZipRejected, checkZip } from "@/domain/imports/zip";
+import { type ImportRule, LINE_KINDS, type LedgerTx, type OpenOccurrence, type PlanSource, type PlannedLine, manualMatchAllowed, planImport } from "@/domain/imports/plan";
 import { toShekelsString } from "@/domain/money";
 import { nameKey } from "@/domain/references";
 
@@ -77,6 +79,13 @@ export async function readStatementFile(bytes: Uint8Array, fileName: string): Pr
   let encoding: string | null = null;
   if (zip || /\.xlsx$/i.test(fileName)) {
     format = "xlsx";
+    // the archive's real expansion is measured before any parsing (zip bombs, malformed files)
+    try {
+      checkZip(bytes);
+    } catch (e) {
+      if (e instanceof ZipRejected) throw new ServiceError("invalid", e.problem === "expanded" || e.problem === "ratio" || e.problem === "entries" ? "file-expanded" : "file-unreadable");
+      throw e;
+    }
     try {
       const { readSheet } = await import("read-excel-file/node");
       // numbers kept as their text: amounts are parsed exactly, never through a float
@@ -237,10 +246,10 @@ export async function deleteDraft(db: FinDb, ctx: Ctx, id: string) {
 
 // ── the ledger snapshot a plan reads ──
 
-async function snapshot(db: Executor, ctx: Ctx, source: PlanSource, lines: readonly StatementLine[], today: IsoDate) {
+async function snapshot(db: Executor, ctx: Ctx, source: PlanSource, lines: readonly StatementLine[], today: IsoDate, windowDays = 45) {
   const dates = lines.map((l) => l.date).sort();
-  const from = addDays(dates[0] ?? today, -45);
-  const to = addDays(dates.at(-1) ?? today, 45);
+  const from = addDays(dates[0] ?? today, -windowDays);
+  const to = addDays(dates.at(-1) ?? today, windowDays);
   const [deferred, cfg] = await Promise.all([
     db.select({ id: cards.id, accountId: cards.accountId }).from(cards).where(eq(cards.ownerId, ctx.ownerId)),
     db.select().from(cardConfigVersions).where(eq(cardConfigVersions.ownerId, ctx.ownerId)),
@@ -291,6 +300,7 @@ async function snapshot(db: Executor, ctx: Ctx, source: PlanSource, lines: reado
     accountId: t.accountId,
     counterAccountId: t.counterAccountId,
     commitmentType: t.commitmentType,
+    counterparty: t.counterparty,
     reconciled: source.kind === "card" && txReconciled.has(t.id),
     settlements: sets
       .filter((s) => s.transactionId === t.id)
@@ -307,8 +317,9 @@ async function planOf(db: Executor, ctx: Ctx, b: typeof importBatches.$inferSele
   const [{ ledger, deferredCards, from, to }, applied, rejected, ms, aliases, rules, occ] = await Promise.all([
     snapshot(db, ctx, source, lines, today),
     db
-      .select({ fp: statementLines.fingerprint, occ: statementLines.occurrence })
+      .select({ fp: statementLines.fingerprint, occ: statementLines.occurrence, rank: statementLines.fileRank, outcome: statementLines.outcome, reference: statementLines.reference, from: importBatches.periodFrom, to: importBatches.periodTo })
       .from(statementLines)
+      .innerJoin(importBatches, and(eq(importBatches.ownerId, statementLines.ownerId), eq(importBatches.id, statementLines.batchId)))
       .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.sourceKey, source.key), eq(statementLines.state, "applied"), ne(statementLines.outcome, "already"))),
     db.select().from(importRejections).where(and(eq(importRejections.ownerId, ctx.ownerId), eq(importRejections.sourceKey, source.key))),
     db.select({ id: merchants.id, key: merchants.nameKey }).from(merchants).where(and(eq(merchants.ownerId, ctx.ownerId), isNull(merchants.mergedIntoId))),
@@ -333,7 +344,11 @@ async function planOf(db: Executor, ctx: Ctx, b: typeof importBatches.$inferSele
     source,
     lines,
     ledger,
-    applied: new Set(applied.map((a) => `${a.fp}#${a.occ}`)),
+    // « later » lines are pending, not imported: they come back to be processed
+    applied: new Map(applied.filter((a) => a.outcome !== "later").map((a) => [`${a.fp}#${a.occ}`, { from: a.from, to: a.to, reference: !!a.reference.trim() }])),
+    deferred: new Set(applied.filter((a) => a.outcome === "later").map((a) => `${a.fp}#${a.occ}`)),
+    period: b.periodFrom && b.periodTo ? { from: b.periodFrom, to: b.periodTo } : null,
+    sameCut: new Set(applied.filter((a) => a.outcome !== "later" && b.periodFrom && a.from === b.periodFrom && a.to === b.periodTo).map((a) => `${a.fp}#${a.rank ?? a.occ}`)),
     rejected: new Set(rejected.map((r) => `${r.lineKey}|${r.transactionId}`)),
     merchants: [...merchantKeys.entries()].map(([merchantId, keys]) => ({ merchantId, keys })),
     rules: rules.map(
@@ -370,7 +385,16 @@ export async function previewImport(db: Executor, ctx: Ctx, id: string, today: I
 // ── apply ──
 
 const decisionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("match"), transactionId: z.uuid(), settlementId: z.uuid().nullable(), reject: z.array(z.uuid()).max(20).optional() }).strict(),
+  z
+    .object({
+      action: z.literal("match"),
+      transactionId: z.uuid(),
+      settlementId: z.uuid().nullable(),
+      /** Chosen by hand outside the suggestions (checked by `manualMatchAllowed`). */
+      manual: z.boolean().optional(),
+      reject: z.array(z.uuid()).max(20).optional(),
+    })
+    .strict(),
   z
     .object({
       action: z.literal("create"),
@@ -393,8 +417,9 @@ const decisionSchema = z.discriminatedUnion("action", [
       reject: z.array(z.uuid()).max(20).optional(),
     })
     .strict(),
-  z.object({ action: z.literal("bill"), transactionId: z.uuid(), settlementId: z.uuid() }).strict(),
+  z.object({ action: z.literal("bill"), transactionId: z.uuid(), settlementId: z.uuid(), manual: z.boolean().optional() }).strict(),
   z.object({ action: z.literal("bill-new"), cardId: z.uuid(), attach: z.array(z.uuid()).max(500) }).strict(),
+  z.object({ action: z.literal("skip") }).strict(),
   z.object({ action: z.literal("ignore"), reject: z.array(z.uuid()).max(20).optional() }).strict(),
   z.object({ action: z.literal("later"), reject: z.array(z.uuid()).max(20).optional() }).strict(),
 ]);
@@ -508,9 +533,30 @@ export async function applyImport(db: FinDb, ctx: Ctx, id: string, raw: ApplyInp
       const ry = decisions.get(y.line.row)?.action === "create" && (decisions.get(y.line.row) as { linkedToRow?: number | null }).linkedToRow ? 1 : 0;
       return rx - ry || x.line.row - y.line.row;
     });
+    const bumped = new Map<string, number>();
     for (const p of ordered) {
       const d = p.status === "already" ? null : decisions.get(p.line.row)!;
-      const outcome = await applyLine(tx, ictx, b, source, p, d, usedTx, effects, months, today, byRow);
+      // a pending « later » line of the same identity is replaced by this one (kept as history, never applied twice)
+      if (p.deferredBefore) {
+        await tx
+          .update(statementLines)
+          .set({ state: "superseded" })
+          .where(and(eq(statementLines.ownerId, ictx.ownerId), eq(statementLines.sourceKey, source.key), eq(statementLines.fingerprint, p.fingerprint), eq(statementLines.occurrence, p.occurrence), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later")));
+      }
+      // a possible duplicate the user says is another transaction: the next free rank of its identity
+      let occurrence = p.occurrence;
+      if (p.status === "duplicate" && d && d.action !== "skip") {
+        if (!bumped.has(p.fingerprint)) {
+          const [m] = await tx
+            .select({ max: sql<number>`coalesce(max(${statementLines.occurrence}), -1)::int` })
+            .from(statementLines)
+            .where(and(eq(statementLines.ownerId, ictx.ownerId), eq(statementLines.sourceKey, source.key), eq(statementLines.fingerprint, p.fingerprint), eq(statementLines.state, "applied")));
+          bumped.set(p.fingerprint, Math.max(m!.max, ...plan.lines.filter((x) => x.fingerprint === p.fingerprint).map((x) => x.occurrence)));
+        }
+        occurrence = bumped.get(p.fingerprint)! + 1;
+        bumped.set(p.fingerprint, occurrence);
+      }
+      const outcome = d?.action === "skip" ? ({ outcome: "already", transactionId: null, settlementId: null } as const) : await applyLine(tx, ictx, b, source, p, d, usedTx, effects, months, today, byRow);
       if (outcome.transactionId) byRow.set(p.line.row, outcome.transactionId);
       const [line] = await tx
         .insert(statementLines)
@@ -530,7 +576,8 @@ export async function applyImport(db: FinDb, ctx: Ctx, id: string, raw: ApplyInp
           installmentK: p.line.installment?.k ?? null,
           installmentN: p.line.installment?.n ?? null,
           fingerprint: p.fingerprint,
-          occurrence: p.occurrence,
+          occurrence,
+          fileRank: occurrence === p.occurrence ? null : p.occurrence,
           kind: d && d.action === "create" ? d.kind : p.kind,
           state: "applied",
           outcome: outcome.outcome,
@@ -576,6 +623,37 @@ export async function applyImport(db: FinDb, ctx: Ctx, id: string, raw: ApplyInp
   });
 }
 
+/** A transaction chosen by hand: accepted only if `manualMatchAllowed` says so (same source, nature, amount, not reconciled). */
+async function manualCandidate(tx: Executor, ctx: Ctx, source: PlanSource, p: PlannedLine, transactionId: string, settlementId: string | null, today: IsoDate) {
+  const { ledger } = await snapshot(tx, ctx, source, [p.line], today, 400);
+  const t = ledger.find((x) => x.id === transactionId);
+  if (!t || !manualMatchAllowed(p.line, p.kind, t, settlementId, source)) return null;
+  return { transactionId, settlementId, revision: t.revision };
+}
+
+/**
+ * Transactions the user may reconcile a line with by hand, outside the
+ * suggestion criteria (any date within ~13 months, no merchant evidence
+ * needed): the manual rule decides, never a guess.
+ */
+export async function manualCandidates(db: Executor, ctx: Ctx, id: string, row: number, today: IsoDate) {
+  const b = await batchOf(db, ctx, id);
+  const { plan, source } = await planOf(db, ctx, b, today);
+  const p = plan.lines.find((l) => l.line.row === row);
+  if (!p) throw new ServiceError("not-found", "row");
+  const { ledger } = await snapshot(db, ctx, source, [p.line], today, 400);
+  const out: { transactionId: string; settlementId: string | null; date: string; amount: number; kind: string; days: number }[] = [];
+  for (const t of ledger) {
+    const options = source.kind === "card" && p.kind !== "installment" && p.kind !== "card_bill" ? [t.settlements.find((s) => !s.reconciled)?.id ?? null] : t.settlements.map((s) => s.id);
+    for (const sid of options) {
+      if (!manualMatchAllowed(p.line, p.kind, t, sid, source)) continue;
+      const s = t.settlements.find((x) => x.id === sid);
+      out.push({ transactionId: t.id, settlementId: sid, date: s?.date ?? t.date, amount: p.kind === "card_bill" ? t.amount : (s?.amount ?? t.amount), kind: t.kind, days: Math.abs(Math.round((Date.parse(s?.date ?? t.date) - Date.parse(p.line.date)) / 86_400_000)) });
+    }
+  }
+  return out.sort((a, c) => a.days - c.days || a.transactionId.localeCompare(c.transactionId)).slice(0, 30);
+}
+
 interface LineOutcomeRow {
   outcome: "matched" | "created" | "bill" | "bill_created" | "occurrence" | "already" | "ignored" | "later";
   transactionId: string | null;
@@ -601,14 +679,16 @@ async function applyLine(
   const abs = Math.abs(p.line.amount);
   months.add(monthOf(p.line.date));
   switch (d.action) {
+    case "skip":
+      return { outcome: "already", transactionId: null, settlementId: null };
     case "ignore":
       return { outcome: "ignored", transactionId: null, settlementId: null };
     case "later":
       return { outcome: "later", transactionId: null, settlementId: null };
 
     case "match": {
-      // only a candidate the plan showed, each transaction once
-      const c = p.candidates.find((x) => x.transactionId === d.transactionId && x.settlementId === d.settlementId);
+      // a candidate the plan showed, or one chosen by hand that the manual rule accepts; each transaction once
+      const c = p.candidates.find((x) => x.transactionId === d.transactionId && x.settlementId === d.settlementId) ?? (d.manual ? await manualCandidate(tx, ctx, source, p, d.transactionId, d.settlementId, today) : null);
       if (!c || usedTx.has(c.transactionId) || p.kind === "card_bill") throw new ImportRejected(row, ["candidate"]);
       usedTx.add(c.transactionId);
       let before: unknown = null;
@@ -626,7 +706,7 @@ async function applyLine(
     }
 
     case "bill": {
-      const c = p.candidates.find((x) => x.transactionId === d.transactionId && x.settlementId === d.settlementId);
+      const c = p.candidates.find((x) => x.transactionId === d.transactionId && x.settlementId === d.settlementId) ?? (d.manual ? await manualCandidate(tx, ctx, source, p, d.transactionId, d.settlementId, today) : null);
       if (!c || p.kind !== "card_bill" || usedTx.has(c.transactionId)) throw new ImportRejected(row, ["candidate"]);
       usedTx.add(c.transactionId);
       const [bill] = await tx.select().from(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, c.transactionId))).for("update");
@@ -884,7 +964,30 @@ export async function rollbackImport(db: FinDb, ctx: Ctx, id: string, expectedRe
     if (unresolved.length) throw new ServiceError("conflict", "rollback-conflicts");
     const effects = await tx.select().from(importEffects).where(and(eq(importEffects.ownerId, rctx.ownerId), eq(importEffects.batchId, id), eq(importEffects.rolledBack, false)));
     // lines first: the transactions they reconcile are no longer reconciled by this import
-    await tx.update(statementLines).set({ state: "rolled_back" }).where(and(eq(statementLines.ownerId, rctx.ownerId), eq(statementLines.batchId, id)));
+    const undone = await tx
+      .update(statementLines)
+      .set({ state: "rolled_back" })
+      .where(and(eq(statementLines.ownerId, rctx.ownerId), eq(statementLines.batchId, id), eq(statementLines.state, "applied")))
+      .returning({ sourceKey: statementLines.sourceKey, fingerprint: statementLines.fingerprint, occurrence: statementLines.occurrence });
+    // a « later » line this import had processed becomes pending again (its replacement is undone)
+    for (const l of undone) {
+      // only the latest one (a line deferred twice was superseded twice)
+      const [prev] = await tx
+        .select({ id: statementLines.id })
+        .from(statementLines)
+        .where(
+          and(
+            eq(statementLines.ownerId, rctx.ownerId),
+            eq(statementLines.sourceKey, l.sourceKey),
+            eq(statementLines.fingerprint, l.fingerprint),
+            eq(statementLines.occurrence, l.occurrence),
+            eq(statementLines.state, "superseded"),
+          ),
+        )
+        .orderBy(desc(statementLines.createdAt))
+        .limit(1);
+      if (prev) await tx.update(statementLines).set({ state: "applied" }).where(eq(statementLines.id, prev.id));
+    }
     const order = ["linked_to_bill", "attached", "bill_matched", "matched", "occurrence", "created", "bill_created"];
     const sorted = [...effects].sort((a, c) => order.indexOf(a.effect) - order.indexOf(c.effect));
     const kept: string[] = [];
@@ -968,21 +1071,71 @@ export async function importDetail(db: Executor, ctx: Ctx, id: string) {
   return { batch: { ...b, headers: undefined }, lines };
 }
 
-/** Required sources (statements expected) and their verified periods, for coverage. */
+/** Requirement periods and verified statement periods, for coverage (D-019). */
 export async function coverageInputs(db: Executor, ctx: Ctx) {
-  const [as, cs, ps] = await Promise.all([
-    db.select().from(accounts).where(and(eq(accounts.ownerId, ctx.ownerId), eq(accounts.statementsRequired, true))),
-    db.select().from(cards).where(and(eq(cards.ownerId, ctx.ownerId), eq(cards.statementsRequired, true))),
+  const [reqs, ps] = await Promise.all([
+    db.select().from(statementRequirements).where(eq(statementRequirements.ownerId, ctx.ownerId)).orderBy(asc(statementRequirements.from)),
     db.select().from(coveragePeriods).where(and(eq(coveragePeriods.ownerId, ctx.ownerId), eq(coveragePeriods.active, true))),
   ]);
-  const until = (d: Date | null) => (d ? iso(d) : null);
   return {
-    sources: [
-      ...as.map((a) => ({ key: `acc:${a.id}`, label: a.name, from: a.statementsFrom ?? "1900-01-01", to: until(a.archivedAt) })),
-      ...cs.map((c) => ({ key: `card:${c.id}`, label: c.name, from: c.statementsFrom ?? "1900-01-01", to: until(c.archivedAt) })),
-    ],
+    requirements: reqs.map((r) => ({ key: r.sourceKey, from: r.from, to: r.to })),
     periods: ps.map((p) => ({ key: p.sourceKey, from: p.from, to: p.to })),
   };
+}
+
+/**
+ * Reconciliation completeness, distinct from coverage: lines of applied
+ * imports still waiting for a decision (« later »), per month and source.
+ * Rolled-back imports never count.
+ */
+export async function pendingLines(db: Executor, ctx: Ctx) {
+  return db
+    .select({ month: sql<string>`to_char(${statementLines.date}, 'YYYY-MM')`, sourceKey: statementLines.sourceKey, n: sql<number>`count(*)::int` })
+    .from(statementLines)
+    .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later")))
+    .groupBy(sql`to_char(${statementLines.date}, 'YYYY-MM')`, statementLines.sourceKey);
+}
+
+async function ownSource(db: Executor, ctx: Ctx, sourceKey: string) {
+  const m = /^(acc|card):([0-9a-f-]{36})$/.exec(sourceKey);
+  if (!m) throw new ServiceError("invalid", "source");
+  const table = m[1] === "acc" ? accounts : cards;
+  const [row] = await db.select({ id: table.id }).from(table).where(and(eq(table.ownerId, ctx.ownerId), eq(table.id, m[2]!)));
+  if (!row) throw new ServiceError("invalid-reference", "source");
+}
+
+/**
+ * Statements of a source are required from `from` on: a new open period, or
+ * the current one starting on another day. Ended periods never change.
+ */
+export async function requireStatements(db: FinDb, ctx: Ctx, sourceKey: string, from: IsoDate) {
+  await inTransaction(db, async (tx) => {
+    await ownSource(tx, ctx, sourceKey);
+    const existing = await tx.select().from(statementRequirements).where(and(eq(statementRequirements.ownerId, ctx.ownerId), eq(statementRequirements.sourceKey, sourceKey))).for("update");
+    // never overlapping an ended period: history stays as it was
+    if (existing.some((r) => r.to !== null && r.to >= from)) throw new ServiceError("invalid", "overlap");
+    const open = existing.find((r) => r.to === null);
+    if (open) {
+      // the current requirement starts on another day (an explicit, audited choice)
+      await tx.update(statementRequirements).set({ from }).where(eq(statementRequirements.id, open.id));
+      await audit(tx, ctx, { entity: "statement_requirement", entityId: open.id, action: "update", before: { from: open.from }, after: { from } });
+      return;
+    }
+    const [row] = await tx.insert(statementRequirements).values({ ownerId: ctx.ownerId, sourceKey, from }).returning();
+    await audit(tx, ctx, { entity: "statement_requirement", entityId: row!.id, action: "create", after: { sourceKey, from } });
+  });
+}
+
+/** Statements of a source are no longer required after `to` (the open period ends; earlier ones unchanged). */
+export async function endRequirement(db: FinDb, ctx: Ctx, sourceKey: string, to: IsoDate) {
+  await inTransaction(db, async (tx) => {
+    await ownSource(tx, ctx, sourceKey);
+    const [open] = await tx.select().from(statementRequirements).where(and(eq(statementRequirements.ownerId, ctx.ownerId), eq(statementRequirements.sourceKey, sourceKey), isNull(statementRequirements.to))).for("update");
+    if (!open) throw new ServiceError("not-found", "requirement");
+    if (to < open.from) throw new ServiceError("invalid", "before-start");
+    await tx.update(statementRequirements).set({ to }).where(eq(statementRequirements.id, open.id));
+    await audit(tx, ctx, { entity: "statement_requirement", entityId: open.id, action: "end", before: { to: null }, after: { to } });
+  });
 }
 
 // ── rules and rejections (spec §21) ──
@@ -1016,15 +1169,3 @@ export async function resetRejections(db: FinDb, ctx: Ctx) {
 }
 
 export type { SourceKind };
-
-/** Whether an account's / a card's statements are required for coverage (audited). */
-export async function setStatementsRequired(db: FinDb, ctx: Ctx, sourceKey: string, required: boolean) {
-  const m = /^(acc|card):([0-9a-f-]{36})$/.exec(sourceKey);
-  if (!m) throw new ServiceError("invalid", "source");
-  await inTransaction(db, async (tx) => {
-    const table = m[1] === "acc" ? accounts : cards;
-    const [row] = await tx.update(table).set({ statementsRequired: required }).where(and(eq(table.ownerId, ctx.ownerId), eq(table.id, m[2]!))).returning({ id: table.id });
-    if (!row) throw new ServiceError("not-found", "source");
-    await audit(tx, ctx, { entity: m[1] === "acc" ? "account" : "card", entityId: m[2]!, action: "statements-required", after: { required } });
-  });
-}

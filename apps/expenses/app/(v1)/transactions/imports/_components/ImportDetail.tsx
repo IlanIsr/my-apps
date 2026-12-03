@@ -44,7 +44,7 @@ export interface DetailLine {
   kind: string;
   outcome: "matched" | "created" | "bill" | "bill_created" | "occurrence" | "already" | "ignored" | "later" | null;
   transactionId: string | null;
-  state: "draft" | "applied" | "rolled_back";
+  state: "draft" | "applied" | "rolled_back" | "superseded";
 }
 
 type Preview = Extract<Awaited<ReturnType<typeof rollbackPreviewAction>>, { ok: true }>["data"];

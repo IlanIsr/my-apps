@@ -60,6 +60,8 @@ export interface LedgerTx {
   accountId: string | null;
   counterAccountId: string | null;
   commitmentType: string | null;
+  /** Payer / payee of an operation without merchant (income, transfer, loan, debt). */
+  counterparty?: string | null;
   /** The transaction itself is linked to a statement line (card statements). */
   reconciled: boolean;
   settlements: LedgerSettlement[];
@@ -94,8 +96,18 @@ export interface PlanInput {
   source: PlanSource;
   lines: StatementLine[];
   ledger: LedgerTx[];
-  /** `fingerprint#occurrence` of lines already applied from this source. */
-  applied: ReadonlySet<string>;
+  /**
+   * `fingerprint#occurrence` of lines already applied from this source, with
+   * the period of the statement that applied them and whether the identity
+   * came from a statement reference.
+   */
+  applied: ReadonlyMap<string, AppliedLine> | ReadonlySet<string>;
+  /** `fingerprint#rank` of lines applied from statements of this very period (the same cut): always « already ». */
+  sameCut?: ReadonlySet<string>;
+  /** The period this statement covers (confirmed at step 3). */
+  period?: { from: IsoDate; to: IsoDate } | null;
+  /** `fingerprint#occurrence` of lines applied earlier as « later » (to process again). */
+  deferred?: ReadonlySet<string>;
   /** `fingerprint#occurrence|transactionId` the user rejected. */
   rejected: ReadonlySet<string>;
   merchants: { merchantId: string; keys: string[] }[];
@@ -105,7 +117,20 @@ export interface PlanInput {
   deferredCards: { cardId: string; accountId: string }[];
 }
 
-export type LineStatus = "already" | "match" | "ambiguous" | "new" | "bill" | "bill-new" | "occurrence" | "review";
+export interface AppliedLine {
+  from: IsoDate | null;
+  to: IsoDate | null;
+  /** The identity was the statement's own reference (reliable). */
+  reference: boolean;
+}
+
+/**
+ * `duplicate` = the same identity was imported before but cannot be relied on
+ * (no statement reference, on a boundary day of either statement where a
+ * partial export may hold other identical purchases): the user says whether
+ * it is the same line or another transaction — never suppressed silently.
+ */
+export type LineStatus = "already" | "duplicate" | "match" | "ambiguous" | "new" | "bill" | "bill-new" | "occurrence" | "review";
 
 export interface Candidate {
   transactionId: string;
@@ -113,7 +138,12 @@ export interface Candidate {
   revision: number;
   score: number;
   strong: boolean;
-  evidence: { amount: "equal" | "different"; dateDays: number; merchant: "alias" | "none" | "other" };
+  /**
+   * `alias` = the merchant recognised; `counterparty` = the payer / payee named in
+   * the description; `nature` = an operation without merchant whose nature
+   * fits (own-account transfer, loan or debt payment) the same or next day.
+   */
+  evidence: { amount: "equal" | "different"; dateDays: number; merchant: "alias" | "counterparty" | "nature" | "none" | "other" };
   /** Bill amount − debited amount, when they differ. */
   difference?: Agorot;
 }
@@ -146,6 +176,13 @@ export interface PlannedLine {
   proposal: Proposal;
   /** Refunds: the purchases it may refund (a refund is always linked to its original, D-001). */
   originals: { transactionId?: string; row?: number; date: IsoDate; amount: Agorot }[];
+  /** Applied earlier as « later »: processing it now replaces that pending line. */
+  deferredBefore: boolean;
+}
+
+function appliedInfo(applied: PlanInput["applied"], key: string): AppliedLine | null {
+  if (applied instanceof Map) return applied.get(key) ?? null;
+  return (applied as ReadonlySet<string>).has(key) ? { from: null, to: null, reference: false } : null;
 }
 
 /** FNV-1a, two 32-bit lanes → 16 hex characters: compact and deterministic. */
@@ -216,7 +253,48 @@ function merchantOf(description: string, merchants: PlanInput["merchants"]): str
 const days = (a: IsoDate, b: IsoDate) => Math.abs(daysBetween(a, b));
 
 function score(dateDays: number, merchant: Candidate["evidence"]["merchant"]) {
-  return (dateDays === 0 ? 3 : dateDays <= 1 ? 2 : 1) + (merchant === "alias" ? 3 : merchant === "other" ? -3 : 0);
+  return (dateDays === 0 ? 3 : dateDays <= 1 ? 2 : 1) + (merchant === "alias" || merchant === "counterparty" ? 3 : merchant === "nature" ? 2 : merchant === "other" ? -3 : 0);
+}
+
+const NATURE_KINDS = new Set(["transfer", "repayment", "borrowing", "lending", "collection"]);
+
+/**
+ * Evidence for operations without a merchant (D-019): the counterparty named
+ * in the description, or — for own-account transfers and loan / debt
+ * payments — their nature with the same or next day.
+ */
+function natureEvidence(t: LedgerTx, l: StatementLine, dateDays: number): Candidate["evidence"]["merchant"] | null {
+  if (t.merchantId) return null;
+  const cp = t.counterparty ? nameKey(t.counterparty) : "";
+  if (cp.length >= 3 && nameKey(`${l.description} ${l.details}`).includes(cp)) return "counterparty";
+  if (NATURE_KINDS.has(t.kind) && dateDays <= 1) return "nature";
+  return null;
+}
+
+/**
+ * Whether the user may reconcile a line with a transaction chosen by hand,
+ * outside the suggestion criteria (date window, merchant evidence): same
+ * source, compatible direction and nature, same amount, personal funding, not
+ * reconciled yet. Bills: an unreconciled bill of the account, any amount
+ * (the difference stays visible).
+ */
+export function manualMatchAllowed(l: StatementLine, kind: LineKind, t: LedgerTx, settlementId: string | null, source: PlanSource): boolean {
+  if (t.funding !== "personal") return false;
+  const abs = Math.abs(l.amount);
+  if (kind === "card_bill") {
+    const s = t.settlements[0];
+    return t.kind === "card_settlement" && t.accountId === source.accountId && !!s && s.id === settlementId && !s.reconciled;
+  }
+  if (t.kind === "card_settlement") return false;
+  if (source.kind === "card") {
+    if (t.cardId !== source.cardId || t.reconciled) return false;
+    if (kind === "installment") return t.commitmentType === "installment" && t.settlements.some((s) => s.id === settlementId && !s.reconciled && s.amount === abs);
+    return t.amount === abs && (l.amount < 0 ? t.kind === "expense" : t.kind === "refund" || t.kind === "reimbursement");
+  }
+  const s = t.settlements.find((x) => x.id === settlementId);
+  if (!s || s.reconciled || s.viaCardBillId || s.accountId !== source.accountId || s.amount !== abs) return false;
+  const leg = t.kind !== "transfer" ? (OUT_KINDS.has(t.kind) ? "out" : IN_KINDS.has(t.kind) ? "in" : null) : s.accountId === t.accountId ? "out" : "in";
+  return !!leg && (leg === "out") === l.amount < 0;
 }
 
 function txCandidates(l: StatementLine, kind: LineKind, merchantId: string | null, input: PlanInput): Candidate[] {
@@ -242,8 +320,8 @@ function txCandidates(l: StatementLine, kind: LineKind, merchantId: string | nul
         const ref = l.chargeDate ?? l.date;
         const d = Math.min(days(s.date ?? t.date, ref), days(s.date ?? t.date, l.date));
         if (d > 3) continue;
-        const m = merchantEv(t);
-        out.push({ transactionId: t.id, settlementId: s.id, revision: t.revision, score: score(d, m), strong: m === "alias", evidence: { amount: "equal", dateDays: d, merchant: m } });
+        const m = natureEvidence(t, l, d) ?? merchantEv(t);
+        out.push({ transactionId: t.id, settlementId: s.id, revision: t.revision, score: score(d, m), strong: m === "alias" || m === "counterparty" || m === "nature", evidence: { amount: "equal", dateDays: d, merchant: m } });
       }
     }
   }
@@ -271,10 +349,25 @@ export function planImport(input: PlanInput): { lines: PlannedLine[] } {
       candidates: [],
       proposal: {},
       originals: [],
+      deferredBefore: !!input.deferred?.has(`${fingerprint}#${occurrence}`),
     };
   });
-  // deterministic processing order: date, then row
-  const order = planned.map((_, i) => i).sort((a, b) => planned[a]!.line.date.localeCompare(planned[b]!.line.date) || planned[a]!.line.row - planned[b]!.line.row);
+  // identity already imported: reliable (`already`) or not (`duplicate`, decided by the user)
+  const boundary = (d: IsoDate, from: IsoDate | null, to: IsoDate | null) => d === from || d === to;
+  const prior = planned.map((p) => {
+    if (input.sameCut?.has(`${p.fingerprint}#${p.occurrence}`)) return "already";
+    const a = appliedInfo(input.applied, `${p.fingerprint}#${p.occurrence}`);
+    if (!a) return null;
+    // a statement reference is a reliable identity, and so is the rank on a day both statements cover in full
+    // (inside both periods, or the very same period: the same cut); a boundary day of either may be partial
+    const samePeriod = !!input.period && a.from === input.period.from && a.to === input.period.to;
+    const unreliable = !a.reference && !p.line.reference.trim() && !samePeriod && (boundary(p.line.date, input.period?.from ?? null, input.period?.to ?? null) || boundary(p.line.date, a.from, a.to));
+    return unreliable ? "duplicate" : "already";
+  });
+  // deterministic processing order: date, then row; possible duplicates last (they never take a match from a reliable line)
+  const order = planned
+    .map((_, i) => i)
+    .sort((a, b) => Number(prior[a] === "duplicate") - Number(prior[b] === "duplicate") || planned[a]!.line.date.localeCompare(planned[b]!.line.date) || planned[a]!.line.row - planned[b]!.line.row);
   const claimed = new Set<string>();
   const claimedOcc = new Set<string>();
   const done = new Set<number>();
@@ -283,7 +376,7 @@ export function planImport(input: PlanInput): { lines: PlannedLine[] } {
   for (const i of order) {
     if (done.has(i)) continue;
     const p = planned[i]!;
-    if (input.applied.has(`${p.fingerprint}#${p.occurrence}`)) {
+    if (prior[i] === "already") {
       p.status = "already";
       done.add(i);
       continue;
@@ -324,7 +417,7 @@ export function planImport(input: PlanInput): { lines: PlannedLine[] } {
     }
 
     // identical lines (same fingerprint) are decided together, paired with identical candidates in a stable order
-    const group = order.filter((j) => !done.has(j) && planned[j]!.fingerprint === p.fingerprint && !input.applied.has(`${planned[j]!.fingerprint}#${planned[j]!.occurrence}`));
+    const group = order.filter((j) => !done.has(j) && planned[j]!.fingerprint === p.fingerprint && prior[j] === prior[i]);
     const cands = txCandidates(p.line, p.kind, p.merchantId, input)
       .filter((c) => !claimed.has(`t:${c.transactionId}`))
       .filter(notRejected(p))
@@ -351,6 +444,13 @@ export function planImport(input: PlanInput): { lines: PlannedLine[] } {
       done.add(j);
     }
   }
+  // a possible duplicate keeps its suggestions, but nothing is proposed: the user says which it is
+  planned.forEach((p, i) => {
+    if (prior[i] === "duplicate") {
+      p.status = "duplicate";
+      p.reason = null;
+    }
+  });
   return { lines: planned };
 }
 

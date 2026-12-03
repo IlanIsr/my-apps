@@ -23,12 +23,28 @@ export interface ImportTexts {
     notRequired: string;
     noSources: string;
     total: string;
+    statuses: Record<"complete" | "incomplete" | "pending" | "unknown" | "not_applicable", string>;
+    pendingLines: string;
+    pendingLinesHelp: string;
+    since: (from: string) => string;
+    between: (from: string, to: string) => string;
+    require: string;
+    end: string;
+    date: string;
+    requireHelp: string;
   };
   steps: Record<"file" | "source" | "period" | "header" | "columns" | "preview" | "classify" | "existing" | "review" | "impact" | "confirm" | "summary", string>;
   stepOf: (n: number, total: number) => string;
   next: string;
   back: string;
-  file: { label: string; help: string; read: string; tooBig: string; sameFile: string };
+  file: {
+    label: string;
+    help: string;
+    read: string;
+    tooBig: string;
+    sameFile: string;
+    problems: Record<"file-size" | "file-rows" | "file-empty" | "file-unreadable" | "file-expanded", string>;
+  };
   source: { label: string; bank: string; card: string; deferred: string; help: string; choose: string };
   period: { from: string; to: string; help: string; guess: (from: string, to: string) => string };
   header: { label: string; help: string; row: (n: number) => string };
@@ -52,6 +68,8 @@ export interface ImportTexts {
     merchant: string;
     noMerchant: string;
     otherMerchant: string;
+    counterparty: string;
+    nature: string;
     candidates: (n: number) => string;
   };
   decide: {
@@ -62,6 +80,13 @@ export interface ImportTexts {
     later: string;
     reject: string;
     rejected: string;
+    skip: string;
+    skipHelp: string;
+    manualSearch: string;
+    manual: (date: string, amount: string) => string;
+    manualNone: string;
+    manualHelp: string;
+    deferredBefore: string;
     occurrence: (name: string, date: string) => string;
     bill: string;
     billNew: (card: string) => string;

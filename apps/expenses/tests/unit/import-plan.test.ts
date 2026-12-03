@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { type Coverage, monthCoverage } from "@/domain/imports/coverage";
+import { monthCoverage } from "@/domain/imports/coverage";
 import type { StatementLine } from "@/domain/imports/parse";
-import { type LedgerTx, type PlanInput, fingerprintOf, planImport, withOccurrences } from "@/domain/imports/plan";
+import { proposedDecision } from "@/domain/imports/impact";
+import { type LedgerTx, type PlanInput, fingerprintOf, manualMatchAllowed, planImport, withOccurrences } from "@/domain/imports/plan";
 
 let n = 0;
 const line = (over: Partial<StatementLine> = {}): StatementLine => ({
@@ -130,6 +131,77 @@ describe("planning a statement", () => {
   });
 });
 
+describe("identity across partial statements (D-019)", () => {
+  const key = (l: StatementLine) => {
+    const [x] = withOccurrences(card.key, [l]);
+    return `${x!.fingerprint}#${x!.occurrence}`;
+  };
+  it("an identical line on a boundary day of a partial statement is a possible duplicate, never silently suppressed", () => {
+    // statement A (Nov 1–15) held one coffee on the 15th; statement B (Nov 15–30) holds one too: same or another?
+    const a = line({ date: "2026-11-15" });
+    const applied = new Map([[key(a), { from: "2026-11-01", to: "2026-11-15", reference: false }]]);
+    const b = line({ date: "2026-11-15" });
+    const p = planImport(input({ lines: [b, line({ date: "2026-11-15" })], applied, period: { from: "2026-11-15", to: "2026-11-30" } }));
+    // rank 0 = maybe the one imported, rank 1 = certainly new
+    expect(p.lines.map((x) => x.status)).toEqual(["duplicate", "new"]);
+  });
+
+  it("inside both periods (or the very same period) the rank is a reliable identity; a statement reference always is", () => {
+    const same = line({ date: "2026-11-15" });
+    const sameApplied = new Map([[key(same), { from: "2026-11-01", to: "2026-11-15", reference: false }]]);
+    expect(planImport(input({ lines: [line({ date: "2026-11-15" })], applied: sameApplied, period: { from: "2026-11-01", to: "2026-11-15" } })).lines[0]!.status).toBe("already");
+    const a = line({ date: "2026-11-10" });
+    const applied = new Map([[key(a), { from: "2026-11-01", to: "2026-11-15", reference: false }]]);
+    expect(planImport(input({ lines: [line({ date: "2026-11-10" })], applied, period: { from: "2026-11-05", to: "2026-11-30" } })).lines[0]!.status).toBe("already");
+    const r = line({ date: "2026-11-15", reference: "77001" });
+    const appliedRef = new Map([[key(r), { from: "2026-11-01", to: "2026-11-15", reference: true }]]);
+    expect(planImport(input({ lines: [line({ date: "2026-11-15", reference: "77001" })], applied: appliedRef, period: { from: "2026-11-15", to: "2026-11-30" } })).lines[0]!.status).toBe("already");
+  });
+
+  it("a possible duplicate keeps its suggestions, proposes nothing, and never takes a match from a reliable line", () => {
+    const a = line({ date: "2026-11-15" });
+    const applied = new Map([[key(a), { from: "2026-11-01", to: "2026-11-15", reference: false }]]);
+    const t1 = tx({ date: "2026-11-15" });
+    const p = planImport(input({ lines: [line({ date: "2026-11-15" }), line({ date: "2026-11-15" })], ledger: [t1], applied, period: { from: "2026-11-15", to: "2026-11-30" } }));
+    expect(p.lines[1]).toMatchObject({ status: "match", proposal: { transactionId: t1.id } });
+    expect(p.lines[0]!.status).toBe("duplicate");
+    expect(proposedDecision(p.lines[0]!)).toBeNull();
+  });
+
+  it("a line left « later » comes back to be processed, flagged as replacing the pending one", () => {
+    const l = line({ date: "2026-11-08", description: "UNKNOWN PAYEE" });
+    const p = planImport(input({ lines: [l], deferred: new Set([key(l)]) }));
+    expect(p.lines[0]).toMatchObject({ deferredBefore: true });
+    expect(p.lines[0]!.status).not.toBe("already");
+  });
+});
+
+describe("matching evidence for operations without merchant and manual reconciliation (D-019)", () => {
+  it("a bank transfer is suggested on its nature and date; a payer named in the description is evidence", () => {
+    const tr = tx({ kind: "transfer", merchantId: null, cardId: null, accountId: "bank", counterAccountId: "savings", settlements: [{ id: "st", date: "2026-11-05", amount: 100000, status: "expected", accountId: "bank", viaCardBillId: null, reconciled: false }], amount: 100000 });
+    const p = planImport(input({ source: bank, lines: [line({ amount: -100000, description: "העברה לחשבון" })], ledger: [tr], rules: [{ id: "r", pattern: "העברה", sourceKind: null, kind: "transfer", merchantId: null, categoryId: null, enabled: true }] }));
+    expect(p.lines[0]!.candidates[0]!.evidence.merchant).toBe("nature");
+    const inc = tx({ kind: "income", merchantId: null, cardId: null, accountId: "bank", counterparty: "ACME LTD", amount: 900000, settlements: [{ id: "si", date: "2026-11-01", amount: 900000, status: "expected", accountId: "bank", viaCardBillId: null, reconciled: false }] });
+    const q = planImport(input({ source: bank, lines: [line({ date: "2026-11-02", amount: 900000, description: "ACME LTD SALARY" })], ledger: [inc], rules: [{ id: "s", pattern: "salary", sourceKind: null, kind: "income", merchantId: null, categoryId: null, enabled: true }] }));
+    expect(q.lines[0]!.candidates[0]!.evidence.merchant).toBe("counterparty");
+  });
+
+  it("manual reconciliation is allowed outside the date window and without merchant evidence, never across sources, directions or amounts", () => {
+    const l = line({ date: "2026-11-25", description: "UNRELATED TEXT" });
+    const far = tx({ date: "2026-10-01", merchantId: null });
+    expect(manualMatchAllowed(l, "purchase", far, far.settlements[0]!.id, card)).toBe(true);
+    expect(manualMatchAllowed(l, "purchase", tx({ cardId: "other" }), null, card)).toBe(false);
+    expect(manualMatchAllowed(l, "purchase", tx({ amount: 4600 }), null, card)).toBe(false);
+    expect(manualMatchAllowed(l, "purchase", tx({ kind: "refund" }), null, card)).toBe(false);
+    expect(manualMatchAllowed(l, "purchase", tx({ reconciled: true }), null, card)).toBe(false);
+    expect(manualMatchAllowed(l, "purchase", tx({ funding: "third_party" }), null, card)).toBe(false);
+    // a card bill: any amount (the difference stays an unreconciled residual), only an unreconciled bill of the account
+    const bill = tx({ kind: "card_settlement", cardId: null, accountId: "bank", amount: 50000, settlements: [{ id: "b1", date: "2026-08-10", amount: 50000, status: "expected", accountId: "bank", viaCardBillId: null, reconciled: false }] });
+    expect(manualMatchAllowed(line({ amount: -51234 }), "card_bill", bill, "b1", bank)).toBe(true);
+    expect(manualMatchAllowed(line({ amount: -51234 }), "card_bill", { ...bill, settlements: [{ ...bill.settlements[0]!, reconciled: true }] }, "b1", bank)).toBe(false);
+  });
+});
+
 describe("deferred-card lifecycle (bank side)", () => {
   const bill = (over: Partial<LedgerTx> = {}) =>
     tx({ kind: "card_settlement", merchantId: null, amount: 153240, accountId: "bank", settlements: [{ id: "b1", date: "2026-12-10", amount: 153240, status: "expected", accountId: "bank", viaCardBillId: null, reconciled: false }], ...over });
@@ -156,25 +228,47 @@ describe("recurring occurrences", () => {
   });
 });
 
-describe("statement coverage (spec §20.7)", () => {
-  const sources = [
+describe("statement coverage (spec §20.7, D-019)", () => {
+  const today = "2026-12-03";
+  const req = [
     { key: "acc:bank", from: "2026-01-01", to: null },
+    // a card required from Nov 10 only: earlier days are « not applicable », never missing
     { key: "card:visa", from: "2026-11-10", to: null },
   ];
-  it("complete only when every required source's verified periods cover its active days — not from transactions", () => {
-    const full: Coverage = monthCoverage("2026-11", sources, [
+  it("complete only when every applicable day of every requirement is covered by a verified period — not from transactions", () => {
+    const full = monthCoverage("2026-11", req, [
       { key: "acc:bank", from: "2026-10-25", to: "2026-11-30" },
       { key: "card:visa", from: "2026-11-10", to: "2026-11-30" },
-    ]);
-    expect(full).toMatchObject({ complete: true, ratio: 1 });
-    const gap = monthCoverage("2026-11", sources, [
+    ], today);
+    expect(full).toMatchObject({ status: "complete", ratio: 1 });
+    expect(full.sources.find((s) => s.key === "card:visa")).toMatchObject({ applicable: 21, covered: 21, notApplicable: 9 });
+    const gap = monthCoverage("2026-11", req, [
       { key: "acc:bank", from: "2026-11-01", to: "2026-11-14" },
       { key: "acc:bank", from: "2026-11-16", to: "2026-11-30" },
       { key: "card:visa", from: "2026-11-10", to: "2026-11-30" },
-    ]);
-    expect(gap.complete).toBe(false);
+    ], today);
+    expect(gap.status).toBe("incomplete");
     expect(gap.sources.find((s) => s.key === "acc:bank")!.missing).toEqual([{ from: "2026-11-15", to: "2026-11-15" }]);
-    expect(monthCoverage("2026-11", sources, []).ratio).toBe(0);
+  });
+
+  it("days not elapsed yet are unknown (pending), not missing; a month with nothing required is unknown, not complete", () => {
+    const dec = monthCoverage("2026-12", req, [
+      { key: "acc:bank", from: "2026-12-01", to: "2026-12-02" },
+      { key: "card:visa", from: "2026-12-01", to: "2026-12-02" },
+    ], today);
+    expect(dec.status).toBe("pending");
+    expect(dec.sources[0]!.unknown).toEqual([{ from: "2026-12-03", to: "2026-12-31" }]);
+    expect(monthCoverage("2025-06", req, [], today)).toMatchObject({ status: "unknown", ratio: null });
+  });
+
+  it("an ended requirement stops applying; a source added later does not reduce earlier months", () => {
+    const r = [
+      { key: "acc:bank", from: "2026-01-01", to: "2026-10-15" },
+      { key: "acc:new", from: "2026-11-01", to: null },
+    ];
+    const oct = monthCoverage("2026-10", r, [{ key: "acc:bank", from: "2026-10-01", to: "2026-10-15" }], today);
+    expect(oct).toMatchObject({ status: "complete" });
+    expect(oct.sources.map((s) => s.key)).toEqual(["acc:bank"]);
   });
 });
 

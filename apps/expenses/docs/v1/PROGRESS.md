@@ -177,17 +177,17 @@ Services:
 
 **Remaining limitations (by phase plan):** statement imports and matching receipts to imported card lines (Phase 7); merchant / product analytics, saved product views, personal quantities, cross-module drill-downs (Phase 8); dedicated loading / error states (Phase 11); restore of the legacy receipts, products, shopping list and friend receipts (→ external) (Phase 12).
 
-## Phase 7 — statement imports and reconciliation (complete, awaiting approval)
+## Phase 7 — statement imports and reconciliation (approved 2026-12-03 with the D-019 corrections)
 
 **Phase 6 corrections (D-017):** personal ↔ third-party conversion keeps the transaction (same id, history; refunds / occurrence / envelope resolved explicitly; reconciled payments block); ambiguous learnt labels never chosen; label learning listed, disableable and switchable off.
 
 **Domain (TDD):** `domain/imports/parse.ts` (decoding, CSV, exact amounts and dates, instalments, header and mapping), `plan.ts` (fingerprints and occurrences, classification with explicit rules, evidence-based matching, identical-line pairing, rejections, occurrences, refunds' originals, card bills), `impact.ts` (decisions, creatable kinds, monthly impact), `coverage.ts` (monthly coverage from verified periods).
 
-**Data:** migration `0022_fin_imports` — `import_batches`, `statement_lines` (unique applied identity, one line per settlement), `import_effects`, `import_rejections`, `coverage_periods`, `import_rules`; `accounts` / `cards.statements_required` / `statements_from`; trigger `fin.check_statement_line` (source consistency, personal funding only). Migration `0021_fin_labels` (D-017).
+**Data:** migration `0022_fin_imports` — `import_batches`, `statement_lines` (unique applied identity, one line per settlement), `import_effects`, `import_rejections`, `coverage_periods`, `import_rules`; (the `statements_required` / `statements_from` columns, replaced by `statement_requirements` in 0023 — D-019); trigger `fin.check_statement_line` (source consistency, personal funding only). Migration `0021_fin_labels` (D-017).
 
 **Services:** `server/imports.ts` (draft, preview token, atomic apply under a per-owner lock, card-bill linking, conflict-aware rollback, coverage inputs, rules, rejections); reconciled settlements locked in `updateTransaction`, reconciled transactions not deletable.
 
-**UI:** Transactions › Imports (coverage by required source over 6 months with the « statements required » switches, history), the 12-step wizard (file, source, period, header row, columns, lines, classification, existing transactions, results, impact, confirmation, summary) with per-line decisions and criteria, the import detail with rollback; the transaction detail shows its statement line; Settings › Règles d'import. FR / EN / HE.
+**UI:** Transactions › Imports (coverage by required source over 6 months with effective-dated requirements since D-019, history), the 12-step wizard (file, source, period, header row, columns, lines, classification, existing transactions, results, impact, confirmation, summary) with per-line decisions and criteria, the import detail with rollback; the transaction detail shows its statement line; Settings › Règles d'import. FR / EN / HE.
 
 **Bugs found and fixed:** effect revisions recorded before the bill linking (settlement changes touch the purchase's revision) made a clean rollback look conflicted; rolled-back lines kept a link to the transactions the rollback deletes.
 
@@ -195,10 +195,13 @@ Services:
 
 **Remaining limitations (by phase plan):** resolving « later » lines one by one after an import, a full side-by-side reconciliation panel (Phase 11); coverage combined with closing states and acknowledged limitations (Phase 10); statistics using coverage (Phase 8); legacy `import_key` restore without invented source lines (Phase 12).
 
+## Phase 7 corrections (D-019, done 2026-12-03)
+
+Effective-dated statement requirements (`statement_requirements`, migration 0023 with the existing requirements kept) and day / month coverage states (covered / missing / unknown / not applicable; complete / incomplete / pending / unknown); reconciliation completeness shown apart (« lines to process »); manual reconciliation outside the suggestion criteria; evidence for operations without merchant; possible duplicates on boundary days of partial statements (`duplicate`, `skip`, `file_rank`); « later » lines processed again by the next import (`superseded`), pending again on rollback; XLSX decompression limits measured by streaming inflation. Tests: unit (coverage, identity, manual rule, ZIP), PGlite (requirements, rollback × coverage × completeness, deferred lines, duplicates, manual match, bill residual, XLSX), real Neon, Playwright (requirement journey).
+
 ## Open items for the user
 
-- Approve the Phase 7 completion report (Phase 8 waits for it).
-- Phase 7 checkpoint (D-018): classification and matching rules, deferred-card lifecycle, coverage, rollback.
+- Phase 8 in progress.
 
 ## Commands
 

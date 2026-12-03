@@ -8,16 +8,16 @@
 import { FileUp, History } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 
 import { formatDay, formatMonth, formatPercent } from "@/domain/format";
 import type { Coverage } from "@/domain/imports/coverage";
 
-import { Toggle } from "../../../_ui/controls";
+import { Button, TextInput } from "../../../_ui/controls";
 import { Badge, EmptyState } from "../../../_ui/feedback";
 import { useImportTexts } from "../../../_ui/import-texts";
 import { usePrivacy } from "../../../_ui/privacy";
-import { setStatementsRequiredAction } from "../actions";
+import { endRequirementAction, requireStatementsAction } from "../actions";
 
 export interface HistoryRow {
   id: string;
@@ -35,14 +35,65 @@ export interface SourceRow {
   key: string;
   label: string;
   kind: "account" | "card";
-  required: boolean;
+  /** Requirement periods (history), oldest first. */
+  periods: { from: string; to: string | null }[];
 }
 
-export function ImportsView({ history, coverage, sources, today }: { history: HistoryRow[]; coverage: Coverage[]; sources: SourceRow[]; today: string }) {
+const TONE = { complete: "success", incomplete: "danger", pending: "warning", unknown: "neutral" } as const;
+
+/** One source's requirement periods and the explicit start / end controls. */
+function Requirement({ s, today, day }: { s: SourceRow; today: string; day: (d: string) => string }) {
+  const t = useImportTexts();
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [date, setDate] = useState(today);
+  const open = s.periods.find((p) => p.to === null);
+  return (
+    <div className="ex-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }} data-testid="requirement">
+      <span style={{ minWidth: 160 }}>{s.label}</span>
+      <span className="ex-subtle" style={{ fontSize: 12 }}>
+        {s.periods.length ? s.periods.map((p) => (p.to ? t.coverage.between(day(p.from), day(p.to)) : t.coverage.since(day(p.from)))).join(" · ") : t.coverage.notRequired}
+      </span>
+      <span style={{ flex: 1 }} />
+      <span style={{ width: 150 }}>
+        <TextInput type="date" value={date} onChange={setDate} aria-label={`${t.coverage.date} · ${s.label}`} />
+      </span>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={pending || !date}
+        onClick={() =>
+          start(async () => {
+            await requireStatementsAction(s.key, date);
+            router.refresh();
+          })
+        }
+      >
+        {t.coverage.require}
+      </Button>
+      {open ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={pending || !date}
+          onClick={() =>
+            start(async () => {
+              await endRequirementAction(s.key, date);
+              router.refresh();
+            })
+          }
+        >
+          {t.coverage.end}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+export function ImportsView({ history, coverage, sources, pending, today }: { history: HistoryRow[]; coverage: Coverage[]; sources: SourceRow[]; pending: Record<string, number>; today: string }) {
   const t = useImportTexts();
   const { locale } = usePrivacy();
   const router = useRouter();
-  const [pending, start] = useTransition();
   const day = (d: string) => formatDay(d, locale, { today, year: true });
   const labelOf = (key: string) => sources.find((s) => s.key === key)?.label ?? "—";
   return (
@@ -64,65 +115,62 @@ export function ImportsView({ history, coverage, sources, today }: { history: Hi
         </div>
         <div className="ex-card__body ex-stack">
           <span className="ex-help">{t.coverage.text}</span>
-          {sources.some((s) => s.required) ? (
-            <table className="ex-table">
-              <thead>
-                <tr>
-                  <th />
-                  {coverage.map((c) => (
-                    <th key={c.month}>{formatMonth(c.month, locale)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {sources
-                  .filter((s) => s.required)
-                  .map((s) => (
-                    <tr key={s.key}>
-                      <td>{s.label}</td>
-                      {coverage.map((c) => {
-                        const x = c.sources.find((y) => y.key === s.key);
-                        if (!x) return <td key={c.month}>—</td>;
-                        const ratio = x.days ? x.covered / x.days : 0;
-                        return (
-                          <td key={c.month} title={x.missing.map((m) => t.coverage.missing(day(m.from), day(m.to))).join(" · ")}>
-                            {ratio === 1 ? <Badge tone="success">{t.coverage.complete}</Badge> : ratio === 0 ? <Badge tone="neutral">{t.coverage.none}</Badge> : <Badge tone="warning">{t.coverage.partial(formatPercent(ratio, locale))}</Badge>}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                <tr>
-                  <td>
-                    <b>{t.coverage.total}</b>
-                  </td>
-                  {coverage.map((c) => (
-                    <td key={c.month}>
-                      {c.complete ? <Badge tone="success">{t.coverage.complete}</Badge> : c.ratio === 0 ? <Badge tone="neutral">{t.coverage.none}</Badge> : <Badge tone="warning">{t.coverage.partial(formatPercent(c.ratio, locale))}</Badge>}
+          {sources.some((s) => s.periods.length) ? (
+            <div style={{ overflowX: "auto" }}>
+              <table className="ex-table">
+                <thead>
+                  <tr>
+                    <th />
+                    {coverage.map((c) => (
+                      <th key={c.month}>{formatMonth(c.month, locale)}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {sources
+                    .filter((s) => s.periods.length)
+                    .map((s) => (
+                      <tr key={s.key}>
+                        <td>{s.label}</td>
+                        {coverage.map((c) => {
+                          const x = c.sources.find((y) => y.key === s.key);
+                          if (!x || !x.applicable) return <td key={c.month}><Badge tone="outline">{t.coverage.statuses.not_applicable}</Badge></td>;
+                          const st = x.missing.length ? "incomplete" : x.unknown.length ? "pending" : "complete";
+                          return (
+                            <td key={c.month} title={x.missing.map((m) => t.coverage.missing(day(m.from), day(m.to))).join(" · ")}>
+                              <Badge tone={TONE[st]}>{st === "complete" ? t.coverage.statuses.complete : `${t.coverage.statuses[st]} · ${formatPercent(x.covered / x.applicable, locale)}`}</Badge>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  <tr>
+                    <td>
+                      <b>{t.coverage.total}</b>
                     </td>
-                  ))}
-                </tr>
-              </tbody>
-            </table>
+                    {coverage.map((c) => (
+                      <td key={c.month} data-testid={`coverage-${c.month}`}>
+                        <Badge tone={TONE[c.status]}>{t.coverage.statuses[c.status]}</Badge>
+                      </td>
+                    ))}
+                  </tr>
+                  <tr title={t.coverage.pendingLinesHelp}>
+                    <td>{t.coverage.pendingLines}</td>
+                    {coverage.map((c) => (
+                      <td key={c.month}>{pending[c.month] ? <Badge tone="warning">{pending[c.month]}</Badge> : "—"}</td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           ) : (
             <p className="ex-subtle">{t.coverage.noSources}</p>
           )}
-          <div className="ex-row" style={{ gap: 16, flexWrap: "wrap" }}>
+          <div className="ex-stack" style={{ gap: 6 }}>
             <b style={{ fontSize: 13 }}>{t.coverage.required}</b>
+            <span className="ex-help">{t.coverage.requireHelp}</span>
             {sources.map((s) => (
-              <Toggle
-                key={s.key}
-                checked={s.required}
-                disabled={pending}
-                onChange={(v) =>
-                  start(async () => {
-                    await setStatementsRequiredAction(s.key, v);
-                    router.refresh();
-                  })
-                }
-              >
-                {s.label}
-              </Toggle>
+              <Requirement key={s.key} s={s} today={today} day={day} />
             ))}
           </div>
         </div>

@@ -101,7 +101,7 @@ export async function dismissDuplicateAction(entity: "merchant" | "store", a: st
 // ── accounts, cards, payment methods ─────────────────────────────────────────
 
 export async function createAccountAction(input: Parameters<typeof accounts.createAccount>[2]) {
-  return runAction(({ db, ctx }) => accounts.createAccount(db, ctx, input));
+  return runAction(({ db, ctx, today }) => accounts.createAccount(db, ctx, input, today));
 }
 export async function updateAccountAction(id: string, input: Parameters<typeof accounts.updateAccount>[3]) {
   return runAction(({ db, ctx }) => accounts.updateAccount(db, ctx, id, input));

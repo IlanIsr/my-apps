@@ -26,7 +26,7 @@ import { useImportTexts } from "../../../_ui/import-texts";
 import { Amount, type FigureTexts, usePrivacy } from "../../../_ui/privacy";
 import { useToast } from "../../../_ui/Toast";
 import type { CommonTexts } from "../../../settings/_components/common";
-import { applyImportAction, deleteDraftAction, previewImportAction, updateDraftAction } from "../actions";
+import { applyImportAction, deleteDraftAction, manualCandidatesAction, previewImportAction, updateDraftAction } from "../actions";
 import type { ImportTexts } from "./texts";
 
 const STEPS = ["file", "source", "period", "header", "columns", "preview", "classify", "existing", "review", "impact", "confirm", "summary"] as const;
@@ -62,6 +62,7 @@ type Preview = Extract<Awaited<ReturnType<typeof previewImportAction>>, { ok: tr
 
 const STATUS_TONE: Record<LineStatus, "success" | "info" | "warning" | "neutral" | "brand"> = {
   already: "neutral",
+  duplicate: "warning",
   match: "success",
   ambiguous: "warning",
   new: "info",
@@ -278,6 +279,7 @@ export function ImportWizard({ draft, opts, c, fig }: { draft: DraftData; opts: 
               sourceKind={draft.sourceKind}
               opts={opts}
               occurrences={preview?.occurrences ?? []}
+              draftId={draft.id}
               decision={decisions.get(p.line.row) ?? null}
               setDecision={(d) => setDecisions(new Map(decisions).set(p.line.row, d))}
               rule={rules.get(p.line.row) ?? null}
@@ -445,6 +447,7 @@ function RowsTable({ rows, highlight }: { rows: string[][]; highlight: number })
 }
 
 function LineCard({
+  draftId,
   p,
   t,
   fig,
@@ -457,6 +460,7 @@ function LineCard({
   rule,
   setRule,
 }: {
+  draftId: string;
   p: PlannedLine;
   t: ImportTexts;
   fig: FigureTexts;
@@ -470,7 +474,8 @@ function LineCard({
   setRule: (r: string | null) => void;
 }) {
   const { locale, level } = usePrivacy();
-  const [open, setOpen] = useState(p.status === "ambiguous" || p.status === "review");
+  const [open, setOpen] = useState(p.status === "ambiguous" || p.status === "review" || p.status === "duplicate");
+  const [manual, setManual] = useState<{ transactionId: string; settlementId: string | null; date: string; amount: number }[] | null>(null);
   const money = (v: number) => (level === "visible" ? formatMoney(v, locale) : fig.masked);
   const occ = p.proposal.occurrence ? occurrences.find((o) => o.ruleId === p.proposal.occurrence!.ruleId && o.dueDate === p.proposal.occurrence!.dueDate) : null;
   const kinds = creatableKinds(p.line, sourceKind).filter((k) => k !== "refund" || p.originals.length > 0);
@@ -501,8 +506,16 @@ function LineCard({
     <span className="ex-row" style={{ gap: 4, flexWrap: "wrap" }}>
       {cnd.evidence.amount === "equal" ? <Badge tone="success">{t.evidence.amount}</Badge> : <Badge tone="warning">{t.evidence.amountDifferent(money(Math.abs(cnd.difference ?? 0)))}</Badge>}
       <Badge tone={cnd.evidence.dateDays === 0 ? "success" : "neutral"}>{cnd.evidence.dateDays === 0 ? t.evidence.sameDate : t.evidence.date(cnd.evidence.dateDays)}</Badge>
-      <Badge tone={cnd.evidence.merchant === "alias" ? "success" : cnd.evidence.merchant === "other" ? "danger" : "warning"}>
-        {cnd.evidence.merchant === "alias" ? t.evidence.merchant : cnd.evidence.merchant === "other" ? t.evidence.otherMerchant : t.evidence.noMerchant}
+      <Badge tone={cnd.evidence.merchant === "other" ? "danger" : cnd.evidence.merchant === "none" ? "warning" : "success"}>
+        {cnd.evidence.merchant === "alias"
+          ? t.evidence.merchant
+          : cnd.evidence.merchant === "counterparty"
+            ? t.evidence.counterparty
+            : cnd.evidence.merchant === "nature"
+              ? t.evidence.nature
+              : cnd.evidence.merchant === "other"
+                ? t.evidence.otherMerchant
+                : t.evidence.noMerchant}
       </Badge>
     </span>
   );
@@ -523,6 +536,13 @@ function LineCard({
       {open && p.status !== "already" ? (
         <div className="ex-stack" style={{ gridColumn: "1 / -1", paddingInlineStart: 38, gap: 8 }}>
           {p.reason ? <Alert severity="warning">{t.decide.reasons[p.reason]}</Alert> : null}
+          {p.deferredBefore ? <span className="ex-help">{t.decide.deferredBefore}</span> : null}
+          {p.status === "duplicate" ? (
+            <>
+              <span className="ex-help">{t.decide.skipHelp}</span>
+              {radio(decision?.action === "skip", <b>{t.decide.skip}</b>, () => setDecision({ action: "skip" }), "decide-skip")}
+            </>
+          ) : null}
           {p.candidates.map((cnd) => (
             <div key={`${cnd.transactionId}-${cnd.settlementId}`} className="ex-stack" style={{ gap: 4 }}>
               {radio(
@@ -545,6 +565,44 @@ function LineCard({
               ) : null}
             </div>
           ))}
+          {p.kind !== "installment" ? (
+            <div className="ex-stack" style={{ gap: 4 }}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={async () => {
+                  const r = await manualCandidatesAction(draftId, p.line.row);
+                  setManual(r.ok ? r.data : []);
+                }}
+              >
+                {t.decide.manualSearch}
+              </Button>
+              {manual ? (
+                manual.length ? (
+                  <>
+                    <span className="ex-help">{t.decide.manualHelp}</span>
+                    {manual
+                      .filter((m) => !p.candidates.some((cnd) => cnd.transactionId === m.transactionId && cnd.settlementId === m.settlementId))
+                      .map((m) =>
+                        radio(
+                          !!decision && (decision.action === "match" || decision.action === "bill") && decision.transactionId === m.transactionId && decision.settlementId === m.settlementId,
+                          t.decide.manual(day(m.date), money(m.amount)),
+                          () =>
+                            setDecision(
+                              p.kind === "card_bill"
+                                ? { action: "bill", transactionId: m.transactionId, settlementId: m.settlementId!, manual: true }
+                                : { action: "match", transactionId: m.transactionId, settlementId: m.settlementId, manual: true },
+                            ),
+                          "decide-manual",
+                        ),
+                      )}
+                  </>
+                ) : (
+                  <span className="ex-help">{t.decide.manualNone}</span>
+                )
+              ) : null}
+            </div>
+          ) : null}
           {p.proposal.occurrence && occ
             ? radio(decision?.action === "occurrence", <b>{t.decide.occurrence(occ.name, day(occ.dueDate))}</b>, () =>
                 setDecision({ action: "occurrence", ruleId: occ.ruleId, dueDate: occ.dueDate, components: null }),

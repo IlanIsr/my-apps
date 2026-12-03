@@ -100,9 +100,16 @@ export const statementLines = fin.table(
     installmentN: smallint("installment_n"),
     fingerprint: text("fingerprint").notNull(),
     occurrence: integer("occurrence").notNull(),
+    /**
+     * Rank among identical lines in its own file (null = same as `occurrence`):
+     * differs when a possible duplicate was declared another transaction, so a
+     * re-import of that same statement stays « already imported ».
+     */
+    fileRank: integer("file_rank"),
     /** Final classification (proposed, or chosen by the user). */
     kind: text("kind").notNull(),
-    state: text("state").$type<"draft" | "applied" | "rolled_back">().notNull().default("draft"),
+    /** `superseded` = a « later » line processed again by a newer import (kept as history). */
+    state: text("state").$type<"draft" | "applied" | "rolled_back" | "superseded">().notNull().default("draft"),
     outcome: text("outcome").$type<LineOutcome>(),
     transactionId: uuid("transaction_id"),
     settlementId: uuid("settlement_id"),
@@ -113,7 +120,7 @@ export const statementLines = fin.table(
     foreignKey({ columns: [t.ownerId, t.batchId], foreignColumns: [importBatches.ownerId, importBatches.id], name: "statement_lines_batch_fk" }).onDelete("cascade"),
     foreignKey({ columns: [t.ownerId, t.transactionId], foreignColumns: [transactions.ownerId, transactions.id], name: "statement_lines_transaction_fk" }),
     foreignKey({ columns: [t.ownerId, t.settlementId], foreignColumns: [transactionSettlements.ownerId, transactionSettlements.id], name: "statement_lines_settlement_fk" }),
-    check("statement_lines_state_ck", sql`${t.state} IN ('draft','applied','rolled_back')`),
+    check("statement_lines_state_ck", sql`${t.state} IN ('draft','applied','rolled_back','superseded')`),
     check(
       "statement_lines_outcome_ck",
       sql`(${t.state} = 'draft' AND ${t.outcome} IS NULL) OR (${t.state} <> 'draft' AND ${t.outcome} IN ('matched','created','bill','bill_created','occurrence','already','ignored','later'))`,
@@ -215,5 +222,29 @@ export const importRules = fin.table(
     check("import_rules_origin_ck", sql`${t.origin} IN ('user','legacy')`),
     check("import_rules_effect_ck", sql`${t.kind} IS NOT NULL OR ${t.merchantId} IS NOT NULL OR ${t.categoryId} IS NOT NULL`),
     uniqueIndex("import_rules_pattern_uq").on(t.ownerId, t.pattern, sql`coalesce(${t.sourceKind}, '*')`),
+  ],
+);
+
+/**
+ * When a source's statements are required for coverage (D-019): explicit,
+ * effective-dated periods (start, optional end), never inferred from
+ * opening / closing dates. Periods are kept as history: ending a requirement
+ * sets the end of the open period; earlier periods never change.
+ */
+export const statementRequirements = fin.table(
+  "statement_requirements",
+  {
+    ...ownedColumns(),
+    sourceKey: text("source_key").notNull(),
+    from: day("from").notNull(),
+    to: day("to"),
+  },
+  (t) => [
+    unique("statement_requirements_owner_id_uq").on(t.ownerId, t.id),
+    check("statement_requirements_source_ck", sql`${t.sourceKey} ~ '^(acc|card):[0-9a-f-]{36}$'`),
+    check("statement_requirements_range_ck", sql`${t.to} IS NULL OR ${t.from} <= ${t.to}`),
+    // one open requirement per source
+    uniqueIndex("statement_requirements_open_uq").on(t.ownerId, t.sourceKey).where(sql`${t.to} IS NULL`),
+    index("statement_requirements_owner_source_idx").on(t.ownerId, t.sourceKey),
   ],
 );

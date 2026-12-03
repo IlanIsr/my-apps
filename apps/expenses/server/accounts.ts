@@ -9,10 +9,10 @@ import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { accounts, cardConfigVersions, cards, paymentMethods, transactions, userPreferences } from "@/db/fin";
+import { accounts, cardConfigVersions, cards, paymentMethods, statementRequirements, transactions, userPreferences } from "@/db/fin";
 import { nameKey } from "@/domain/references";
 import { type EffectiveFrom, effectiveMonthFor, planVersionChange, versionAt } from "@/domain/config-history";
-import { type IsoDate, type IsoMonth, monthOf } from "@/domain/dates";
+import { type IsoDate, type IsoMonth, financialToday, monthOf } from "@/domain/dates";
 
 import { type Ctx, type Executor, type FinDb, ServiceError, audit, inTransaction } from "./core";
 import { uuid } from "./validate";
@@ -53,14 +53,23 @@ async function ownedCard(db: Executor, ctx: Ctx, id: string): Promise<CardRow> {
   return c;
 }
 
-export async function createAccount(db: FinDb, ctx: Ctx, raw: z.input<typeof accountInput>): Promise<AccountRow> {
+/**
+ * Bank / joint accounts and cards require statements by default (D-018), from
+ * the day they are added — never earlier (D-019): earlier months stay « not
+ * applicable » for them. Adjustable on the Imports page.
+ */
+async function defaultRequirement(tx: Executor, ctx: Ctx, sourceKey: string, from: IsoDate) {
+  await tx.insert(statementRequirements).values({ ownerId: ctx.ownerId, sourceKey, from });
+}
+
+export async function createAccount(db: FinDb, ctx: Ctx, raw: z.input<typeof accountInput>, today: IsoDate = financialToday()): Promise<AccountRow> {
   const input = parse(accountInput, raw);
   return inTransaction(db, async (tx) => {
     const [row] = await tx
       .insert(accounts)
-      // bank statements are required for coverage by default for current accounts (adjustable)
-      .values({ ownerId: ctx.ownerId, ...input, liquid: input.liquid ?? input.type !== "savings", statementsRequired: input.type === "bank" || input.type === "joint" })
+      .values({ ownerId: ctx.ownerId, ...input, liquid: input.liquid ?? input.type !== "savings" })
       .returning();
+    if (input.type === "bank" || input.type === "joint") await defaultRequirement(tx, ctx, `acc:${row!.id}`, today);
     await audit(tx, ctx, { entity: "account", entityId: row!.id, action: "create", after: row });
     return row!;
   });
@@ -145,8 +154,9 @@ export async function createCard(
     await ownedAccount(tx, ctx, input.accountId);
     const [card] = await tx
       .insert(cards)
-      .values({ ownerId: ctx.ownerId, accountId: input.accountId, name: input.name, last4: input.last4, statementsRequired: true })
+      .values({ ownerId: ctx.ownerId, accountId: input.accountId, name: input.name, last4: input.last4 })
       .returning();
+    await defaultRequirement(tx, ctx, `card:${card!.id}`, today);
     const [config] = await tx
       .insert(cardConfigVersions)
       .values({

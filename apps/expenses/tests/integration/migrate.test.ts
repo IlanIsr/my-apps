@@ -14,7 +14,7 @@ describe("migrations", () => {
       "equivalence_groups", "favorites", "goal_versions", "goals", "import_batches", "import_effects", "import_rejections", "import_rules", "merchant_aliases",
       "merchants", "payment_methods", "product_barcodes", "product_labels",
       "products", "receipt_items", "receipts", "recurring_occurrences", "recurring_rule_versions", "recurring_rules", "reference_rates", "saved_views",
-      "savings_allocations", "shopping_items", "statement_lines", "stores", "transaction_allocations", "transaction_links", "transaction_settlements", "transactions",
+      "savings_allocations", "shopping_items", "statement_lines", "statement_requirements", "stores", "transaction_allocations", "transaction_links", "transaction_settlements", "transactions",
       "user_preferences",
     ]);
     const views = await client.query<{ table_name: string }>("select table_name from information_schema.views where table_schema = 'fin' order by 1");

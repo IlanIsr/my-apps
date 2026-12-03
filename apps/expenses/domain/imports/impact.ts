@@ -15,7 +15,7 @@ import type { StatementLine } from "./parse";
 import type { LineKind, PlannedLine } from "./plan";
 
 export type Decision =
-  | { action: "match"; transactionId: string; settlementId: string | null; reject?: string[] }
+  | { action: "match"; transactionId: string; settlementId: string | null; manual?: boolean; reject?: string[] }
   | {
       action: "create";
       kind: LineKind;
@@ -29,8 +29,10 @@ export type Decision =
       reject?: string[];
     }
   | { action: "occurrence"; ruleId: string; dueDate: string; components: { principal: Agorot; interest: Agorot; fees: Agorot } | null; reject?: string[] }
-  | { action: "bill"; transactionId: string; settlementId: string }
+  | { action: "bill"; transactionId: string; settlementId: string; manual?: boolean }
   | { action: "bill-new"; cardId: string; attach: string[] }
+  /** A possible duplicate the user identifies as the line already imported: nothing applied. */
+  | { action: "skip" }
   | { action: "ignore"; reject?: string[] }
   | { action: "later"; reject?: string[] };
 
@@ -100,6 +102,10 @@ export function importImpact(lines: readonly PlannedLine[], decisions: ReadonlyM
   const undecided: number[] = [];
   for (const p of lines) {
     if (p.status === "already") {
+      counts.already++;
+      continue;
+    }
+    if (decisions.get(p.line.row)?.action === "skip") {
       counts.already++;
       continue;
     }
