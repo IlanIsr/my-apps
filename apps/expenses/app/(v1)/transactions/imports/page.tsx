@@ -18,7 +18,7 @@ export default async function ImportsPage() {
     s.db.select().from(cards).where(eq(cards.ownerId, s.ctx.ownerId)),
     pendingLines(s.db, s.ctx),
   ]);
-  const periodsOf = (key: string) => cov.requirements.filter((r) => r.key === key).map((r) => ({ from: r.from, to: r.to }));
+  const periodsOf = (key: string) => cov.requirements.filter((r) => r.key === key).map((r) => ({ from: r.from, to: r.to, startConfirmed: r.startConfirmed }));
   const pending: Record<string, number> = {};
   for (const p of pend) pending[p.month] = (pending[p.month] ?? 0) + p.n;
   const month = monthOf(s.today);

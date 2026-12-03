@@ -45,6 +45,10 @@ export interface StatsTexts {
     unavailable: string;
     noHistory: string;
     lowCoverage: (pct: string) => string;
+    lowCoverageCurrent: (pct: string) => string;
+    limited: string;
+    gaps: (lines: number, residual: boolean) => string;
+    coveragePair: (current: string, compared: string) => string;
     unverified: string;
     none: string;
   };
@@ -66,6 +70,8 @@ export interface StatsTexts {
     days: (n: number, tx: number) => string;
     average: (x: string) => string;
     projected: (x: string) => string;
+    estimate: (x: string) => string;
+    asOf: (day: string) => string;
     undeclared: (n: number) => string;
     declaredAgo: (days: number) => string;
     neverDeclared: string;
@@ -221,6 +227,8 @@ export interface StatsTexts {
     inflation: string;
     inflationHelp: (common: number, excluded: number) => string;
     inflationUnknown: string;
+    basketShare: (n: number, share: string) => string;
+    notRepresentative: string;
     noProducts: string;
     noComparison: string;
     perUnit: string;
@@ -323,5 +331,6 @@ export interface StatsTexts {
   };
   chart: { masked: string; table: string; graph: string; label: string; others: (n: number) => string };
   projections: { title: string; text: string };
+
   empty: { title: string; text: string; add: string; import: string };
 }

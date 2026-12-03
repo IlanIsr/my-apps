@@ -170,8 +170,14 @@ export function TrendsView({ trends, products, frame, figure }: { trends: Trends
                   <span className="ex-kpi__label">{t.trends.inflation}</span>
                   <span className="ex-kpi__value">{products.inflation.rate === null ? <span className="ex-subtle">{t.quality.unknown}</span> : <Percent ratio={products.inflation.rate} t={figure} sign="always" />}</span>
                 </div>
-                <span className="ex-subtle" style={{ fontSize: 12 }}>
-                  {products.inflation.rate === null ? t.trends.inflationUnknown : t.trends.inflationHelp(products.inflation.common, products.inflation.excluded)}
+                <span className="ex-stack" style={{ gap: 4, fontSize: 12 }}>
+                  <span className="ex-subtle">{products.inflation.rate === null ? t.trends.inflationUnknown : t.trends.inflationHelp(products.inflation.common, products.inflation.excluded)}</span>
+                  {products.inflation.share !== null ? (
+                    <span className="ex-subtle">
+                      <Sensitive t={figure}>{t.trends.basketShare(products.inflation.common, formatPercent(products.inflation.share, locale))}</Sensitive>
+                    </span>
+                  ) : null}
+                  {products.inflation.rate !== null && !products.inflation.representative ? <Badge tone="warning">{t.trends.notRepresentative}</Badge> : null}
                 </span>
               </div>
             ) : (

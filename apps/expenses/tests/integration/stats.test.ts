@@ -164,6 +164,57 @@ describe("one dataset, the same figures everywhere", () => {
   });
 });
 
+describe("liquidity and debt-service ratio (D-020)", () => {
+  it("a past period uses only the balances declared up to its end — never a later declaration; the current one keeps the estimate apart", async () => {
+    const { declareBalance } = await import("@/server/balances");
+    const s = await dataset();
+    await declareBalance(db, s.ctx, { accountId: s.bank.id, date: "2026-10-15", amount: 500000 }, today);
+    await declareBalance(db, s.ctx, { accountId: s.bank.id, date: "2026-11-10", amount: 800000 }, today);
+    await declareBalance(db, s.ctx, { accountId: s.cash.id, date: "2026-11-12", amount: 30000 }, today);
+    const oct = await overview(db, s.ctx, { period: { key: "pick", month: "2026-10" }, compare: "none", perspective: "purchase" }, today, DEFAULT_DASHBOARD);
+    const liqOct = oct.kpis.find((k) => k.key === "liquidity")!;
+    // October: the bank's October declaration only; the wallet was not declared yet → incomplete, never 0
+    expect(liqOct).toMatchObject({ value: 500000, quality: "incomplete", meta: { asOf: "2026-10-31", undeclared: 1 } });
+    const now = await overview(db, s.ctx, nov(), today, DEFAULT_DASHBOARD);
+    const liq = now.kpis.find((k) => k.key === "liquidity")!;
+    expect(liq).toMatchObject({ value: 830000, meta: { asOf: today } });
+    expect(typeof liq.meta.estimated).toBe("number");
+  });
+
+  it("the debt-service ratio is unknown without three reliable complete months of history", async () => {
+    const s = await dataset();
+    const { financesView } = await import("@/server/stats");
+    const f = await financesView(db, s.ctx, nov(), today);
+    // history starts on 1 October: August and September are not tracked
+    expect(f.regularIncome).toBeNull();
+    expect(f.effort).toBeNull();
+    expect(f.monthly).toBe(100000);
+  });
+});
+
+describe("statement requirement starts (D-021)", () => {
+  it("the day a card is added is not its opening date: earlier days undetermined until confirmed; an earlier period can be declared", async () => {
+    const { confirmRequirementStart, coverageInputs, declarePastRequirement, requireStatements } = await import("@/server/imports");
+    const { monthCoverage } = await import("@/domain/imports/coverage");
+    const s = await dataset();
+    const key = `card:${s.visa.id}`;
+    let cov = await coverageInputs(db, s.ctx);
+    expect(cov.requirements.find((r) => r.key === key)).toMatchObject({ from: today, startConfirmed: false });
+    expect(monthCoverage("2026-10", cov.requirements, cov.periods, today).sources.find((x) => x.key === key)).toMatchObject({ undetermined: 31, notApplicable: 0 });
+    await confirmRequirementStart(db, s.ctx, key);
+    cov = await coverageInputs(db, s.ctx);
+    expect(monthCoverage("2026-10", cov.requirements, cov.periods, today).sources.find((x) => x.key === key)).toBeUndefined();
+    await declarePastRequirement(db, s.ctx, key, "2026-06-01", "2026-08-31");
+    await expect(declarePastRequirement(db, s.ctx, key, "2026-08-01", "2026-09-30")).rejects.toMatchObject({ code: "invalid" });
+    cov = await coverageInputs(db, s.ctx);
+    expect(monthCoverage("2026-07", cov.requirements, cov.periods, today).sources.find((x) => x.key === key)).toMatchObject({ applicable: 31 });
+    // moving the open start earlier is an explicit, confirmed start
+    await requireStatements(db, s.ctx, `acc:${s.bank.id}`, "2026-10-01");
+    cov = await coverageInputs(db, s.ctx);
+    expect(cov.requirements.find((r) => r.key === `acc:${s.bank.id}`)).toMatchObject({ from: "2026-10-01", startConfirmed: true });
+  });
+});
+
 describe("product analytics (ST-TR-02/03)", () => {
   it("personal receipts give quantities and paid prices; the external receipt's price never enters them", async () => {
     const s = await dataset();

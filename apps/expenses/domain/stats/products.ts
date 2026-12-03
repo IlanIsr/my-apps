@@ -48,6 +48,11 @@ export function productFigures(items: readonly ItemRow[], from: IsoDate, to: Iso
   return [...by.values()].map((p) => ({ ...p, averagePrice: p.quantityMilli > 0 ? mulDiv(p.paid, 1000, p.quantityMilli) : null })).sort((a, b) => b.paid - a.paid || a.productId.localeCompare(b.productId));
 }
 
+/** A common basket is representative from this many products … */
+export const INFLATION_MIN_PRODUCTS = 3;
+/** … covering at least this share of the current basket's spending (D-020). */
+export const INFLATION_MIN_SHARE = 0.5;
+
 export interface Inflation {
   /** (current basket at current prices ÷ at base prices) − 1; null without a common product. */
   rate: number | null;
@@ -57,6 +62,10 @@ export interface Inflation {
   excluded: number;
   current: number;
   base: number;
+  /** Share of the current basket's spending (paid) the common products represent. */
+  share: number | null;
+  /** Enough products and spending in common to stand for the whole basket; else shown as partial, never as representative. */
+  representative: boolean;
 }
 
 export function personalInflation(current: readonly ProductFigures[], base: readonly ProductFigures[]): Inflation {
@@ -64,13 +73,25 @@ export function personalInflation(current: readonly ProductFigures[], base: read
   let cur = 0;
   let old = 0;
   let common = 0;
+  let commonPaid = 0;
+  const totalPaid = current.reduce((s, p) => s + p.paid, 0);
   for (const p of current) {
     const q = b.get(`${p.productId}|${p.unit}`);
     if (!q || q.averagePrice === null || p.averagePrice === null) continue;
     common++;
+    commonPaid += p.paid;
     cur += mulDiv(p.averagePrice, p.quantityMilli, 1000);
     old += mulDiv(q.averagePrice, p.quantityMilli, 1000);
   }
   const keys = new Set([...current, ...base].map((p) => `${p.productId}|${p.unit}`));
-  return { rate: common && old > 0 ? cur / old - 1 : null, common, excluded: keys.size - common, current: cur, base: old };
+  const share = totalPaid > 0 ? commonPaid / totalPaid : null;
+  return {
+    rate: common && old > 0 ? cur / old - 1 : null,
+    common,
+    excluded: keys.size - common,
+    current: cur,
+    base: old,
+    share,
+    representative: common >= INFLATION_MIN_PRODUCTS && share !== null && share >= INFLATION_MIN_SHARE,
+  };
 }

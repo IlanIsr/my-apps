@@ -119,7 +119,7 @@ export function OverviewView({ data, labels, figure, analyses, pinned }: { data:
           {error ? <div className="ex-card__foot"><Alert severity="warning">{error}</Alert></div> : null}
         </section>
       ) : null}
-      <KpiRow kpis={data.kpis} figure={figure} />
+      <KpiRow kpis={data.kpis} figure={figure} today={data.frame.today} />
       <div className="ex-coll-tools" style={{ margin: "14px 0 8px", display: "flex", gap: 8, alignItems: "center" }}>
         <span className="ex-subtle" style={{ fontSize: 12, marginInlineEnd: "auto" }}>
           {data.pendingLines ? t.state.pendingLines(data.pendingLines) : null}
@@ -226,7 +226,7 @@ function AlertsStrip({ alerts }: { alerts: Data["alerts"] }) {
 
 // ───────────────────────────── KPIs ─────────────────────────────
 
-function KpiRow({ kpis, figure }: { kpis: Kpi[]; figure: Figure }) {
+function KpiRow({ kpis, figure, today }: { kpis: Kpi[]; figure: Figure; today: string }) {
   const t = useStatsTexts();
   return (
     <div className="ov-kpis" style={{ ["--n" as string]: String(kpis.length) }}>
@@ -238,7 +238,7 @@ function KpiRow({ kpis, figure }: { kpis: Kpi[]; figure: Figure }) {
               <Amount value={k.value} t={figure} whole estimated={k.quality === "estimated"} direction={k.key === "income" ? "in" : undefined} sign={k.key === "flow" || k.key === "budget" || k.key === "savings" ? "always" : undefined} className={(k.value ?? 0) < 0 ? "ex-amt--neg" : ""} />
             </span>
             <span className="ex-kpi__meta">
-              <KpiMeta k={k} figure={figure} />
+              <KpiMeta k={k} figure={figure} today={today} />
             </span>
             {k.href ? <ChevronRight className="ex-ic ex-ic--sm ex-kpi__go" aria-hidden /> : null}
           </>
@@ -261,8 +261,9 @@ function money(v: number | null | undefined, figure: Figure): ReactNode {
   return <Amount value={v ?? null} t={figure} whole />;
 }
 
-function KpiMeta({ k, figure }: { k: Kpi; figure: Figure }) {
+function KpiMeta({ k, figure, today }: { k: Kpi; figure: Figure; today: string }) {
   const t = useStatsTexts();
+  const { locale } = usePrivacy();
   const m = k.meta as Record<string, number | string | null>;
   const qBadge = k.quality === "provisional" || k.quality === "incomplete" || k.quality === "unverified" ? <Badge tone={k.quality === "incomplete" ? "warning" : "outline"}>{t.quality[k.quality]}</Badge> : null;
   const cmp = k.compare ? (
@@ -272,6 +273,7 @@ function KpiMeta({ k, figure }: { k: Kpi; figure: Figure }) {
       <>
         <Delta ratio={k.compare.ratio} goodWhenUp={k.key !== "net" && k.key !== "gross"} t={figure} />
         {k.compare.quality.state === "unverified" ? <span title={t.compare.unverified}>*</span> : null}
+        {k.compare.quality.state === "limited" ? <span title={`${t.compare.limited} — ${t.compare.gaps(k.compare.quality.gaps.pendingLines, k.compare.quality.gaps.unreconciled !== 0)}`}>⚠</span> : null}
       </>
     )
   ) : null;
@@ -346,6 +348,13 @@ function KpiMeta({ k, figure }: { k: Kpi; figure: Figure }) {
       return (
         <>
           {k.value === null ? <span>{t.kpiMeta.neverDeclared}</span> : null}
+          {m.asOf && m.asOf !== today ? <span>{t.kpiMeta.asOf(formatDay(String(m.asOf), locale, { today, year: true }))}</span> : null}
+          {m.estimated !== undefined && m.estimated !== null ? (
+            <Fill text={t.kpiMeta.estimate}>
+              <Amount value={Number(m.estimated)} t={figure} whole estimated />
+            </Fill>
+          ) : null}
+          {m.reliability && m.reliability !== "complete" ? <Badge tone="warning">{t.finances.reliability[m.reliability as "partial" | "unreliable"]}</Badge> : null}
           {m.projected !== undefined && m.projected !== null ? (
             <Fill text={t.kpiMeta.projected}>
               <Amount value={Number(m.projected)} t={figure} whole estimated />

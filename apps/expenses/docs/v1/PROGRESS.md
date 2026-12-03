@@ -199,7 +199,7 @@ Services:
 
 Effective-dated statement requirements (`statement_requirements`, migration 0023 with the existing requirements kept) and day / month coverage states (covered / missing / unknown / not applicable; complete / incomplete / pending / unknown); reconciliation completeness shown apart (« lines to process »); manual reconciliation outside the suggestion criteria; evidence for operations without merchant; possible duplicates on boundary days of partial statements (`duplicate`, `skip`, `file_rank`); « later » lines processed again by the next import (`superseded`), pending again on rollback; XLSX decompression limits measured by streaming inflation. Tests: unit (coverage, identity, manual rule, ZIP), PGlite (requirements, rollback × coverage × completeness, deferred lines, duplicates, manual match, bill residual, XLSX), real Neon, Playwright (requirement journey).
 
-## Phase 8 — statistics, dashboard and custom analysis (complete, awaiting approval)
+## Phase 8 — statistics, dashboard and custom analysis (approved 2026-12-03 with the D-021 clarifications)
 
 **Domain (TDD):** `domain/stats/periods.ts` (9 periods, day-for-day comparisons), `quality.ts` (comparison quality, figure state, tracking), `facts.ts` (facts reconciled with postings, both perspectives, `figures()`), `analysis.ts` (12 dimensions, 5 measures, 4 visuals, breakdowns, daily series), `kpis.ts` (13 KPIs), `dashboard.ts` (layout), `drill.ts` (register links), `products.ts` (paid prices, personal inflation), `query.ts`; `imports/coverage.ts` gains `rangeCoverage`.
 
@@ -213,10 +213,13 @@ Effective-dated statement requirements (`statement_requirements`, migration 0023
 
 **Remaining limitations (by phase plan):** projections (Phase 9); closing states and the « À vérifier » / closing widgets, report pages (Phase 10); illustrated concept explainers and full visual audit (Phase 11).
 
+## Phase 8 clarifications (D-021, done 2026-12-03)
+
+Comparison quality on both periods with reconciliation gaps (`limited`) and `unverified` never validated; historical liquidity as of the period's end, estimate apart from declarations; debt-service ratio on three reliable months; inflation basket share and representativeness; privacy regression suite; unconfirmed requirement starts (`undetermined` days, confirm / declare earlier periods, migration 0025).
+
 ## Open items for the user
 
-- Approve the Phase 8 completion report (Phase 9 waits for it).
-- Phase 8 checkpoint (D-020).
+- Phase 9 in progress.
 
 ## Commands
 

@@ -23,7 +23,15 @@ export interface ImportTexts {
     notRequired: string;
     noSources: string;
     total: string;
-    statuses: Record<"complete" | "incomplete" | "pending" | "unknown" | "not_applicable", string>;
+    statuses: Record<"complete" | "incomplete" | "undetermined" | "pending" | "unknown" | "not_applicable", string>;
+    undeterminedHelp: string;
+    addedOn: string;
+    confirmStart: (day: string) => string;
+    pastPeriod: string;
+    pastFrom: string;
+    pastTo: string;
+    addPast: string;
+    overlap: string;
     pendingLines: string;
     pendingLinesHelp: string;
     since: (from: string) => string;

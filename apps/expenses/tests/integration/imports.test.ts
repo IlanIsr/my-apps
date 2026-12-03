@@ -380,9 +380,9 @@ describe("statement requirements and coverage (D-019)", () => {
     ]);
     const o = await setup();
     await rejects(requireStatements(db, o.ctx, `card:${s.visa.id}`, "2026-01-01"), "invalid-reference");
-    // October: nothing required → unknown, never « missing »; December: the card is not applicable
+    // October: before the day the bank account was added — undetermined (D-021), never « missing »; December: the card is not applicable
     const cov = await coverageInputs(db, s.ctx);
-    expect(monthCoverage("2026-10", cov.requirements, cov.periods, today).status).toBe("unknown");
+    expect(monthCoverage("2026-10", cov.requirements, cov.periods, today).status).toBe("undetermined");
     const dec = monthCoverage("2026-12", cov.requirements, cov.periods, today);
     expect(dec.sources.map((x) => x.key)).toEqual([`acc:${s.bank.id}`]);
   });

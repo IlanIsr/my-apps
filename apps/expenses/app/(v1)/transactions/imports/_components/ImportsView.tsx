@@ -17,7 +17,7 @@ import { Button, TextInput } from "../../../_ui/controls";
 import { Badge, EmptyState } from "../../../_ui/feedback";
 import { useImportTexts } from "../../../_ui/import-texts";
 import { usePrivacy } from "../../../_ui/privacy";
-import { endRequirementAction, requireStatementsAction } from "../actions";
+import { confirmRequirementStartAction, declarePastRequirementAction, endRequirementAction, requireStatementsAction } from "../actions";
 
 export interface HistoryRow {
   id: string;
@@ -36,10 +36,10 @@ export interface SourceRow {
   label: string;
   kind: "account" | "card";
   /** Requirement periods (history), oldest first. */
-  periods: { from: string; to: string | null }[];
+  periods: { from: string; to: string | null; startConfirmed: boolean }[];
 }
 
-const TONE = { complete: "success", incomplete: "danger", pending: "warning", unknown: "neutral" } as const;
+const TONE = { complete: "success", incomplete: "danger", undetermined: "outline", pending: "warning", unknown: "neutral" } as const;
 
 /** One source's requirement periods and the explicit start / end controls. */
 function Requirement({ s, today, day }: { s: SourceRow; today: string; day: (d: string) => string }) {
@@ -47,12 +47,22 @@ function Requirement({ s, today, day }: { s: SourceRow; today: string; day: (d: 
   const router = useRouter();
   const [pending, start] = useTransition();
   const [date, setDate] = useState(today);
+  const [past, setPast] = useState<{ from: string; to: string }>({ from: "", to: "" });
+  const [error, setError] = useState<string | null>(null);
   const open = s.periods.find((p) => p.to === null);
+  const first = s.periods[0];
+  const run = (f: () => Promise<{ ok: boolean }>) =>
+    start(async () => {
+      const r = await f();
+      setError(r.ok ? null : t.coverage.overlap);
+      router.refresh();
+    });
   return (
     <div className="ex-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }} data-testid="requirement">
       <span style={{ minWidth: 160 }}>{s.label}</span>
       <span className="ex-subtle" style={{ fontSize: 12 }}>
         {s.periods.length ? s.periods.map((p) => (p.to ? t.coverage.between(day(p.from), day(p.to)) : t.coverage.since(day(p.from)))).join(" · ") : t.coverage.notRequired}
+        {first && !first.startConfirmed ? ` — ${t.coverage.addedOn}` : ""}
       </span>
       <span style={{ flex: 1 }} />
       <span style={{ width: 150 }}>
@@ -85,6 +95,26 @@ function Requirement({ s, today, day }: { s: SourceRow; today: string; day: (d: 
         >
           {t.coverage.end}
         </Button>
+      ) : null}
+      {first && !first.startConfirmed ? (
+        <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => confirmRequirementStartAction(s.key))}>
+          {t.coverage.confirmStart(day(first.from))}
+        </Button>
+      ) : null}
+      {s.periods.length ? (
+        <div className="ex-row" style={{ gap: 6, flexBasis: "100%", alignItems: "center", flexWrap: "wrap", paddingInlineStart: 168 }}>
+          <span className="ex-subtle" style={{ fontSize: 12 }}>{t.coverage.pastPeriod}</span>
+          <span style={{ width: 140 }}>
+            <TextInput type="date" value={past.from} onChange={(v) => setPast({ ...past, from: v })} aria-label={`${t.coverage.pastFrom} · ${s.label}`} />
+          </span>
+          <span style={{ width: 140 }}>
+            <TextInput type="date" value={past.to} onChange={(v) => setPast({ ...past, to: v })} aria-label={`${t.coverage.pastTo} · ${s.label}`} />
+          </span>
+          <Button size="sm" variant="ghost" disabled={pending || !past.from || !past.to} onClick={() => run(() => declarePastRequirementAction(s.key, past.from, past.to))}>
+            {t.coverage.addPast}
+          </Button>
+          {error ? <span style={{ color: "var(--danger)", fontSize: 12 }}>{error}</span> : null}
+        </div>
       ) : null}
     </div>
   );
@@ -134,6 +164,7 @@ export function ImportsView({ history, coverage, sources, pending, today }: { hi
                         <td>{s.label}</td>
                         {coverage.map((c) => {
                           const x = c.sources.find((y) => y.key === s.key);
+                          if (x && !x.applicable && x.undetermined) return <td key={c.month} title={t.coverage.undeterminedHelp}><Badge tone="outline">{t.coverage.statuses.undetermined}</Badge></td>;
                           if (!x || !x.applicable) return <td key={c.month}><Badge tone="outline">{t.coverage.statuses.not_applicable}</Badge></td>;
                           const st = x.missing.length ? "incomplete" : x.unknown.length ? "pending" : "complete";
                           return (

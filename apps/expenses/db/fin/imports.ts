@@ -238,6 +238,12 @@ export const statementRequirements = fin.table(
     sourceKey: text("source_key").notNull(),
     from: day("from").notNull(),
     to: day("to"),
+    /**
+     * false = `from` only records when the source was added to Expenses (its
+     * real start is unknown, D-021): days before it are undetermined, not
+     * « not applicable ». Set by an explicit start or a confirmation.
+     */
+    startConfirmed: boolean("start_confirmed").notNull().default(true),
   },
   (t) => [
     unique("statement_requirements_owner_id_uq").on(t.ownerId, t.id),

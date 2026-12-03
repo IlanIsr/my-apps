@@ -26,6 +26,9 @@ describe("product analytics (ST-TR-02/03)", () => {
     const i = personalInflation(cur, base);
     expect(i).toMatchObject({ common: 1, excluded: 2, current: 2640, base: 2400 });
     expect(i.rate).toBeCloseTo(0.1);
+    // one product of two, 2640 of 3540 paid: shown with its share, never as representative
+    expect(i.share).toBeCloseTo(2640 / 3540);
+    expect(i.representative).toBe(false);
     expect(personalInflation(cur, []).rate).toBeNull();
   });
 });

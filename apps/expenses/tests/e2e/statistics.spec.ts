@@ -50,6 +50,7 @@ test.beforeEach(async ({ page }) => {
   // at least one recorded operation (without any, the overview shows its empty state — never 0)
   await seed();
   // each journey starts from the default layout and choices, visible figures
+  await sql`insert into fin.user_preferences (owner_id, version, prefs) values (${owner()}, 2, '{}'::jsonb) on conflict (owner_id) do nothing`;
   await sql`update fin.user_preferences set prefs = (prefs - 'dashboard' - 'statistics') || jsonb_build_object('privacy', (prefs->'privacy') || '{"active":"visible"}'::jsonb) where owner_id = ${owner()}`;
 });
 

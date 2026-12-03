@@ -19,9 +19,9 @@ import { allocatedSavings } from "@/domain/savings";
 import { type AnalysisConfig, type CategoryTree, analyse, dailyNet } from "@/domain/stats/analysis";
 import { type DashboardLayout, normalizeLayout } from "@/domain/stats/dashboard";
 import { type Fact, type FactAttrs, factsOf, figures, periodFacts } from "@/domain/stats/facts";
-import { type DeclaredSum, type KpiInputs, buildKpis } from "@/domain/stats/kpis";
+import { type DeclaredSum, type KpiInputs, buildKpis, debtServiceRatio, regularIncome } from "@/domain/stats/kpis";
 import { type ComparisonRange, type ResolvedPeriod, comparisonRange, resolvePeriod } from "@/domain/stats/periods";
-import { type ComparisonQuality, type Tracking, comparisonQuality, periodState, trackingOf } from "@/domain/stats/quality";
+import { type ComparisonQuality, type Tracking, comparisonQuality, periodState, sufficientCoverage, trackingOf } from "@/domain/stats/quality";
 import { personalInflation, productFigures } from "@/domain/stats/products";
 import type { StatsQuery } from "@/domain/stats/query";
 import type { FreshnessStatus } from "@/domain/balances";
@@ -31,7 +31,7 @@ import { loadBudgets } from "./budgets";
 import { listCommitments } from "./commitments";
 import type { Ctx, Executor } from "./core";
 import { envelopeMonthView, savingsEntries, staleClosedMonths } from "./envelopes";
-import { coverageInputs, pendingLines } from "./imports";
+import { coverageInputs, pendingLines, pendingLinesBetween } from "./imports";
 import { plannedOccurrences } from "./recurring";
 import { postingsOfLedger, rangeLedger, toOperation } from "./transactions";
 
@@ -83,7 +83,7 @@ export interface Frame {
   comparison: ComparisonRange | null;
   quality: ComparisonQuality | null;
   /** Statement coverage of the elapsed part of the period (null ratio = nothing required). */
-  coverage: { ratio: number | null; status: string; missing: number };
+  coverage: { ratio: number | null; status: string; missing: number; undetermined: number };
   state: ReturnType<typeof periodState>;
   tracking: Tracking;
   historyStart: IsoDate | null;
@@ -105,14 +105,21 @@ export async function statsFrame(db: Executor, ctx: Ctx, query: StatsQuery, toda
   const facts = factsOfLedger(ledger);
   const cov = await coverageInputs(db, ctx);
   const current = rangeCoverage(period.from, period.through, cov.requirements, cov.periods, today);
-  const quality = comparison ? comparisonQuality(comparison, rangeCoverage(comparison.from, comparison.to, cov.requirements, cov.periods, today), start) : null;
+  const reliability = async (from: IsoDate, to: IsoDate, c: ReturnType<typeof rangeCoverage>) => ({
+    coverage: c,
+    pendingLines: await pendingLinesBetween(db, ctx, from, to),
+    unreconciled: postingsOfLedger(ledger, from, to).postings.filter((p) => p.measure === "external_cash" && p.unreconciled).reduce((s, p) => s + Math.abs(p.amount), 0),
+  });
+  const quality = comparison
+    ? comparisonQuality(comparison, await reliability(period.from, period.through, current), await reliability(comparison.from, comparison.to, rangeCoverage(comparison.from, comparison.to, cov.requirements, cov.periods, today)), start)
+    : null;
   const tracking = trackingOf(period.from, period.through, start);
   return {
     query,
     period,
     comparison,
     quality,
-    coverage: { ratio: current.ratio, status: current.status, missing: current.missing },
+    coverage: { ratio: current.elapsedRatio, status: current.status, missing: current.missing, undetermined: current.undetermined },
     state: periodState(period.complete, current, tracking),
     tracking,
     historyStart: start,
@@ -126,7 +133,7 @@ export async function statsFrame(db: Executor, ctx: Ctx, query: StatsQuery, toda
 
 // ───────────────────────────── shared figures ─────────────────────────────
 
-function declaredSum(rows: Awaited<ReturnType<typeof accountBalances>>): DeclaredSum {
+function declaredSum(rows: Awaited<ReturnType<typeof accountBalances>>, asOf: IsoDate): DeclaredSum {
   const declared = rows.filter((r) => r.declared);
   const rank: Record<FreshnessStatus, number> = { recent: 0, attention: 1, old: 2, never: 3 };
   const worst = declared.reduce<FreshnessStatus | null>((w, r) => {
@@ -134,7 +141,11 @@ function declaredSum(rows: Awaited<ReturnType<typeof accountBalances>>): Declare
     return w === null || rank[s] > rank[w] ? s : w;
   }, null);
   const projected = rows.every((r) => r.projection.projected !== null) && rows.length ? rows.reduce((s, r) => s + (r.projection.projected ?? 0), 0) : null;
+  const relRank = { complete: 0, partial: 1, unreliable: 2 } as const;
   return {
+    asOf,
+    estimated: rows.length && rows.every((r) => r.estimate.estimated !== null) ? rows.reduce((s, r) => s + r.estimate.estimated!, 0) : null,
+    reliability: rows.reduce<"complete" | "partial" | "unreliable" | null>((w, r) => (w === null || relRank[r.estimate.reliability] > relRank[w] ? r.estimate.reliability : w), null),
     declared: declared.length ? declared.reduce((s, r) => s + r.declared!.amount, 0) : null,
     projected,
     accounts: rows.length,
@@ -193,13 +204,17 @@ async function commitmentFigures(db: Executor, ctx: Ctx, frame: Frame) {
   };
 }
 
-/** Regular income: the average of the last three complete months' income (null without history). */
-function regularIncome(facts: readonly Fact[], today: IsoDate): number | null {
-  const months = [1, 2, 3].map((k) => shiftMonth(monthOf(today), -k));
-  const by = new Map<IsoMonth, number>();
-  for (const f of facts) if (f.measure === "income") by.set(monthOf(f.purchaseDate), (by.get(monthOf(f.purchaseDate)) ?? 0) + f.amount);
-  const vals = months.map((m) => by.get(m)).filter((v): v is number => v !== undefined);
-  return vals.length ? Math.round(vals.reduce((s, v) => s + v, 0) / vals.length) : null;
+/** Regular income (D-020): the last three complete months, each fully tracked and covered enough; else unknown. */
+async function regularIncomeOf(db: Executor, ctx: Ctx, today: IsoDate): Promise<number | null> {
+  const months = [3, 2, 1].map((k) => shiftMonth(monthOf(today), -k));
+  const [start, cov] = await Promise.all([historyStart(db, ctx), coverageInputs(db, ctx)]);
+  const facts = factsOfLedger(await rangeLedger(db, ctx, monthStart(months[0]!), monthEnd(months[2]!)));
+  return regularIncome(
+    months.map((m) => ({
+      income: facts.filter((f) => f.measure === "income" && monthOf(f.purchaseDate) === m).reduce((s, f) => s + f.amount, 0),
+      reliable: trackingOf(monthStart(m), monthEnd(m), start) === "full" && sufficientCoverage(rangeCoverage(monthStart(m), monthEnd(m), cov.requirements, cov.periods, today)),
+    })),
+  );
 }
 
 // ───────────────────────────── overview ─────────────────────────────
@@ -230,8 +245,10 @@ export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today:
   const frame = await statsFrame(db, ctx, query, today);
   const tree = await categoryTree(db, ctx);
   const l = normalizeLayout(layout);
+  // balances as of the period's end for a past period: never a later declaration (D-020)
+  const asOf = frame.period.complete ? frame.period.through : today;
   const [balances, budgets, commitments, entries, stale, pend] = await Promise.all([
-    accountBalances(db, ctx, today),
+    accountBalances(db, ctx, asOf),
     budgetMonths(db, ctx, frame, tree),
     commitmentFigures(db, ctx, frame),
     savingsEntries(db, ctx),
@@ -239,7 +256,7 @@ export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today:
     pendingLines(db, ctx),
   ]);
   // income history for the effort ratio: three complete months before today
-  const incomeFacts = factsOfLedger(await rangeLedger(db, ctx, monthStart(shiftMonth(monthOf(today), -3)), monthEnd(shiftMonth(monthOf(today), -1))));
+  const income = await regularIncomeOf(db, ctx, today);
   const live = balances.filter((b) => !b.archived);
   const cur = figures(frame.current.facts, frame.current.unknown);
   const cmpFig = frame.compare ? figures(frame.compare.facts, frame.compare.unknown) : null;
@@ -254,10 +271,10 @@ export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today:
     compare: cmpFig && frame.quality && frame.comparison ? { figures: cmpFig, quality: frame.quality, range: frame.comparison } : null,
     flow: { confirmed: t.externalCash, expected: t.expectedExternalCash, unknown: posts.undated.filter((p) => p.measure === "external_cash").reduce((s, p) => s + p.amount, 0) },
     budget: budgets.any ? { budgeted: budgets.budgeted, spent: budgets.spent, months: budgets.months.length } : null,
-    liquidity: declaredSum(live.filter((b) => b.liquid)),
-    cash: declaredSum(live.filter((b) => b.type === "cash")),
-    savings: { allocated: entries.length ? allocatedSavings(entries, monthOf(frame.period.through)) : null, actual: declaredSum(live.filter((b) => b.type === "savings")) },
-    commitments: { outstanding: commitments.outstanding, unknownOutstanding: commitments.unknownOutstanding, monthly: commitments.monthly, regularIncome: regularIncome(incomeFacts, today), repaidThisPeriod: commitments.principalRepaid },
+    liquidity: declaredSum(live.filter((b) => b.liquid), asOf),
+    cash: declaredSum(live.filter((b) => b.type === "cash"), asOf),
+    savings: { allocated: entries.length ? allocatedSavings(entries, monthOf(frame.period.through)) : null, actual: declaredSum(live.filter((b) => b.type === "savings"), asOf) },
+    commitments: { outstanding: commitments.outstanding, unknownOutstanding: commitments.unknownOutstanding, monthly: commitments.monthly, regularIncome: income, repaidThisPeriod: commitments.principalRepaid },
     pending,
     tracking: frame.tracking,
   };
@@ -265,7 +282,8 @@ export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today:
 
   // critical alerts: always shown, whatever the layout
   const alerts: CriticalAlert[] = [];
-  for (const b of live) {
+  // projected balances are about today: only for a running period
+  for (const b of frame.period.complete ? [] : live) {
     if (b.liquid && b.projection.projected !== null && b.projection.projected < 0) alerts.push({ kind: "negative-projection", subject: b.name, amount: b.projection.projected, href: `/statistics/finances/accounts/${b.accountId}` });
   }
   if (stale.length) alerts.push({ kind: "stale-closing", subject: stale.join(", "), amount: null, href: "/statistics/budgets" });
@@ -291,7 +309,7 @@ export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today:
     widgets.envelopes = { month: ev.month, rows: ev.envelopes.filter((e) => !e.archived).map((e) => ({ id: e.id, name: e.name, allocation: e.allocation, carriedIn: e.carriedIn, available: e.available, spent: e.spent, rest: e.rest, toReturn: e.toReturn, carryPending: e.carryPending })) };
   }
   if (visible.has("savings")) {
-    const actual = declaredSum(live.filter((b) => b.type === "savings"));
+    const actual = declaredSum(live.filter((b) => b.type === "savings"), asOf);
     widgets.savings = { potential: cur.income - cur.netExpense, provisional: !frame.period.complete, allocated: inputs.savings.allocated, actual: actual.declared, actualFreshness: actual.freshness, actualAge: actual.oldestDays };
   }
   if (visible.has("upcoming")) {
@@ -464,7 +482,7 @@ export async function trendsView(db: Executor, ctx: Ctx, query: StatsQuery, toda
       month: m,
       complete: compareDates(monthEnd(m), today) < 0,
       beforeHistory,
-      coverage: { ratio: c.ratio, status: c.status },
+      coverage: { ratio: c.elapsedRatio, status: c.status, sufficient: sufficientCoverage(c), undetermined: c.undetermined > 0 },
       state: periodState(compareDates(monthEnd(m), today) < 0, c, trackingOf(monthStart(m), through, start)),
       pendingLines: pend.filter((p) => p.month === m).reduce((s, p) => s + p.n, 0),
       income: fg.income,
@@ -477,7 +495,7 @@ export async function trendsView(db: Executor, ctx: Ctx, query: StatsQuery, toda
     };
   });
   const visible = months.slice(12);
-  const comparable = (m: (typeof months)[number]) => !m.beforeHistory && m.complete && (m.coverage.ratio === null || m.coverage.ratio >= 0.9);
+  const comparable = (m: (typeof months)[number]) => !m.beforeHistory && m.complete && m.coverage.sufficient;
   return {
     months: visible.map((m, i) => {
       const prev = months[11 + i]!;
@@ -494,12 +512,12 @@ export async function trendsView(db: Executor, ctx: Ctx, query: StatsQuery, toda
 /** ST-FI-08: liquidity, debt, receivables, net position, monthly commitments, effort ratio, principal repaid, interest paid. */
 export async function financesView(db: Executor, ctx: Ctx, query: StatsQuery, today: IsoDate) {
   const frame = await statsFrame(db, ctx, query, today);
-  const [balances, commitments, entries] = await Promise.all([accountBalances(db, ctx, today), commitmentFigures(db, ctx, frame), savingsEntries(db, ctx)]);
-  const incomeFacts = factsOfLedger(await rangeLedger(db, ctx, monthStart(shiftMonth(monthOf(today), -3)), monthEnd(shiftMonth(monthOf(today), -1))));
+  const asOf = frame.period.complete ? frame.period.through : today;
+  const [balances, commitments, entries] = await Promise.all([accountBalances(db, ctx, asOf), commitmentFigures(db, ctx, frame), savingsEntries(db, ctx)]);
   const live = balances.filter((b) => !b.archived);
-  const liquidity = declaredSum(live.filter((b) => b.liquid));
-  const savings = declaredSum(live.filter((b) => b.type === "savings"));
-  const income = regularIncome(incomeFacts, today);
+  const liquidity = declaredSum(live.filter((b) => b.liquid), asOf);
+  const savings = declaredSum(live.filter((b) => b.type === "savings"), asOf);
+  const income = await regularIncomeOf(db, ctx, today);
   const net = liquidity.declared === null || savings.declared === null && savings.accounts > 0 || commitments.outstanding === null || commitments.receivable === null ? null : (liquidity.declared ?? 0) + (savings.declared ?? 0) + commitments.receivable - commitments.outstanding;
   return {
     frame: frameSummary(frame),
@@ -509,7 +527,7 @@ export async function financesView(db: Executor, ctx: Ctx, query: StatsQuery, to
     receivable: commitments.receivable,
     netPosition: net,
     monthly: commitments.monthly,
-    effort: commitments.monthly !== null && income ? commitments.monthly / income : null,
+    effort: debtServiceRatio(commitments.monthly, income),
     regularIncome: income,
     principalRepaid: commitments.principalRepaid,
     interestPaid: commitments.interestPaid,

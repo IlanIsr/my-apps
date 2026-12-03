@@ -15,6 +15,7 @@
  */
 
 import type { FreshnessStatus } from "../balances";
+import type { IsoDate } from "../dates";
 import type { Agorot } from "../money";
 import type { Figures } from "./facts";
 import type { ComparisonRange, Perspective, ResolvedPeriod } from "./periods";
@@ -37,6 +38,15 @@ export interface DeclaredSum {
   freshness: FreshnessStatus | null;
   /** Age in days of the oldest declaration. */
   oldestDays: number | null;
+  /**
+   * Σ estimated balances (declared + known movements since), when every
+   * account has one — a different figure from the sum of declarations.
+   */
+  estimated: Agorot | null;
+  /** Worst estimate reliability (complete / partial / unreliable). */
+  reliability: "complete" | "partial" | "unreliable" | null;
+  /** The balances are as of this day (the period's end for a past period — never a later declaration). */
+  asOf: IsoDate;
 }
 
 export interface KpiInputs {
@@ -124,7 +134,10 @@ export function buildKpi(key: KpiKey, i: KpiInputs): Kpi {
     case "daily":
       return k(i.period.elapsedDays ? Math.round(f.netExpense / i.period.elapsedDays) : null, i.state, { meta: { days: i.period.elapsedDays, purchases: f.purchases, average: f.purchases ? Math.round(f.grossExpense / f.purchases) : null } });
     case "liquidity":
-      return k(i.liquidity.declared, declaredQuality(i.liquidity), { meta: { projected: i.liquidity.projected, undeclared: i.liquidity.undeclared, freshness: i.liquidity.freshness, oldestDays: i.liquidity.oldestDays }, href: "/statistics/finances/accounts" });
+      return k(i.liquidity.declared, declaredQuality(i.liquidity), {
+        meta: { estimated: i.liquidity.estimated, reliability: i.liquidity.reliability, projected: i.liquidity.projected, undeclared: i.liquidity.undeclared, freshness: i.liquidity.freshness, oldestDays: i.liquidity.oldestDays, asOf: i.liquidity.asOf },
+        href: "/statistics/finances/accounts",
+      });
     case "cash":
       return k(i.cash.declared, declaredQuality(i.cash), { meta: { undeclared: i.cash.undeclared, freshness: i.cash.freshness, oldestDays: i.cash.oldestDays }, href: "/statistics/finances/accounts" });
     case "actual":
@@ -135,7 +148,7 @@ export function buildKpi(key: KpiKey, i: KpiInputs): Kpi {
       return k(i.commitments.outstanding, i.commitments.outstanding === null ? "unknown" : i.commitments.unknownOutstanding ? "incomplete" : "estimated", { meta: { repaid: i.commitments.repaidThisPeriod, unknown: i.commitments.unknownOutstanding }, href: "/statistics/finances/commitments" });
     case "commit":
       return k(i.commitments.monthly, i.commitments.monthly === null ? "unknown" : "declared", {
-        meta: { ratio: i.commitments.monthly !== null && i.commitments.regularIncome ? i.commitments.monthly / i.commitments.regularIncome : null },
+        meta: { ratio: debtServiceRatio(i.commitments.monthly, i.commitments.regularIncome) },
         href: "/statistics/finances/commitments",
       });
   }
@@ -144,3 +157,25 @@ export function buildKpi(key: KpiKey, i: KpiInputs): Kpi {
 export function buildKpis(keys: readonly KpiKey[], i: KpiInputs): Kpi[] {
   return keys.map((key) => buildKpi(key, i));
 }
+
+/** Months the regular income averages (debt-service ratio). */
+export const REGULAR_INCOME_MONTHS = 3;
+
+/**
+ * Regular income for the debt-service ratio (D-020): the average income
+ * (income facts only — never loans received, transfers or refunds) of the
+ * last three complete months, each sufficiently reliable (fully tracked,
+ * statement coverage sufficient). Unknown (null) when one of them is not
+ * reliable or the average is zero or negative.
+ */
+export function regularIncome(months: readonly { income: Agorot; reliable: boolean }[]): Agorot | null {
+  if (months.length < REGULAR_INCOME_MONTHS || months.some((m) => !m.reliable)) return null;
+  const avg = Math.round(months.reduce((s, m) => s + m.income, 0) / months.length);
+  return avg > 0 ? avg : null;
+}
+
+/** Debt payments ÷ regular income; null when either is unknown or the income is not positive. */
+export function debtServiceRatio(monthly: Agorot | null, income: Agorot | null): number | null {
+  return monthly === null || income === null || income <= 0 ? null : monthly / income;
+}
+

@@ -59,7 +59,8 @@ async function ownedCard(db: Executor, ctx: Ctx, id: string): Promise<CardRow> {
  * applicable » for them. Adjustable on the Imports page.
  */
 async function defaultRequirement(tx: Executor, ctx: Ctx, sourceKey: string, from: IsoDate) {
-  await tx.insert(statementRequirements).values({ ownerId: ctx.ownerId, sourceKey, from });
+  // the day it was added is not its opening date: earlier applicability stays undetermined (D-021)
+  await tx.insert(statementRequirements).values({ ownerId: ctx.ownerId, sourceKey, from, startConfirmed: false });
 }
 
 export async function createAccount(db: FinDb, ctx: Ctx, raw: z.input<typeof accountInput>, today: IsoDate = financialToday()): Promise<AccountRow> {

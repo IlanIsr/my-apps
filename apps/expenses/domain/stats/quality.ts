@@ -19,24 +19,54 @@
 import type { RangeCoverage } from "../imports/coverage";
 import { type IsoDate, compareDates } from "../dates";
 
-/** Share of required days that must be covered for a comparison (DEC-13). */
+/** Share of required elapsed days that must be covered, in **both** periods, for a comparison (DEC-13, D-020). */
 export const COMPARABLE_COVERAGE = 0.9;
 
-export type ComparisonState = "comparable" | "unverified" | "unavailable";
-export type UnavailableReason = "no-history" | "coverage";
+/**
+ * `comparable`: both periods ≥ 90 % covered, no reconciliation gap;
+ * `limited`: covered but with reconciliation gaps (statement lines to
+ * process, unreconciled card-bill residual) — shown, qualified;
+ * `unverified`: no statement required (or applicability undetermined) in
+ * one of them — shown as such, never as financially validated;
+ * `unavailable`: a period below the threshold, or before the history — no
+ * delta, never 0.
+ */
+export type ComparisonState = "comparable" | "limited" | "unverified" | "unavailable";
+export type UnavailableReason = "no-history" | "coverage-current" | "coverage-compared";
+
+/** What qualifies one period's figures for a comparison. */
+export interface PeriodReliability {
+  coverage: RangeCoverage;
+  /** Applied statement lines still « later » in the period. */
+  pendingLines: number;
+  /** Card-bill debits not explained by linked operations (agorot, absolute). */
+  unreconciled: number;
+}
 
 export interface ComparisonQuality {
   state: ComparisonState;
   reason: UnavailableReason | null;
-  /** Coverage of the compared period (null = nothing required). */
-  coverage: number | null;
+  /** Covered share of the required elapsed days (null = nothing required). */
+  coverage: { current: number | null; compared: number | null };
+  gaps: { pendingLines: number; unreconciled: number };
 }
 
-export function comparisonQuality(range: { from: IsoDate; to: IsoDate }, coverage: RangeCoverage, historyStart: IsoDate | null): ComparisonQuality {
-  if (!historyStart || compareDates(range.from, historyStart) < 0) return { state: "unavailable", reason: "no-history", coverage: coverage.ratio };
-  if (coverage.ratio === null) return { state: "unverified", reason: null, coverage: null };
-  if (coverage.ratio < COMPARABLE_COVERAGE) return { state: "unavailable", reason: "coverage", coverage: coverage.ratio };
-  return { state: "comparable", reason: null, coverage: coverage.ratio };
+/** A period's coverage is enough for a comparison: nothing required, or ≥ the threshold of its elapsed required days. */
+export function sufficientCoverage(c: RangeCoverage): boolean {
+  return c.elapsedRatio === null || c.elapsedRatio >= COMPARABLE_COVERAGE;
+}
+
+export function comparisonQuality(range: { from: IsoDate; to: IsoDate }, current: PeriodReliability, compared: PeriodReliability, historyStart: IsoDate | null): ComparisonQuality {
+  const coverage = { current: current.coverage.elapsedRatio, compared: compared.coverage.elapsedRatio };
+  const gaps = { pendingLines: current.pendingLines + compared.pendingLines, unreconciled: current.unreconciled + compared.unreconciled };
+  const q = (state: ComparisonState, reason: UnavailableReason | null = null): ComparisonQuality => ({ state, reason, coverage, gaps });
+  if (!historyStart || compareDates(range.from, historyStart) < 0) return q("unavailable", "no-history");
+  if (!sufficientCoverage(current.coverage)) return q("unavailable", "coverage-current");
+  if (!sufficientCoverage(compared.coverage)) return q("unavailable", "coverage-compared");
+  const verified = (c: RangeCoverage) => c.ratio !== null && c.undetermined === 0;
+  if (!verified(current.coverage) || !verified(compared.coverage)) return q("unverified");
+  if (gaps.pendingLines > 0 || gaps.unreconciled !== 0) return q("limited");
+  return q("comparable");
 }
 
 /**
@@ -62,6 +92,6 @@ export function trackingOf(from: IsoDate, through: IsoDate, historyStart: IsoDat
 export function periodState(complete: boolean, coverage: RangeCoverage, tracking: Tracking = "full"): FigureState {
   if (coverage.missing > 0 || tracking !== "full") return "incomplete";
   if (!complete) return "provisional";
-  if (coverage.ratio === null) return "unverified";
+  if (coverage.ratio === null || coverage.undetermined > 0) return "unverified";
   return "final";
 }

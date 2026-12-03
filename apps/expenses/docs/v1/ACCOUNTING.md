@@ -192,4 +192,3 @@ Every statistic is a sum of **facts** (`domain/stats/facts.ts`), derived from th
 - **Debit-date perspective:** each fact is split over its operation's settlements in proportion (exact agorot); the part without a known debit date is reported apart, never dated.
 - **Flow** = confirmed `external_cash` dated in the period; expected and undated cash apart. **Potential savings** = income − net. The two are never substituted.
 - **Budget KPI** per calendar month with the version in force; **liquidity / savings / debt** from declared balances and outstanding (unknown never 0).
-

@@ -98,6 +98,14 @@ export async function requireStatementsAction(sourceKey: string, from: string) {
   return runAction(({ db, ctx }) => imports.requireStatements(db, ctx, sourceKey, from), { revalidate: "/transactions/imports" });
 }
 
+export async function declarePastRequirementAction(sourceKey: string, from: string, to: string) {
+  return runAction(({ db, ctx }) => imports.declarePastRequirement(db, ctx, sourceKey, from, to), { revalidate: "/transactions/imports" });
+}
+
+export async function confirmRequirementStartAction(sourceKey: string) {
+  return runAction(({ db, ctx }) => imports.confirmRequirementStart(db, ctx, sourceKey), { revalidate: "/transactions/imports" });
+}
+
 export async function endRequirementAction(sourceKey: string, to: string) {
   return runAction(({ db, ctx }) => imports.endRequirement(db, ctx, sourceKey, to), { revalidate: "/transactions/imports" });
 }

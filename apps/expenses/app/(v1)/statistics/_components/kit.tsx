@@ -157,7 +157,16 @@ export function FrameNote({ frame }: { frame: FrameSummary }) {
         <span className="ex-subtle">
           {t.compare.vs(t.bar.range(day(c.from), day(c.to)))}
           {c.dayForDay ? ` · ${t.compare.sameDay}` : ""}
-          {frame.quality.state === "unavailable" ? ` · ${t.compare.unavailable} (${frame.quality.reason === "no-history" ? t.compare.noHistory : t.compare.lowCoverage(formatPercent(frame.quality.coverage ?? 0, locale))})` : frame.quality.state === "unverified" ? ` · ${t.compare.unverified}` : ""}
+          {frame.quality.state === "unavailable"
+            ? ` · ${t.compare.unavailable} (${frame.quality.reason === "no-history" ? t.compare.noHistory : frame.quality.reason === "coverage-current" ? t.compare.lowCoverageCurrent(formatPercent(frame.quality.coverage.current ?? 0, locale)) : t.compare.lowCoverage(formatPercent(frame.quality.coverage.compared ?? 0, locale))})`
+            : frame.quality.state === "unverified"
+              ? ` · ${t.compare.unverified}`
+              : frame.quality.state === "limited"
+                ? ` · ${t.compare.limited} (${t.compare.gaps(frame.quality.gaps.pendingLines, frame.quality.gaps.unreconciled !== 0)})`
+                : ""}
+          {frame.quality.coverage.current !== null || frame.quality.coverage.compared !== null
+            ? ` · ${t.compare.coveragePair(frame.quality.coverage.current === null ? "—" : formatPercent(frame.quality.coverage.current, locale), frame.quality.coverage.compared === null ? "—" : formatPercent(frame.quality.coverage.compared, locale))}`
+            : ""}
         </span>
       ) : null}
       <span className="ex-subtle" title={t.bar.perspectiveHelp[frame.query.perspective]} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>

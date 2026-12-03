@@ -1078,7 +1078,7 @@ export async function coverageInputs(db: Executor, ctx: Ctx) {
     db.select().from(coveragePeriods).where(and(eq(coveragePeriods.ownerId, ctx.ownerId), eq(coveragePeriods.active, true))),
   ]);
   return {
-    requirements: reqs.map((r) => ({ key: r.sourceKey, from: r.from, to: r.to })),
+    requirements: reqs.map((r) => ({ key: r.sourceKey, from: r.from, to: r.to, startConfirmed: r.startConfirmed })),
     periods: ps.map((p) => ({ key: p.sourceKey, from: p.from, to: p.to })),
   };
 }
@@ -1094,6 +1094,15 @@ export async function pendingLines(db: Executor, ctx: Ctx) {
     .from(statementLines)
     .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later")))
     .groupBy(sql`to_char(${statementLines.date}, 'YYYY-MM')`, statementLines.sourceKey);
+}
+
+/** Applied statement lines still « later » dated within a range (reconciliation completeness of a period). */
+export async function pendingLinesBetween(db: Executor, ctx: Ctx, from: IsoDate, to: IsoDate): Promise<number> {
+  const [r] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(statementLines)
+    .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later"), gte(statementLines.date, from), lte(statementLines.date, to)));
+  return r?.n ?? 0;
 }
 
 async function ownSource(db: Executor, ctx: Ctx, sourceKey: string) {
@@ -1117,12 +1126,43 @@ export async function requireStatements(db: FinDb, ctx: Ctx, sourceKey: string, 
     const open = existing.find((r) => r.to === null);
     if (open) {
       // the current requirement starts on another day (an explicit, audited choice)
-      await tx.update(statementRequirements).set({ from }).where(eq(statementRequirements.id, open.id));
-      await audit(tx, ctx, { entity: "statement_requirement", entityId: open.id, action: "update", before: { from: open.from }, after: { from } });
+      await tx.update(statementRequirements).set({ from, startConfirmed: true }).where(eq(statementRequirements.id, open.id));
+      await audit(tx, ctx, { entity: "statement_requirement", entityId: open.id, action: "update", before: { from: open.from, startConfirmed: open.startConfirmed }, after: { from, startConfirmed: true } });
       return;
     }
     const [row] = await tx.insert(statementRequirements).values({ ownerId: ctx.ownerId, sourceKey, from }).returning();
     await audit(tx, ctx, { entity: "statement_requirement", entityId: row!.id, action: "create", after: { sourceKey, from } });
+  });
+}
+
+/**
+ * An earlier, closed requirement period declared explicitly (statements were
+ * required from `from` to `to`, before the source's first known period).
+ * Never overlapping an existing period; history otherwise unchanged.
+ */
+export async function declarePastRequirement(db: FinDb, ctx: Ctx, sourceKey: string, from: IsoDate, to: IsoDate) {
+  if (from > to) throw new ServiceError("invalid", "range");
+  await inTransaction(db, async (tx) => {
+    await ownSource(tx, ctx, sourceKey);
+    const existing = await tx.select().from(statementRequirements).where(and(eq(statementRequirements.ownerId, ctx.ownerId), eq(statementRequirements.sourceKey, sourceKey))).for("update");
+    if (existing.some((r) => r.from <= to && (r.to === null || r.to >= from))) throw new ServiceError("invalid", "overlap");
+    const [row] = await tx.insert(statementRequirements).values({ ownerId: ctx.ownerId, sourceKey, from, to, startConfirmed: true }).returning();
+    await audit(tx, ctx, { entity: "statement_requirement", entityId: row!.id, action: "create", after: { sourceKey, from, to } });
+  });
+}
+
+/**
+ * The user confirms that statements were not required before the first
+ * requirement's start (the day the source was added): earlier days become
+ * « not applicable » instead of « undetermined » (D-021).
+ */
+export async function confirmRequirementStart(db: FinDb, ctx: Ctx, sourceKey: string) {
+  await inTransaction(db, async (tx) => {
+    await ownSource(tx, ctx, sourceKey);
+    const [first] = await tx.select().from(statementRequirements).where(and(eq(statementRequirements.ownerId, ctx.ownerId), eq(statementRequirements.sourceKey, sourceKey))).orderBy(asc(statementRequirements.from)).limit(1).for("update");
+    if (!first) throw new ServiceError("not-found", "requirement");
+    await tx.update(statementRequirements).set({ startConfirmed: true }).where(eq(statementRequirements.id, first.id));
+    await audit(tx, ctx, { entity: "statement_requirement", entityId: first.id, action: "confirm-start", before: { startConfirmed: first.startConfirmed }, after: { startConfirmed: true } });
   });
 }
 
