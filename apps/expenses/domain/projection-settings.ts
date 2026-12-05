@@ -27,7 +27,8 @@ export const projectionSettingsSchema = z
     scenario: z.enum(SCENARIOS).default("realistic"),
     /** avg3 / avg6: average of the last 3 / 6 complete months; med3: median of the last 3. */
     method: z.enum(["avg3", "avg6", "med3"]).default("avg3"),
-    excludeOneOff: z.boolean().default(true),
+    /** Off by default (D-022): no ordinary expense is left out on its amount alone unless the user asks. */
+    excludeOneOff: z.boolean().default(false),
     oneOffThreshold: z.int().min(0).max(100_000_000).default(50_000),
     variable: byScenario(-8, 0, 12),
     incomeGrowth: byScenario(2, 0, -5),

@@ -267,6 +267,8 @@ export const commitments = fin.table(
     initialPrincipal: bigint("initial_principal", { mode: "number" }),
     /** Loans: current monthly payment declared by the lender. */
     monthlyPayment: bigint("monthly_payment", { mode: "number" }),
+    /** Loans / debts: the configured day of the month the payment is debited (1–31, clamped); null = unknown. */
+    paymentDay: smallint("payment_day"),
     /** Account the commitment is paid from / into (optional). */
     accountId: uuid("account_id"),
     /** Agreed plan, free text (« 500 ₪ le 1er »): a reminder, never computed. */
@@ -279,6 +281,7 @@ export const commitments = fin.table(
     check("commitments_principal_ck", sql`(${t.initialPrincipal} IS NULL OR ${t.initialPrincipal} > 0) AND (${t.monthlyPayment} IS NULL OR ${t.monthlyPayment} > 0)`),
     check("commitments_name_ck", sql`char_length(${t.name}) BETWEEN 1 AND 120`),
     unique("commitments_owner_id_type_uq").on(t.ownerId, t.id, t.type),
+    check("commitments_payment_day_ck", sql`${t.paymentDay} IS NULL OR ${t.paymentDay} BETWEEN 1 AND 31`),
     check("commitments_type_ck", sql`${t.type} IN ('loan','debt','receivable','installment')`),
     check("commitments_dates_ck", sql`${t.expectedEndDate} IS NULL OR ${t.startDate} IS NULL OR ${t.expectedEndDate} >= ${t.startDate}`),
     index("commitments_owner_idx").on(t.ownerId),

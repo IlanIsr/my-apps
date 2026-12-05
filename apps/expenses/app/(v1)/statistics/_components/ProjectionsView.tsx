@@ -135,7 +135,8 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
               {row(p.rows.receivables, (r) => r.receivables, { est: false, skipZero: true })}
               {row(p.rows.other, (r) => r.other, { est: false, skipZero: true })}
               {row(p.rows.net, (r) => r.net, { strong: true })}
-              {row(p.rows.liquidity, (r) => r.liquidityEnd, { strong: true })}
+              {row(result.start.complete === null ? p.rows.knownLiquidity : p.rows.liquidity, (r) => r.liquidityEnd, { strong: true })}
+              {result.exposure.items.some((x) => x.cash !== null) ? row(p.rows.ifSettled, (r) => r.liquidityIfSettled) : null}
               <tr>
                 <td>{p.rows.low}</td>
                 {result.rows.map((r) => (
@@ -163,8 +164,36 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
               {row(p.rows.potential, (r) => r.accounting.potentialSavings, { strong: true })}
             </tbody>
           </table>
+          <p className="ex-subtle" style={{ fontSize: 12 }}>{p.partialNote}</p>
         </div>
       </section>
+
+      {result.exposure.count ? (
+        <section className="ex-card" data-testid="projection-exposure">
+          <div className="ex-card__head">
+            <span className="ex-card__title">{p.exposure.title}</span>
+          </div>
+          <div className="ex-card__body ex-stack" style={{ gap: 6 }}>
+            <span className="ex-help">{p.exposure.help}</span>
+            <div className="ov-list">
+              {result.exposure.items.map((x) => (
+                <Link key={x.id} href={x.href} className="ov-li ov-li--warn">
+                  <span className="ov-li__date">{day(x.dueDate)}</span>
+                  <span className="ov-li__main">
+                    <span className="ov-li__t">{x.name}</span>
+                  </span>
+                  {x.cash === null ? <span className="ex-subtle">{p.exposure.unknownCash}</span> : <Amount value={x.cash} t={figure} direction={x.cash > 0 ? "in" : undefined} />}
+                </Link>
+              ))}
+            </div>
+            {result.exposure.items.some((x) => x.cash !== null) ? (
+              <Fill text={p.exposure.impact}>
+                <Amount value={result.exposure.calculable} t={figure} sign="always" />
+              </Fill>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       <div className="ex-dash">
         <section className="ex-card ex-span-2">
@@ -285,15 +314,25 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                 ))}
               </tbody>
             </table>
-            <p className="ex-subtle" style={{ fontSize: 12 }}>
-              {result.start.amount === null ? p.rows.unknown : null}
+            <div className="ex-stack" style={{ gap: 4, fontSize: 12 }} data-testid="projection-start">
               {result.start.amount !== null ? (
-                <Fill text={p.start.total}>
-                  <Amount value={result.start.amount} t={figure} whole />
+                <b>
+                  <Fill text={(x) => p.start.known(x, result.start.accounts.length)}>
+                    <Amount value={result.start.amount} t={figure} whole />
+                  </Fill>
+                </b>
+              ) : (
+                <span>{p.rows.unknown}</span>
+              )}
+              {result.start.undeclared.length ? (
+                <span style={{ color: "var(--warning)" }}>{p.start.completeUnknown(result.start.undeclared.length)}</span>
+              ) : result.start.complete !== null ? (
+                <Fill text={p.start.complete}>
+                  <Amount value={result.start.complete} t={figure} whole />
                 </Fill>
-              ) : null}{" "}
-              {p.start.note}
-            </p>
+              ) : null}
+              <span className="ex-subtle">{p.start.note}</span>
+            </div>
           </div>
         </section>
 
@@ -388,7 +427,25 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                 p.assumptions.oneOffOff
               )}
             </span>
+            {result.assumptions.variable.source === "budget" ? <span className="ex-help">{p.budgetNet}</span> : null}
+            {result.assumptions.variable.oneOffItems?.length ? (
+              <span>
+                <Fill text={(x) => p.oneOffs(result.assumptions.variable.oneOffItems!.length, x)}>
+                  <Amount value={result.assumptions.variable.oneOffItems.reduce((a, x) => a + x.amount, 0)} t={figure} whole />
+                </Fill>{" "}
+                {result.assumptions.variable.oneOffItems.slice(0, 5).map((x) => (
+                  <Link key={x.txId} href={`/transactions?tx=${x.txId}`} style={{ marginInlineEnd: 6 }}>
+                    {day(x.date)}
+                  </Link>
+                ))}
+              </span>
+            ) : null}
             <span className="ex-help">{p.assumptions.fixed}</span>
+            <ul style={{ margin: 0, paddingInlineStart: 18 }} className="ex-help" data-testid="projection-limitations">
+              {result.assumptions.limitations.map((l) => (
+                <li key={l}>{p.limitations[l]}</li>
+              ))}
+            </ul>
             <Link className="ex-btn ex-btn--link" href="/settings/projections">
               {p.settings}
             </Link>
@@ -413,7 +470,9 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                           ? p.missing["estimated-amounts"](m.count)
                           : m.kind === "undated" || m.kind === "probable" || m.kind === "awaiting"
                             ? p.missing[m.kind](m.count)
-                            : p.missing["irregular-income"]}
+                            : m.kind === "assumed-payment-day"
+                              ? p.missing["assumed-payment-day"](m.name)
+                              : p.missing["irregular-income"]}
                 </li>
               ))}
             </ul>

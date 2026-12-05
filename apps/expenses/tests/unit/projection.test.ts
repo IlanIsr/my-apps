@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { PROJECTION_DEFAULTS, type ProjectionSettings } from "@/domain/projection-settings";
-import { type Flow, type ProjectionInput, project, projectionMonths } from "@/domain/projection/engine";
+import { type Flow, type ProjectionInput, applyLoanInterest, project, projectionMonths } from "@/domain/projection/engine";
 import { variableBase } from "@/domain/projection/history";
 
 const settings: ProjectionSettings = PROJECTION_DEFAULTS;
@@ -126,12 +126,15 @@ describe("scenarios adjust estimates only", () => {
 
 describe("history estimate (usable coverage, fallbacks, refunds)", () => {
   const m = (month: string, variable: number, usable = true, oneOffs = 0) => ({ month, variable, usable, oneOffs });
-  it("avg3 / avg6 / med3 on usable months only; one-offs excluded; refunds and negative months counted, the estimate never negative", () => {
+  it("avg3 / avg6 / med3 on usable months only; one-offs kept unless the user turns the assumption on; refunds and negative months counted, the estimate never negative", () => {
     const h = [m("2026-10", 300000, true, 100000), m("2026-09", 200000), m("2026-08", 900000, false), m("2026-07", 100000), m("2026-06", -50000)];
-    expect(variableBase(h, settings, null)).toMatchObject({ monthly: 166667, source: "history", months: ["2026-10", "2026-09", "2026-07"], oneOffsExcluded: 100000 });
-    expect(variableBase(h, { ...settings, method: "med3" }, null).monthly).toBe(200000);
-    expect(variableBase(h, { ...settings, method: "avg6" }, null).monthly).toBe(Math.round((300000 + 200000 + 100000 - 50000 - 100000) / 4));
-    expect(variableBase(h, { ...settings, excludeOneOff: false }, null).monthly).toBe(Math.round((300000 + 200000 + 100000) / 3));
+    // off by default (D-022): nothing left out on its amount alone
+    expect(settings.excludeOneOff).toBe(false);
+    expect(variableBase(h, settings, null)).toMatchObject({ monthly: 200000, source: "history", months: ["2026-10", "2026-09", "2026-07"], oneOffsExcluded: 0 });
+    const on = { ...settings, excludeOneOff: true };
+    expect(variableBase(h, on, null)).toMatchObject({ monthly: 166667, oneOffsExcluded: 100000 });
+    expect(variableBase(h, { ...on, method: "med3" }, null).monthly).toBe(200000);
+    expect(variableBase(h, { ...on, method: "avg6" }, null).monthly).toBe(Math.round((300000 + 200000 + 100000 - 50000 - 100000) / 4));
     expect(variableBase([m("2026-10", -80000), m("2026-09", -20000)], settings, null).monthly).toBe(0);
   });
 
@@ -170,3 +173,47 @@ describe("commitments: completion and debt path", () => {
     expect(r.rows[3]!.loans).toBe(0);
   });
 });
+
+describe("D-022 clarifications", () => {
+  it("known liquidity vs complete total: an undeclared account leaves the total unknown, never 0", () => {
+    const r = project(input({ undeclared: [{ accountId: "j", name: "Joint" }] }));
+    expect(r.start).toMatchObject({ amount: 500000, complete: null });
+    expect(project(input()).start).toMatchObject({ amount: 500000, complete: 500000 });
+  });
+
+  it("overdue planned operations stay visible as exposure, with their impact when calculable", () => {
+    const r = project(
+      input({
+        awaiting: {
+          count: 2,
+          amount: 650000,
+          items: [
+            { id: "a", name: "Loyer", dueDate: "2026-11-01", cash: -600000, href: "/transactions/planned" },
+            { id: "b", name: "Gaz", dueDate: "2026-11-05", cash: null, href: "/transactions/planned" },
+          ],
+        },
+      }),
+    );
+    expect(r.exposure).toMatchObject({ count: 2, calculable: -600000, uncalculable: 1 });
+    expect(r.rows[1]!.liquidityIfSettled).toBe(r.rows[1]!.liquidityEnd! - 600000);
+    expect(r.reliability).toBe("reduced");
+    expect(r.missing).toContainEqual({ kind: "awaiting", count: 2, amount: 650000 });
+  });
+
+  it("budget fallback per month (already net of planned expenses) is used as is, adjusted only by the scenario", () => {
+    const v = { ...input().variable, source: "budget" as const, monthly: 100000, byMonth: { "2026-11": 20000, "2026-12": 100000, "2027-01": 60000, "2027-02": 100000 } };
+    const r = project(input({ variable: v }));
+    expect(r.rows.map((x) => x.variable)).toEqual([20000, 100000, 60000, 100000]);
+    expect(project(input({ variable: v }), "conservative").rows[2]!.variable).toBe(67200);
+  });
+
+  it("interest on the projected remaining principal at each payment; planned payments only, recorded splits kept", () => {
+    const flows = ["2026-12-10", "2027-01-10", "2027-02-10"].map((d) => flow({ id: `L${d}`, kind: "loan", date: d, amount: -100000, origin: "commitment", commitmentId: "L", accounting: { income: 0, expense: 0 } }));
+    const recorded = flow({ id: "rec", kind: "loan", date: "2026-11-25", amount: -100000, origin: "settlement", commitmentId: "L", accounting: { income: 0, expense: 7777 } });
+    const out = applyLoanInterest([...flows, recorded], [{ id: "L", name: "L", type: "loan", endDate: null, monthly: 100000, outstanding: 1000000, rateAt: () => 1, interestOf: (o) => Math.round(o / 100) }]);
+    // recorded 25 Nov: 1 000 000 − (100 000 − 10 000) = 910 000; then 9 100, 8 191, 7 273 on the remaining principal
+    expect(out.find((f) => f.id === "rec")!.accounting).toEqual({ income: 0, expense: 7777 });
+    expect(flows.map((f) => out.find((x) => x.id === f.id)!.accounting!.expense)).toEqual([9100, 8191, 7273]);
+  });
+});
+

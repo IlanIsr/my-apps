@@ -55,6 +55,8 @@ export interface Flow {
   accounting: { income: Agorot; expense: Agorot } | null;
   /** Loan / debt this payment reduces, with its principal part when known. */
   commitmentId?: string | null;
+  /** Expense categories of a planned or future-dated expense (budget fallback netting, D-022). */
+  categories?: { categoryId: string | null; amount: Agorot }[];
   label: string;
 }
 
@@ -97,11 +99,26 @@ export interface ProjectionInput {
   undated: { count: number; amount: Agorot };
   /** Planned occurrences that may already be entered (probable match): left out to avoid double counting, listed. */
   probable: { count: number; amount: Agorot };
-  /** Past occurrences still awaiting confirmation: not placed on a date, listed. */
-  awaiting?: { count: number; amount: Agorot };
+  /**
+   * Past occurrences still awaiting confirmation: not placed on a date, kept
+   * visible as unresolved exposure (D-022). `cash` = the signed movement on a
+   * liquid account when calculable, else null.
+   */
+  awaiting?: { count: number; amount: Agorot; items?: ExposureItem[] };
+  /** Commitments whose payment day is assumed (their start's anniversary — no payment day configured). */
+  assumedPaymentDays?: { id: string; name: string }[];
   commitments: CommitmentInfo[];
   /** Freshness thresholds (days). */
   thresholds: { attentionDays: number; unreliableDays: number };
+}
+
+export interface ExposureItem {
+  id: string;
+  name: string;
+  dueDate: IsoDate;
+  /** Signed cash on a liquid account (+ in, − out), or null when its account or amount is not known. */
+  cash: Agorot | null;
+  href: string;
 }
 
 export interface MonthRow {
@@ -122,9 +139,14 @@ export interface MonthRow {
   net: Agorot | null;
   /** Net of the known and estimated dated movements only (without variable expenses). */
   datedNet: Agorot;
-  /** Liquidity at the month's end (null when the start or the variable estimate is unknown). */
+  /**
+   * Known liquidity at the month's end (declared accounts only — see
+   * `start.complete`); null when the start or the variable estimate is unknown.
+   */
   liquidityEnd: Agorot | null;
-  /** Lowest daily balance of the month and its day. */
+  /** The same if every calculable overdue planned operation were settled now (exposure), else null. */
+  liquidityIfSettled: Agorot | null;
+  /** Estimated lowest daily balance of the month and its day (uniform daily variable expenses, V1). */
   low: { amount: Agorot; date: IsoDate } | null;
   /** Days with a negative projected balance, as ranges. */
   negative: { from: IsoDate; to: IsoDate }[];
@@ -145,13 +167,19 @@ export type MissingInput =
   | { kind: "undated"; count: number; amount: Agorot }
   | { kind: "probable"; count: number; amount: Agorot }
   | { kind: "awaiting"; count: number; amount: Agorot }
+  | { kind: "assumed-payment-day"; name: string }
   | { kind: "irregular-income" };
 
 export interface ProjectionResult {
   today: IsoDate;
   scenario: Scenario;
   horizon: number;
-  start: { amount: Agorot | null; accounts: StartAccount[]; undeclared: { accountId: string; name: string }[] };
+  /**
+   * `amount` = known liquidity (the declared accounts' estimates); `complete`
+   * = total liquidity, known only when every liquid account is declared —
+   * a missing account never counts as 0 (D-022).
+   */
+  start: { amount: Agorot | null; complete: Agorot | null; accounts: StartAccount[]; undeclared: { accountId: string; name: string }[] };
   rows: MonthRow[];
   /** Month-end liquidity of each scenario (the chart's three lines). */
   scenarios: Record<Scenario, (Agorot | null)[]>;
@@ -163,6 +191,8 @@ export interface ProjectionResult {
   reliability: Reliability;
   /** First day with a negative projected balance, if any. */
   firstNegative: IsoDate | null;
+  /** Overdue planned operations awaiting confirmation: unresolved exposure, outside the main projection. */
+  exposure: { count: number; calculable: Agorot; uncalculable: number; items: ExposureItem[] };
   assumptions: {
     method: ProjectionSettings["method"];
     variablePct: number;
@@ -170,6 +200,8 @@ export interface ProjectionResult {
     variable: VariableBase;
     excludeOneOff: boolean;
     oneOffThreshold: Agorot;
+    /** V1 simplifications and exclusions, always disclosed (D-022). */
+    limitations: ("uniform-daily" | "immediate-settlement" | "irregular-income" | "envelope-allocations")[];
   };
 }
 
@@ -189,7 +221,18 @@ export function projectionMonths(today: IsoDate, horizon: number): { month: IsoM
 }
 
 /** One scenario's projection. */
+function exposureOf(input: ProjectionInput): ProjectionResult["exposure"] {
+  const items = input.awaiting?.items ?? [];
+  return {
+    count: input.awaiting?.count ?? 0,
+    calculable: items.reduce((s, x) => s + (x.cash ?? 0), 0),
+    uncalculable: items.filter((x) => x.cash === null).length,
+    items,
+  };
+}
+
 function run(input: ProjectionInput, scenario: Scenario) {
+  const exposure = exposureOf(input);
   const varPct = input.settings.variable[scenario];
   const incPct = input.settings.incomeGrowth[scenario];
   const months = projectionMonths(input.today, input.horizon);
@@ -217,7 +260,18 @@ function run(input: ProjectionInput, scenario: Scenario) {
     const ids = (pred: (f: Flow) => boolean) => inMonth.filter(pred).map((f) => f.id);
     const days = dayOfMonth(m.to) - dayOfMonth(m.from) + 1;
     // variable expenses of the month (the remaining days of the current month only), spread by day in exact agorot
-    const monthVariable = variableMonthly === null ? null : m.partial ? mulDiv(variableMonthly, days, daysInMonth(m.month)) : variableMonthly;
+    // budget fallback: per month, already net of what is planned there (and of the current month's spending)
+    const budgetMonth = input.variable.byMonth ? (input.variable.byMonth[m.month] ?? null) : undefined;
+    const monthVariable =
+      budgetMonth !== undefined
+        ? budgetMonth === null
+          ? null
+          : adjust(budgetMonth, varPct)
+        : variableMonthly === null
+          ? null
+          : m.partial
+            ? mulDiv(variableMonthly, days, daysInMonth(m.month))
+            : variableMonthly;
     const perDay = monthVariable === null ? null : largestRemainder(monthVariable, Array.from({ length: days }, () => 1));
     let low: MonthRow["low"] = null;
     const negative: MonthRow["negative"] = [];
@@ -252,6 +306,7 @@ function run(input: ProjectionInput, scenario: Scenario) {
       net: monthVariable === null ? null : datedNet - monthVariable,
       datedNet,
       liquidityEnd: balance === null || perDay === null ? null : balance,
+      liquidityIfSettled: balance === null || perDay === null || !exposure.items.some((x) => x.cash !== null) ? null : balance + exposure.calculable,
       low,
       negative,
       accounting: { income: accIncome, expense: accExpense, potentialSavings: accExpense === null ? null : accIncome - accExpense },
@@ -304,18 +359,31 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
   if (estimated) missing.push({ kind: "estimated-amounts", count: estimated });
   if (input.undated.count) missing.push({ kind: "undated", ...input.undated });
   if (input.probable.count) missing.push({ kind: "probable", ...input.probable });
-  if (input.awaiting?.count) missing.push({ kind: "awaiting", ...input.awaiting });
+  if (input.awaiting?.count) missing.push({ kind: "awaiting", count: input.awaiting.count, amount: input.awaiting.amount });
+  for (const c of input.assumedPaymentDays ?? []) missing.push({ kind: "assumed-payment-day", name: c.name });
   missing.push({ kind: "irregular-income" });
 
   const old = input.start.some((a) => a.freshness.status === "old");
   const reliability: Reliability =
-    main.startAmount === null || input.variable.source === "none" || old ? "unreliable" : input.undeclared.length || input.variable.source === "budget" || input.start.some((a) => a.freshness.status === "attention" || a.reliability !== "complete") || estimated ? "reduced" : "reliable";
+    // the most severe applicable level; every contributing limitation stays listed in `missing`
+    main.startAmount === null || input.variable.source === "none" || old
+      ? "unreliable"
+      : input.undeclared.length ||
+          input.variable.source === "budget" ||
+          input.start.some((a) => a.freshness.status === "attention" || a.reliability !== "complete") ||
+          estimated ||
+          input.awaiting?.count ||
+          input.assumedPaymentDays?.length ||
+          input.undated.count ||
+          input.probable.count
+        ? "reduced"
+        : "reliable";
 
   return {
     today: input.today,
     scenario,
     horizon: input.horizon,
-    start: { amount: main.startAmount, accounts: input.start, undeclared: input.undeclared },
+    start: { amount: main.startAmount, complete: input.undeclared.length ? null : main.startAmount, accounts: input.start, undeclared: input.undeclared },
     rows: main.rows,
     scenarios,
     endings: input.commitments
@@ -326,6 +394,7 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
     missing,
     reliability,
     firstNegative: main.firstNegative,
+    exposure: exposureOf(input),
     assumptions: {
       method: input.settings.method,
       variablePct: main.varPct,
@@ -333,6 +402,36 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
       variable: input.variable,
       excludeOneOff: input.settings.excludeOneOff,
       oneOffThreshold: input.settings.oneOffThreshold,
+      limitations: ["uniform-daily", "immediate-settlement", "irregular-income", "envelope-allocations"],
     },
   };
 }
+
+/**
+ * Loan / debt interest of projected payments (D-022): each payment's interest
+ * is estimated on the **projected remaining principal** at that payment
+ * (outstanding − principal parts of the earlier projected payments), at the
+ * rate in force on its date; its principal part = payment − interest. Sets
+ * the flows' accounting expense (interest) for planned payments; recorded
+ * repayments keep their recorded split. Not an amortization engine: no
+ * schedule is invented, only the payments already projected are split.
+ */
+export function applyLoanInterest(flows: readonly Flow[], commitments: readonly CommitmentInfo[]): Flow[] {
+  const outstanding = new Map(commitments.map((c) => [c.id, c.outstanding]));
+  const sorted = [...flows].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+  const byId = new Map<string, Flow>();
+  for (const f of sorted) {
+    const c = f.commitmentId ? commitments.find((x) => x.id === f.commitmentId) : undefined;
+    if (!c || (f.kind !== "loan" && f.kind !== "debt") || f.amount >= 0) {
+      byId.set(f.id, f);
+      continue;
+    }
+    const o = outstanding.get(c.id) ?? null;
+    const rate = c.rateAt ? c.rateAt(f.date) : null;
+    const interest = o !== null && c.interestOf && rate !== null ? (c.interestOf(o, rate) ?? 0) : 0;
+    if (o !== null) outstanding.set(c.id, Math.max(0, o - Math.max(0, -f.amount - interest)));
+    byId.set(f.id, f.origin === "settlement" ? f : { ...f, accounting: { income: 0, expense: interest } });
+  }
+  return flows.map((f) => byId.get(f.id)!);
+}
+

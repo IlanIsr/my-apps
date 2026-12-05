@@ -23,12 +23,12 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { merchants, transactionSettlements } from "@/db/fin";
 import { budgetLines } from "@/domain/budgets";
 import { effectiveRate, monthlyInterestEstimate } from "@/domain/commitments";
-import { type IsoDate, addDays, addMonthsClamped, compareDates, dayOfMonth, daysInMonth, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
+import { type IsoDate, addDays, compareDates, dayOfMonth, daysInMonth, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import { emptyDraft } from "@/domain/entry";
 import { rangeCoverage } from "@/domain/imports/coverage";
 import { occurrenceMovement, versionAt } from "@/domain/occurrences";
 import type { ProjectionSettings, Scenario } from "@/domain/projection-settings";
-import { type CommitmentInfo, type Flow, type FlowKind, type ProjectionInput, project } from "@/domain/projection/engine";
+import { type CommitmentInfo, type Flow, type FlowKind, type ProjectionInput, applyLoanInterest, project, projectionMonths } from "@/domain/projection/engine";
 import { type HistoryMonth, variableBase } from "@/domain/projection/history";
 import { sufficientCoverage, trackingOf } from "@/domain/stats/quality";
 
@@ -125,6 +125,7 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
         origin: "settlement",
         accounting: future ? { income: t.kind === "income" ? t.amount : 0, expense: t.kind === "expense" && t.funding === "personal" ? t.amount : t.kind === "repayment" ? (t.interest ?? 0) + (t.fees ?? 0) : 0 } : null,
         commitmentId: t.kind === "repayment" ? t.commitmentId : null,
+        categories: future && t.kind === "expense" && t.funding === "personal" ? v.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount })) : undefined,
         label: (t.merchantId ? merchantNames.get(t.merchantId) : null) ?? t.counterparty ?? "",
       },
       `/transactions?tx=${t.id}`,
@@ -145,11 +146,6 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
   const entered = await likelyEnteredOccurrences(db, ctx, upcoming);
   const probable = upcoming.filter((o) => entered.has(`${o.ruleId}:${o.dueDate}`));
   const awaiting = planned(rules, today, today, today).filter((o) => o.state === "awaiting");
-  const outstanding = new Map(commitments.map((c) => [c.id, c.outstanding.amount]));
-  const rateOf = (cid: string | null, d: IsoDate) => {
-    const c = commitments.find((x) => x.id === cid);
-    return c && c.type === "loan" ? effectiveRate(c.terms, references, d).rate : null;
-  };
   let unassigned = 0;
   let unassignedAmount = 0;
   for (const o of upcoming) {
@@ -164,7 +160,6 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
     }
     if (!liquid.has(m.accountId)) continue;
     const kind: FlowKind = o.kind === "income" ? "income" : o.kind === "loan_pay" ? "loan" : o.kind === "debt_pay" ? "debt" : o.kind === "recv_pay" ? "receivable" : "fixed";
-    const interest = (o.kind === "loan_pay" || o.kind === "debt_pay") && o.commitmentId ? (monthlyInterestEstimate(outstanding.get(o.commitmentId) ?? 0, rateOf(o.commitmentId, o.date)) ?? 0) : 0;
     add(
       {
         id: `occ:${o.ruleId}:${o.dueDate}`,
@@ -173,23 +168,30 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
         amount: m.amount,
         certainty: o.amountKnown ? "known" : "estimated",
         origin: "occurrence",
-        accounting: { income: o.kind === "income" ? o.amount : 0, expense: o.kind === "expense" ? o.amount : interest },
+        // loan / debt interest is set below on the projected remaining principal (applyLoanInterest)
+        accounting: { income: o.kind === "income" ? o.amount : 0, expense: o.kind === "expense" ? o.amount : 0 },
         commitmentId: o.commitmentId,
+        categories: o.kind === "expense" ? [{ categoryId: o.categoryId, amount: o.amount }] : undefined,
         label: o.ruleName,
       },
       `/settings/recurring/${o.ruleId}`,
     );
   }
 
-  // ── loan / debt payments without a recurring rule: from the commitment's monthly payment, until its end
+  // ── loan / debt payments without a recurring rule: on the configured payment day (D-022), else the start's
+  //    anniversary as an explicitly identified assumption; until the expected end
   const paidByRule = new Set(rules.filter((r) => !r.rule.archived && !r.rule.disabled).map((r) => r.rule.versions[versionAt(r.rule.versions, today)]?.commitmentId).filter(Boolean));
+  const assumedPaymentDays: { id: string; name: string }[] = [];
   for (const c of commitments) {
     if (c.archived || c.closed || (c.type !== "loan" && c.type !== "debt") || !c.monthlyPayment || paidByRule.has(c.id) || !c.accountId || !liquid.has(c.accountId)) continue;
-    const anchor = c.startDate ?? today;
-    // each payment on the anchor's day, clamped per month (31 → 28 Feb → 31 Mar), never drifting
-    let k = Math.max(0, monthsFrom(anchor, today));
-    if (compareDates(addMonthsClamped(anchor, k), today) <= 0) k++;
-    for (let d = addMonthsClamped(anchor, k); compareDates(d, end) <= 0 && (!c.expectedEndDate || compareDates(d, c.expectedEndDate) <= 0); k++, d = addMonthsClamped(anchor, k)) {
+    const day = c.paymentDay ?? (c.startDate ? dayOfMonth(c.startDate) : null);
+    if (c.paymentDay === null) assumedPaymentDays.push({ id: c.id, name: c.name });
+    if (day === null) continue;
+    for (let k = 0; ; k++) {
+      const m = shiftMonth(cur, k);
+      const d = `${m}-${String(Math.min(day, daysInMonth(m))).padStart(2, "0")}`;
+      if (compareDates(d, end) > 0 || (c.expectedEndDate && compareDates(d, c.expectedEndDate) > 0)) break;
+      if (compareDates(d, today) <= 0) continue;
       add(
         {
           id: `cm:${c.id}:${d}`,
@@ -198,7 +200,7 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
           amount: -c.monthlyPayment,
           certainty: "known",
           origin: "commitment",
-          accounting: { income: 0, expense: monthlyInterestEstimate(c.outstanding.amount ?? 0, rateOf(c.id, d)) ?? 0 },
+          accounting: { income: 0, expense: 0 },
           commitmentId: c.id,
           label: c.name,
         },
@@ -230,7 +232,31 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
   const tree = await categoryTree(db, ctx);
   const lines = defs.length ? budgetLines(defs, tree.rows.map((c) => ({ id: c.id, parentId: c.parentId })), cur, new Map()).filter((l) => !l.parentBudgetId) : [];
   const curFacts = facts.filter((f) => monthOf(f.purchaseDate) === cur && compareDates(f.purchaseDate, today) <= 0);
-  const variable = variableBase(history, settings, lines.length ? lines.reduce((s, l) => s + l.amount, 0) : null, { variable: curFacts.reduce((s, f) => s + f.amount, 0), elapsedDays: dayOfMonth(today), days: daysInMonth(cur) });
+  const base = variableBase(history, settings, lines.length ? lines.reduce((s, l) => s + l.amount, 0) : null, { variable: curFacts.reduce((s, f) => s + f.amount, 0), elapsedDays: dayOfMonth(today), days: daysInMonth(cur) });
+  // one-offs left out (only when the user turned the assumption on): listed, never silent
+  const usedMonths = new Set(base.months);
+  const oneOffItems = settings.excludeOneOff
+    ? [...new Set(facts.filter((f) => usedMonths.has(monthOf(f.purchaseDate)) && f.kind === "expense" && (totals.get(f.txId)?.amount ?? 0) > settings.oneOffThreshold).map((f) => f.txId))].map((id) => ({
+        txId: id,
+        date: totals.get(id)!.date,
+        amount: totals.get(id)!.amount,
+      }))
+    : [];
+  // budget fallback per month, net of what is already planned or spent in the budgets' categories (never counted twice)
+  const childrenOf = (id: string) => [id, ...tree.rows.filter((c) => c.parentId === id).map((c) => c.id)];
+  const spentNow = (ids: string[]) => facts.filter((f) => monthOf(f.purchaseDate) === cur && compareDates(f.purchaseDate, today) <= 0 && f.categoryId && ids.includes(f.categoryId)).reduce((a, f) => a + f.amount, 0);
+  const plannedIn = (m: string, ids: string[]) =>
+    flows.filter((f) => monthOf(f.date) === m && f.categories).reduce((a, f) => a + f.categories!.filter((c) => c.categoryId && ids.includes(c.categoryId)).reduce((x, c) => x + c.amount, 0), 0);
+  const byMonth: Record<string, number> | null =
+    base.source === "budget"
+      ? Object.fromEntries(
+          projectionMonths(today, settings.horizon).map((r) => {
+            const ls = budgetLines(defs, tree.rows.map((c) => ({ id: c.id, parentId: c.parentId })), r.month, new Map()).filter((l) => !l.parentBudgetId);
+            return [r.month, ls.reduce((a, l) => a + Math.max(0, l.amount - (r.partial ? spentNow(childrenOf(l.categoryId)) : 0) - plannedIn(r.month, childrenOf(l.categoryId))), 0)];
+          }),
+        )
+      : null;
+  const variable = { ...base, byMonth, oneOffItems, monthly: byMonth ? (byMonth[shiftMonth(cur, 1)] ?? base.monthly) : base.monthly };
 
   // the current month's recognised income and expenses so far (accounting view)
   const allCur = factsOfLedger(histLedger).filter((f) => monthOf(f.purchaseDate) === cur && compareDates(f.purchaseDate, today) <= 0);
@@ -252,6 +278,12 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
       interestOf: monthlyInterestEstimate,
     }));
 
+  // overdue planned operations: unresolved exposure, outside the projection, with their cash when calculable
+  const exposureItems = awaiting.map((o) => {
+    const r = rules.find((x) => x.row.id === o.ruleId)!;
+    const m = occurrenceMovement(r.rule.versions[o.version]!, o.date, o.amount, payCtx);
+    return { id: `occ:${o.ruleId}:${o.dueDate}`, name: o.ruleName, dueDate: o.dueDate, cash: m && liquid.has(m.accountId) ? m.amount : null, href: "/transactions/planned" };
+  });
   const sumAmount = (os: typeof upcoming) => os.reduce((s, o) => s + o.amount, 0);
   return {
     settings,
@@ -262,21 +294,17 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
       settings,
       start,
       undeclared,
-      flows: flows.sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)),
+      flows: applyLoanInterest(flows, commitmentInfo).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)),
       variable,
       currentMonth,
       undated: { count: (und?.n ?? 0) + unassigned, amount: Number(und?.s ?? 0) + unassignedAmount },
       probable: { count: probable.length, amount: sumAmount(probable) },
-      awaiting: { count: awaiting.length, amount: sumAmount(awaiting) },
+      awaiting: { count: awaiting.length, amount: sumAmount(awaiting), items: exposureItems },
+      assumedPaymentDays,
       commitments: commitmentInfo,
       thresholds,
     },
   };
-}
-
-/** Whole months between two dates' months. */
-function monthsFrom(a: IsoDate, b: IsoDate): number {
-  return (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
 }
 
 /** The projection of the owner's data for a reference date (pure engine over the assembled input). */

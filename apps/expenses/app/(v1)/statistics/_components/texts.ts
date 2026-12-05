@@ -350,7 +350,15 @@ export interface StatsTexts {
       total: (x: string) => string;
       note: string;
       undeclared: string;
+      known: (x: string, n: number) => string;
+      completeUnknown: (n: number) => string;
+      complete: (x: string) => string;
     };
+    partialNote: string;
+    exposure: { title: string; none: string; help: string; impact: (x: string) => string; unknownCash: string };
+    limitations: Record<"uniform-daily" | "immediate-settlement" | "irregular-income" | "envelope-allocations", string>;
+    oneOffs: (n: number, x: string) => string;
+    budgetNet: string;
     reliability: Record<"reliable" | "reduced" | "unreliable", string>;
     reliabilityHelp: Record<"reliable" | "reduced" | "unreliable", string>;
     rows: {
@@ -366,6 +374,8 @@ export interface StatsTexts {
       other: string;
       net: string;
       liquidity: string;
+      knownLiquidity: string;
+      ifSettled: string;
       low: string;
       accounting: string;
       accIncome: string;
@@ -391,6 +401,7 @@ export interface StatsTexts {
       undated: (n: number) => string;
       probable: (n: number) => string;
       awaiting: (n: number) => string;
+      "assumed-payment-day": (name: string) => string;
       "irregular-income": string;
     };
     assumptions: {

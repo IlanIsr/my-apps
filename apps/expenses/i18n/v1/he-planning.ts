@@ -338,6 +338,8 @@ export const hePlanning = {
         outstandingDate: "תאריך היתרה",
         outstandingSource: "מקור",
         outstandingHelp: "קרן הייחוס שנותרה: Expenses לא מחשב לוח סילוקין.",
+        paymentDay: "יום החיוב",
+        paymentDayHelp: "היום בחודש שבו מחויב התשלום (1–31). בלעדיו התחזיות מניחות את יום תחילת ההלוואה ומציינות זאת.",
         required: "חובה",
         editInfo: "החזרים שכבר נרשמו לא משתנים. התחזיות משתמשות בערכים החדשים.",
         save: "שמירה",

@@ -389,6 +389,7 @@ export interface LoanEditable {
   counterparty: string | null;
   initialPrincipal: number | null;
   monthlyPayment: number | null;
+  paymentDay: number | null;
   startDate: string | null;
   expectedEndDate: string | null;
   accountId: string | null;
@@ -404,6 +405,7 @@ export function LoanFormButton({ loan, x }: { loan?: LoanEditable; x: Ctx }) {
     lender: loan?.counterparty ?? "",
     initial: loan?.initialPrincipal ? fmtInput(loan.initialPrincipal) : "",
     monthly: loan?.monthlyPayment ? fmtInput(loan.monthlyPayment) : "",
+    day: loan?.paymentDay ? String(loan.paymentDay) : "",
     start: loan?.startDate ?? "",
     end: loan?.expectedEndDate ?? "",
     account: loan?.accountId ?? "",
@@ -421,6 +423,8 @@ export function LoanFormButton({ loan, x }: { loan?: LoanEditable; x: Ctx }) {
   const initial = f.initial.trim() ? agorotOf(f.initial) : null;
   const monthly = f.monthly.trim() ? agorotOf(f.monthly) : null;
   const endErr = f.start && f.end && f.end < f.start;
+  const day = f.day.trim() ? Number(f.day) : null;
+  const dayErr = day !== null && (!Number.isInteger(day) || day < 1 || day > 31);
   const close = () => {
     setOpen(false);
     setTried(false);
@@ -428,12 +432,13 @@ export function LoanFormButton({ loan, x }: { loan?: LoanEditable; x: Ctx }) {
   };
   const save = async () => {
     setTried(true);
-    if (!f.name.trim() || !f.lender.trim() || endErr) return;
+    if (!f.name.trim() || !f.lender.trim() || endErr || dayErr) return;
     if ((f.initial.trim() && initial === null) || (f.monthly.trim() && monthly === null)) return;
     const common = {
       name: f.name.trim(),
       initialPrincipal: initial,
       monthlyPayment: monthly,
+      paymentDay: day,
       startDate: f.start || null,
       expectedEndDate: f.end || null,
       accountId: f.account || null,
@@ -476,6 +481,9 @@ export function LoanFormButton({ loan, x }: { loan?: LoanEditable; x: Ctx }) {
           </Field>
           <Field label={k.monthly} optional={x.c.optional}>
             <MoneyInput value={f.monthly} onChange={(v) => setF({ ...f, monthly: v })} label={k.monthly} invalid={tried && !!f.monthly.trim() && monthly === null} />
+          </Field>
+          <Field label={k.paymentDay} help={k.paymentDayHelp} optional={x.c.optional} error={tried && dayErr ? t.dialogs.dateInvalid : null}>
+            <TextInput value={f.day} onChange={(v) => setF({ ...f, day: v })} inputMode="numeric" maxLength={2} invalid={tried && dayErr} />
           </Field>
           <Field label={k.start} optional={x.c.optional}>
             <TextInput type="date" value={f.start} onChange={(v) => setF({ ...f, start: v })} />

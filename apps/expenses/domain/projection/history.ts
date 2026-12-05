@@ -8,8 +8,9 @@
  * (average of the last 3 / 6 usable months), `med3` (median of the last 3).
  * The base is the personal net expense of each month **without** what the
  * projection already knows (recurring operations, instalment settlements)
- * and, when `excludeOneOff`, without non-recurring purchases above the
- * threshold. Fewer usable months than `minMonths` → the history is not
+ * and, only when the user turns `excludeOneOff` on (off by default, D-022),
+ * without non-recurring purchases above the threshold — listed, never
+ * silent. Fewer usable months than `minMonths` → the history is not
  * enough: the budgets in force are the fallback (estimated), else the
  * estimate is unknown — never 0.
  */
@@ -40,6 +41,16 @@ export interface VariableBase {
   /** Usable months found vs the minimum asked. */
   usable: number;
   minMonths: number;
+  /**
+   * Budget fallback per projected month (D-022): what the budgets in force
+   * leave once the month's recurring, planned and already-recorded expenses
+   * of their categories are taken out — never counted twice. Set by the
+   * service when `source` is `budget`; the current month's value is already
+   * its remainder (not prorated).
+   */
+  byMonth?: Record<IsoMonth, Agorot> | null;
+  /** The non-recurring purchases left out as one-offs (transparent, D-022). */
+  oneOffItems?: { txId: string; date: string; amount: Agorot }[];
 }
 
 const median = (xs: number[]) => {

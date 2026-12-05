@@ -341,6 +341,8 @@ export const frPlanning = {
         outstandingDate: "Date de cet encours",
         outstandingSource: "Source",
         outstandingHelp: "Le capital restant de référence : Expenses ne calcule pas d’amortissement.",
+        paymentDay: "Jour de prélèvement",
+        paymentDayHelp: "Jour du mois où la mensualité est débitée (1 à 31). Sans lui, les projections supposent le jour anniversaire du début du prêt et le signalent.",
         required: "Obligatoire",
         editInfo: "Les remboursements déjà enregistrés ne changent pas. Les projections utilisent les nouvelles valeurs.",
         save: "Enregistrer",

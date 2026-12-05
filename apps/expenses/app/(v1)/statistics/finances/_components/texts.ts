@@ -291,6 +291,8 @@ export interface FinanceTexts {
       outstandingDate: string;
       outstandingSource: string;
       outstandingHelp: string;
+      paymentDay: string;
+      paymentDayHelp: string;
       required: string;
       editInfo: string;
       save: string;

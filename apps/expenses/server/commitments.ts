@@ -157,6 +157,7 @@ export interface CommitmentSummary {
   expectedEndDate: IsoDate | null;
   initialPrincipal: number | null;
   monthlyPayment: number | null;
+  paymentDay: number | null;
   accountId: string | null;
   plan: string | null;
   archived: boolean;
@@ -194,6 +195,7 @@ function summarize(d: CommitmentData, refs: readonly ReferenceRate[], today: Iso
     expectedEndDate: c.expectedEndDate,
     initialPrincipal: c.initialPrincipal,
     monthlyPayment: c.monthlyPayment,
+    paymentDay: c.paymentDay,
     accountId: c.accountId,
     plan: c.plan,
     archived: !!c.archivedAt,
@@ -277,6 +279,8 @@ const loanFields = {
   lender: z.string().trim().min(1).max(80),
   initialPrincipal: money.positive().nullable(),
   monthlyPayment: money.positive().nullable(),
+  /** Day of the month the payment is debited (1–31, clamped to short months). */
+  paymentDay: z.int().min(1).max(31).nullable().default(null),
   startDate: date.nullable(),
   expectedEndDate: date.nullable(),
   accountId: id.nullable(),
@@ -318,6 +322,7 @@ export async function createLoan(db: FinDb, ctx: Ctx, raw: z.input<typeof loanIn
         counterparty: input.lender,
         initialPrincipal: input.initialPrincipal,
         monthlyPayment: input.monthlyPayment,
+        paymentDay: input.paymentDay,
         startDate: input.startDate,
         expectedEndDate: input.expectedEndDate,
         accountId: input.accountId,
@@ -344,6 +349,7 @@ export const commitmentUpdate = z
     counterparty: z.string().trim().min(1).max(80).optional(),
     initialPrincipal: loanFields.initialPrincipal.optional(),
     monthlyPayment: loanFields.monthlyPayment.optional(),
+    paymentDay: z.int().min(1).max(31).nullable().optional(),
     startDate: loanFields.startDate.optional(),
     expectedEndDate: loanFields.expectedEndDate.optional(),
     accountId: loanFields.accountId.optional(),

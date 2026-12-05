@@ -4,12 +4,12 @@ import { DEFAULT_PREFERENCES, preferencesSchema } from "@/domain/preferences";
 import { PROJECTION_DEFAULTS, projectionSettingsSchema } from "@/domain/projection-settings";
 
 describe("projection settings (O-004, centralised)", () => {
-  it("defaults follow the validated design", () => {
+  it("defaults follow the validated design, one-off exclusion off (D-023)", () => {
     expect(PROJECTION_DEFAULTS).toEqual({
       horizon: 6,
       scenario: "realistic",
       method: "avg3",
-      excludeOneOff: true,
+      excludeOneOff: false,
       oneOffThreshold: 50_000,
       variable: { optimistic: -8, realistic: 0, conservative: 12 },
       incomeGrowth: { optimistic: 2, realistic: 0, conservative: -5 },

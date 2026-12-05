@@ -1,0 +1,2 @@
+ALTER TABLE "fin"."commitments" ADD COLUMN "payment_day" smallint;--> statement-breakpoint
+ALTER TABLE "fin"."commitments" ADD CONSTRAINT "commitments_payment_day_ck" CHECK ("fin"."commitments"."payment_day" IS NULL OR "fin"."commitments"."payment_day" BETWEEN 1 AND 31);

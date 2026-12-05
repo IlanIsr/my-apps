@@ -341,6 +341,8 @@ export const enPlanning = {
         outstandingDate: "Date of this outstanding",
         outstandingSource: "Source",
         outstandingHelp: "The reference remaining principal: Expenses does not compute amortisation.",
+        paymentDay: "Payment day",
+        paymentDayHelp: "Day of the month the payment is debited (1–31). Without it, projections assume the loan start's anniversary day and say so.",
         required: "Required",
         editInfo: "Repayments already recorded do not change. Projections use the new values.",
         save: "Save",
