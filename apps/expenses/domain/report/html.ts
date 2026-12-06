@@ -440,7 +440,7 @@ export const REPORT_CSS = `
 @page { size: A4; margin: 17mm 15mm 15mm; /*@PAGE*/
   @top-left { font: 400 7.5pt/1.2 "IBM Plex Sans", "IBM Plex Sans Hebrew", sans-serif; color: #4f5956; }
 }
-@page { @top-right { font: 400 7.5pt/1.2 "IBM Plex Sans", sans-serif; color: #4f5956; } @bottom-left { font: 400 7pt/1.2 "IBM Plex Sans", "IBM Plex Sans Hebrew", sans-serif; color: #4f5956; } @bottom-center { font: 400 7pt/1.2 "IBM Plex Sans", "IBM Plex Sans Hebrew", sans-serif; color: #4f5956; } @bottom-right { font: 400 7pt/1.2 "IBM Plex Sans", "IBM Plex Sans Hebrew", sans-serif; color: #4f5956; } }
+@page { @top-right { font: 400 7.5pt/1.2 "IBM Plex Sans", "IBM Plex Sans Hebrew", sans-serif; color: #4f5956; } @bottom-left { font: 400 7pt/1.2 "IBM Plex Sans", "IBM Plex Sans Hebrew", sans-serif; color: #4f5956; } @bottom-center { font: 400 7pt/1.2 "IBM Plex Sans", "IBM Plex Sans Hebrew", sans-serif; color: #4f5956; } @bottom-right { font: 400 7pt/1.2 "IBM Plex Sans", "IBM Plex Sans Hebrew", sans-serif; color: #4f5956; } }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: #fff; }
 .rp-doc { --rp-ink: #17211f; --rp-muted: #4f5956; --rp-line: #d9d6cc; --rp-soft: #f3f1ea; --rp-brand: #0e5e57; color: var(--rp-ink); font: 400 9.5pt/1.42 "IBM Plex Sans", "IBM Plex Sans Hebrew", sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

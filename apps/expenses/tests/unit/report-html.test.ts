@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalJson, snapshotContent, snapshotDiff } from "@/domain/closing-snapshot";
 import { type Locale, formatMoney } from "@/domain/format";
 import { reportMail, verificationMail } from "@/domain/report/email";
-import { renderReport } from "@/domain/report/html";
+import { REPORT_CSS, renderReport } from "@/domain/report/html";
 import { v1Dictionary } from "@/i18n/v1";
 import { enReport } from "@/i18n/v1/en-report";
 import { frReport } from "@/i18n/v1/fr-report";
@@ -118,5 +118,18 @@ describe("report emails", () => {
       expect(verificationMail({ locale, link: "https://app.test/v?token=abc" }).text).toContain("token=abc");
     }
     expect(reportMail({ locale: "fr", month: "2026-10", version: 2, revised: true, attachment: false, link: "x" }).subject).toBe("Rapport révisé — octobre 2026 (version 2)");
+  });
+});
+
+describe("report fonts (D-026)", () => {
+  it("every font stack of the print stylesheet names both bundled families: no text, Hebrew or Latin, falls back to a font of the printing machine", () => {
+    // on Vercel the running header « גרסה 2 » was drawn with Chromium's Open Sans: its stack lacked IBM Plex Sans Hebrew
+    const stacks = [...REPORT_CSS.matchAll(/font(?:-family)?\s*:\s*([^;}]+)/g)].map((m) => m[1]!);
+    expect(stacks.length).toBeGreaterThan(5);
+    for (const s of stacks) {
+      if (/^\s*(inherit|initial)\b/.test(s)) continue;
+      expect(s, s).toContain('"IBM Plex Sans Hebrew"');
+      expect(s.replace('"IBM Plex Sans Hebrew"', ""), s).toContain('"IBM Plex Sans"');
+    }
   });
 });
