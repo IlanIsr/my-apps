@@ -263,6 +263,8 @@ Known vs complete starting liquidity; « point bas estimé du mois » and the di
 - **Reports / email:** 23 h idempotency window, key-conflict → unknown, expired-lease recovery test, owner-only secure link test, symbols drawn as SVG (only IBM Plex fonts embedded), preview-only PDF diagnostic route (to delete before cutover), due jobs run when the closing screens open (Preview has no cron).
 - **Tests added:** unit (archive rules, month-end balances, coverage contiguity, estimated-balance warnings, report page 5 and symbols), PGlite `closing-acceptance.test.ts` (6), `reports.test.ts` (+4), `cli.test.ts` (+2), `report-pdf.test.ts` (+1, fonts).
 
+- **Deployed PDF fix (D-026):** the Chromium archives are read from the app root, where the trace ships them (the package's default pointed at its pnpm-store path, not shipped); build check `check-pdf-trace.mjs`; PDF failures keep their stage and cause.
+
 ### Environment variables (Expenses, Vercel)
 
 | Variable | Preview | Production | Notes |

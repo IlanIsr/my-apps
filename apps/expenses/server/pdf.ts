@@ -9,6 +9,9 @@
  */
 import "server-only";
 
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
 import type { Browser } from "puppeteer-core";
 
 export interface PdfResult {
@@ -49,11 +52,37 @@ export function pdfFailureDetail(e: unknown): string {
 
 const RENDER_TIMEOUT_MS = 90_000;
 
+/**
+ * Where the pinned @sparticuz/chromium archives (`chromium.br`, `fonts.tar.br`,
+ * `swiftshader.tar.br`, `al2023.tar.br`) are at runtime: under the app root,
+ * at the path `outputFileTracingIncludes` copies them to
+ * (`./node_modules/@sparticuz/chromium/bin/**`, next.config.js). The package's
+ * own default (`../bin` next to its real, pnpm-store path) is not shipped on
+ * Vercel: the trace keeps the JS at its real path but the included archives
+ * at the app's symlinked path (D-026). The app root is the working directory,
+ * as for the report fonts. `scripts/check-pdf-trace.mjs` fails the build if
+ * a printing route's trace does not hold them there.
+ */
+const CHROMIUM_BIN_PARTS = ["node_modules", "@sparticuz", "chromium", "bin"];
+export const CHROMIUM_BIN = CHROMIUM_BIN_PARTS.join("/");
+
+/**
+ * Built from a spread on purpose: Turbopack's file tracing evaluates a literal
+ * `join(process.cwd(), "node_modules/…")` and would ship the archives a second
+ * time at their pnpm-store path (+64 MB); the include in next.config.js is the
+ * one declaration of what ships (checked by `check-pdf-trace.mjs`).
+ */
+export function chromiumBinDir(appRoot: string = process.cwd()): string {
+  return join(...[appRoot, ...CHROMIUM_BIN_PARTS]);
+}
+
 async function launch(): Promise<Browser> {
   const puppeteer = await import("puppeteer-core");
   if (process.env.VERCEL) {
+    const bin = chromiumBinDir();
+    if (!existsSync(join(bin, "chromium.br"))) throw new PdfError("no-browser", "launch", `Chromium archives missing from the app's ${CHROMIUM_BIN}`);
     const chromium = (await import("@sparticuz/chromium")).default;
-    return puppeteer.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true, defaultViewport: null });
+    return puppeteer.launch({ executablePath: await chromium.executablePath(bin), args: chromium.args, headless: true, defaultViewport: null });
   }
   // elsewhere (dev, tests, CLI): a local Chromium, e.g. Playwright's (`npx playwright install chromium`)
   const executablePath = process.env.EXPENSES_CHROME_PATH;

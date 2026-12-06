@@ -352,6 +352,13 @@ The cutover is controlled and runs under maintenance mode. Production migrations
 
 **Not applied (infrastructure, needs approval).** Functions run in `iad1` while Neon is in Frankfurt: recommended `"regions": ["fra1"]` in `apps/expenses/vercel.json` (Hobby allows one region; versioned with the branch, so it reaches production only with the cutover) — see PROGRESS.
 
+### D-026 Chromium archives on Vercel (technical, 2026-12-06)
+
+- **Symptom:** the deployed PDF diagnostic failed at launch — `@sparticuz/chromium` looked for its archives in `/var/task/node_modules/.pnpm/@sparticuz+chromium@158.0.0/node_modules/@sparticuz/chromium/bin`, which did not exist.
+- **Root cause:** with pnpm in the monorepo, the output trace keeps the package's JS at its real (pnpm-store) path, while `outputFileTracingIncludes` (`./node_modules/@sparticuz/chromium/bin/**`, app-relative) ships the archives at the app's symlinked path, `/var/task/apps/expenses/node_modules/@sparticuz/chromium/bin`. The package's default (`build/../bin`, from its own real path) therefore points at a directory that is not shipped. `serverExternalPackages` was correct (Next lists both packages as external by default); packaging size and contents were complete.
+- **Fix:** on Vercel the archive directory is passed explicitly: `chromium.executablePath(<app root>/node_modules/@sparticuz/chromium/bin)`, the app root being the function's working directory (as for the report fonts, which already load there). One declaration of what ships (the include), one runtime path, no pnpm or version path, no download, the same pinned 158.0.0 archives. The path is built so Turbopack's file tracing does not ship the archives a second time (+64 MB). It applies to every printing path (`/api/jobs/run`, `/api/cron/jobs`, the diagnostic): they share `launch()`.
+- **Guard:** `scripts/check-pdf-trace.mjs` runs after `next build` and fails the build if a printing route's trace lacks any archive or report font under the app root; unit tests cover the path, the config and the check (including the failing layout). A PDF failure now keeps its stage and technical cause (one line, capped, never the HTML), logged and returned by the preview-only diagnostic.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |
