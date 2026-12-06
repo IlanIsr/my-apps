@@ -45,12 +45,13 @@ async function prepareAndConfirm(page: Page) {
   const steps = page.getByTestId("closing-steps");
   await steps.locator('[data-step="warnings"]').click();
   const panel = page.getByTestId("closing-step");
+  const ack = panel.getByRole("button", { name: "Acquitter", exact: true });
   for (let i = 0; i < 20; i++) {
-    const ack = panel.getByRole("button", { name: "Acquitter", exact: true });
-    if (!(await ack.count())) break;
+    const n = await ack.count();
+    if (!n) break;
     await ack.first().click();
-    await expect(page.getByRole("status").or(page.locator(".ex-toast")).first()).toBeVisible();
-    await page.waitForLoadState("networkidle");
+    // wait for the refreshed screen (one warning fewer) before the next one
+    await expect(ack).toHaveCount(n - 1, { timeout: 60_000 });
   }
   for (const k of ["budgets", "envelopes", "allocations", "savings", "summary"]) {
     const item = steps.locator(`[data-step="${k}"]`);
