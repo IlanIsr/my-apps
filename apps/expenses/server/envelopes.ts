@@ -19,7 +19,7 @@ import { nameKey } from "@/domain/references";
 import { allocatedSavings } from "@/domain/savings";
 
 import { effectiveFrom } from "./accounts";
-import { type Ctx, type Executor, type FinDb, ServiceError, audit, inTransaction } from "./core";
+import { type Ctx, type Executor, type FinDb, type FinTx, ServiceError, audit, inTransaction } from "./core";
 
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
   const r = schema.safeParse(raw);
@@ -290,9 +290,9 @@ async function closingInput(db: Executor, ctx: Ctx, month: IsoMonth, resolutions
 }
 
 /** A month's envelopes: allocation, carried in, spent, available, cash to return, the closing it would make, and its stored closing. */
-export async function envelopeMonthView(db: Executor, ctx: Ctx, month: IsoMonth, today: IsoDate) {
+export async function envelopeMonthView(db: Executor, ctx: Ctx, month: IsoMonth, today: IsoDate, resolutions: Record<string, Resolution> = {}) {
   const closings = await effectiveClosings(db, ctx);
-  const { input, previousClosed, all, activity } = await closingInput(db, ctx, month, {}, closings);
+  const { input, previousClosed, all, activity } = await closingInput(db, ctx, month, resolutions, closings);
   const preview = closeEnvelopes(input);
   const stored = closings.filter((c) => c.month === month);
   const drift = stored.length ? closingDrift(stored.map(toRow), input.envelopes.map((e) => ({ envelopeId: e.id, carriedIn: e.carriedIn, allocation: e.version.allocation, spent: e.spent, surplus: e.version.surplus, deficit: e.version.deficit }))) : [];
@@ -337,7 +337,12 @@ export const closeInput = z
 export async function closeEnvelopeMonth(db: FinDb, ctx: Ctx, raw: z.input<typeof closeInput>, today: IsoDate) {
   const input = parse(closeInput, raw);
   if (input.month >= monthOf(today)) throw new ServiceError("forbidden-state", "month not over");
-  return inTransaction(db, async (tx) => {
+  return inTransaction(db, (tx) => closeEnvelopeMonthIn(tx, ctx, input));
+}
+
+/** The envelope closing inside the caller's transaction (also the monthly closing's step 12). */
+export async function closeEnvelopeMonthIn(tx: FinTx, ctx: Ctx, input: z.output<typeof closeInput>) {
+  {
     // one closing at a time per owner
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`envelopes:${ctx.ownerId}`}))`);
     const closings = await effectiveClosings(tx, ctx);
@@ -398,5 +403,5 @@ export async function closeEnvelopeMonth(db: FinDb, ctx: Ctx, raw: z.input<typeo
       months: [input.month, ...toRevalidate],
     });
     return { changed: true, revision, toRevalidate };
-  });
+  }
 }

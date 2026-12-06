@@ -11,6 +11,14 @@ const nextConfig = {
   agentRules: false,
   // A receipt photo (resized in the browser) goes through a server action.
   experimental: { serverActions: { bodySizeLimit: "6mb" } },
+  // Report PDFs (Phase 10): headless Chromium is loaded at runtime, never bundled.
+  serverExternalPackages: ["puppeteer-core", "@sparticuz/chromium"],
+  // …and its binaries and the report fonts ship with the routes that print or preview.
+  outputFileTracingIncludes: {
+    "/api/jobs/run": ["./node_modules/@sparticuz/chromium/bin/**", "./assets/report-fonts/**"],
+    "/api/cron/jobs": ["./node_modules/@sparticuz/chromium/bin/**", "./assets/report-fonts/**"],
+    "/api/reports/[id]/html": ["./assets/report-fonts/**"],
+  },
 };
 
 export default nextConfig;

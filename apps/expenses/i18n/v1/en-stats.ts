@@ -95,7 +95,7 @@ export const enStats: StatsTexts = {
   alerts: {
     label: "Critical alerts",
     "negative-projection": (a, x) => `${a}: balance expected below zero at month end (${x}, estimate)`,
-    "stale-closing": (m) => `Envelope closing to revalidate: ${m}`,
+    "stale-closing": (m) => `Closing to revalidate: ${m}`,
     "missing-statements": "Required statements are missing for the period: figures are incomplete.",
   },
   customize: {

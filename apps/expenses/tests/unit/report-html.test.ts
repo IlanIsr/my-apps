@@ -1,0 +1,94 @@
+/**
+ * Phase 10 — the report document (pure): six pages from a frozen snapshot,
+ * three languages (Hebrew RTL, amounts LTR), user text escaped and kept as
+ * written, unknown never shown as 0, estimates marked, deterministic, no
+ * external resource; report emails without any amount.
+ */
+import { describe, expect, it } from "vitest";
+
+import { canonicalJson, snapshotContent, snapshotDiff } from "@/domain/closing-snapshot";
+import { type Locale, formatMoney } from "@/domain/format";
+import { reportMail, verificationMail } from "@/domain/report/email";
+import { renderReport } from "@/domain/report/html";
+import { v1Dictionary } from "@/i18n/v1";
+import { enReport } from "@/i18n/v1/en-report";
+import { frReport } from "@/i18n/v1/fr-report";
+import { heReport } from "@/i18n/v1/he-report";
+
+import { sampleSnapshot } from "../support/snapshot";
+
+const T = { fr: frReport, en: enReport, he: heReport };
+const meta = { revision: 1, quality: "limited" as const, confirmedAt: "2026-11-03T08:05:00.000Z", generatedAt: "2026-11-03T08:06:00.000Z", reason: null };
+const render = (locale: Locale, over: Partial<Parameters<typeof renderReport>[0]> = {}) =>
+  renderReport({ snapshot: sampleSnapshot(), meta, locale, t: T[locale], categoryNames: v1Dictionary(locale).categories.names as Record<string, string>, fontCss: "", ...over });
+
+describe("report document", () => {
+  it("six page sections, language and direction, deterministic, nothing external", () => {
+    for (const l of ["fr", "en", "he"] as const) {
+      const html = render(l);
+      expect(html.match(/<section class="rp-page"/g)).toHaveLength(6);
+      expect(html).toContain(`<html lang="${l}" dir="${l === "he" ? "rtl" : "ltr"}">`);
+      expect(render(l)).toBe(html);
+      expect(html).not.toMatch(/https?:\/\/|<script|<img|<link|@import/);
+      expect(html).toContain("counter(pages)");
+    }
+    expect(render("fr")).toContain("Rapport financier mensuel");
+    expect(render("en")).toContain("Monthly financial report");
+    expect(render("he")).toContain("דוח כספי חודשי");
+  });
+
+  it("figures, statuses and observations as the snapshot says; default category names in the report language", () => {
+    const fr = render("fr");
+    expect(fr).toContain("octobre 2026");
+    expect(fr).toContain("◐ Clôturé avec limites acquittées");
+    expect(fr).toContain(formatMoney(1_234_567, "fr"));
+    expect(fr).toContain("Dépenses nettes en hausse de");
+    expect(fr).toContain("au-dessus du budget");
+    expect(fr).toContain(v1Dictionary("fr").categories.names.groceries);
+    expect(render("en")).toContain(v1Dictionary("en").categories.names.groceries);
+    expect(fr).toContain("2 limites acquittées explicitement à la clôture — détail en page 6.");
+    // revised version: second badge and the reason as written
+    const v2 = render("fr", { meta: { ...meta, revision: 2, reason: "achat <oublié>" } });
+    expect(v2).toContain("↻ Rapport révisé · v2");
+    expect(v2).toContain("achat &lt;oublié&gt;");
+  });
+
+  it("unknown stays unknown (never 0), estimates carry ≈, user text is escaped and kept, amounts stay LTR in Hebrew", () => {
+    const fr = render("fr");
+    expect(fr).toMatch(/Compte joint<\/bdi><\/td><td>Compte joint<\/td><td class="rp-n"><span class="rp-unk">Non déclaré<\/span>/);
+    expect(fr).toContain("rp-est");
+    expect(fr).toContain("≈ ");
+    expect(fr).toContain("&lt;b&gt;pas du HTML&lt;/b&gt;");
+    expect(fr).not.toContain("<b>pas du HTML</b>");
+    expect(fr).toContain('<div class="rp-notes" dir="auto">');
+    const he = render("he");
+    expect(he).toContain('<bdi dir="ltr">Visa ·4821</bdi>');
+    expect(he).toContain("rp-amt");
+  });
+
+  it("the content hash ignores the projection day, acknowledgement times and the audit excerpt, not the figures", () => {
+    const a = sampleSnapshot();
+    const b = sampleSnapshot({ projection: { ...a.projection!, asOf: "2026-11-20" }, adjustments: [], limitations: a.limitations.map((l) => ({ ...l, at: "2026-12-01T00:00:00.000Z" })) });
+    expect(snapshotContent(a)).toBe(snapshotContent(b));
+    const c = sampleSnapshot({ figures: { ...a.figures, net: a.figures.net + 1 } });
+    expect(snapshotContent(c)).not.toBe(snapshotContent(a));
+    expect(snapshotDiff(a, c)).toEqual([{ key: "figure:net", label: null, before: a.figures.net, after: a.figures.net + 1 }]);
+    expect(canonicalJson({ b: 1, a: [2, { d: 1, c: null }] })).toBe('{"a":[2,{"c":null,"d":1}],"b":1}');
+  });
+});
+
+describe("report emails", () => {
+  it("never carry an amount; link or attachment wording; three languages", () => {
+    for (const locale of ["fr", "en", "he"] as const) {
+      for (const revised of [false, true])
+        for (const attachment of [false, true]) {
+          const m = reportMail({ locale, month: "2026-10", version: revised ? 2 : 1, revised, attachment, link: "https://app.test/r/x" });
+          expect(m.subject + m.text + m.html).not.toMatch(/₪|ILS/);
+          expect(m.subject).not.toMatch(/₪|\d[\d\s.,]*\s?(₪|ILS)/);
+          expect(m.text.includes("https://app.test/r/x")).toBe(!attachment);
+        }
+      expect(verificationMail({ locale, link: "https://app.test/v?token=abc" }).text).toContain("token=abc");
+    }
+    expect(reportMail({ locale: "fr", month: "2026-10", version: 2, revised: true, attachment: false, link: "x" }).subject).toBe("Rapport révisé — octobre 2026 (version 2)");
+  });
+});

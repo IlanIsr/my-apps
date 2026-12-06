@@ -420,10 +420,14 @@ export async function updateTransaction(
       .set(columnsOf(input, commitmentType))
       .where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, id)));
 
-    await tx
+    // rewritten only when they change: an identical rewrite would look like a financial change to the closing triggers
+    const sameAllocations =
+      before.allocations.length === input.allocations.length &&
+      [...before.allocations].sort((x, y) => x.position - y.position).every((x, i) => x.categoryId === input.allocations[i]!.categoryId && x.amount === input.allocations[i]!.amount && (x.label ?? null) === (input.allocations[i]!.label ?? null));
+    if (!sameAllocations) await tx
       .delete(transactionAllocations)
       .where(and(eq(transactionAllocations.ownerId, ctx.ownerId), eq(transactionAllocations.transactionId, id)));
-    if (input.allocations.length > 0) {
+    if (!sameAllocations && input.allocations.length > 0) {
       await tx.insert(transactionAllocations).values(
         input.allocations.map((a, position) => ({
           ownerId: ctx.ownerId,
@@ -443,7 +447,11 @@ export async function updateTransaction(
       if (k < 0) throw new ServiceError("forbidden-state", "reconciled-settlement");
       newPlain.splice(k, 1);
     }
-    const plain = before.settlements.filter((s) => !s.viaCardBillId && !reconciled.has(s.id)).map((s) => s.id);
+    const plainRows = before.settlements.filter((s) => !s.viaCardBillId && !reconciled.has(s.id));
+    const sig = (x: { date: string | null; amount: number; status: string; accountId: string | null }) => `${x.date}|${x.amount}|${x.status}|${x.accountId}`;
+    const unchanged = plainRows.length === newPlain.length && plainRows.map(sig).sort().join(";") === newPlain.map(sig).sort().join(";");
+    if (unchanged) newPlain.length = 0;
+    const plain = unchanged ? [] : plainRows.map((s) => s.id);
     if (plain.length > 0) {
       await tx
         .delete(transactionSettlements)

@@ -207,3 +207,13 @@ Every statistic is a sum of **facts** (`domain/stats/facts.ts`), derived from th
 
 Scenarios move estimates only (variable, estimated recurring, estimated income); known and recorded amounts never move. Unknown start or variable estimate → unknown projected liquidity, never 0.
 
+
+## Monthly closing and reports (Phase 10, DECISIONS D-024)
+
+- A closing **never creates a transaction**. Envelope allocations to general savings are virtual (`envelope_closings`, one effective row per month and envelope, recomputed — never added — by a new revision).
+- The **snapshot** is computed once, at confirmation, by the canonical engines (statistics facts, budgets, envelopes, savings, balances, commitments, projection) and stored with its SHA-256; reports are rendered from it only. Later data changes never alter it; they make the month « à revalider ».
+- Report figures: income, gross expenses, refunds, net expenses (= gross − refunds − reimbursements), potential savings = income − net expenses, **net flow = income − net expenses − loan principal** (interest and fees are already in net expenses), budget balance = Σ (budget − spent) of the top-level budgets in force (none → « aucun budget », never 0), categories with their sub-categories (+ uncategorised and reimbursements groups, so they add up to net), top 8 merchants + others (= net), payment methods (= net), nature (fixed / variable = net − fixed, recurring / one-off = net − recurring, paid by a third party apart).
+- Balances: the latest declaration on or before the month end (« Non déclaré », never 0); liquidity = Σ declared liquid accounts with the undeclared count beside it; net position = liquidity + savings + receivables − debts (unknown when an input is unknown).
+- Loans: outstanding as of the month end, principal / interest / fees repaid in the month from the recorded repayments.
+- Projection (page 6): the Phase 9 engine as of the confirmation day; estimates marked « ≈ », missing inputs counted, never zero.
+- Coverage, reconciliation completeness and financial validation are three separate indicators.

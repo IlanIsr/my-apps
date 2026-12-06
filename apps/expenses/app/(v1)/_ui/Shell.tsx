@@ -16,7 +16,7 @@
 import { ChartPie, ChevronDown, Eye, EyeOff, Inbox, LayoutGrid, Plus, ReceiptText, Settings, Store } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { Button } from "@repo/ui/button";
 import { Dropdown } from "@repo/ui/dropdown";
@@ -97,13 +97,13 @@ function PrivacyControls({ t, compact }: { t: ShellTexts; compact?: boolean }) {
 
 export function Shell({
   t,
-  reviewCount,
+  reviewCount: initialCount,
   quickAdd,
   shortcuts,
   children,
 }: {
   t: ShellTexts;
-  /** Unresolved À vérifier items (critical + warnings). */
+  /** Unresolved À vérifier items (critical + warnings) known at render; refreshed from `/api/review/count`. */
   reviewCount: number;
   /** Quick add (global form mounted by the layout) is available. */
   quickAdd: boolean;
@@ -115,6 +115,23 @@ export function Shell({
   const { toggle } = usePrivacy();
   const rootRef = useRef<HTMLDivElement>(null);
   const active = TABS.find((tab) => pathname.startsWith(tab.href))?.key;
+  // the À vérifier count is computed apart (it reads the whole month's data): after each navigation, never blocking the page
+  const [reviewCount, setReviewCount] = useState(initialCount);
+  useEffect(() => {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => {
+      fetch("/api/review/count", { signal: ctl.signal, cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { count?: number } | null) => {
+          if (d && typeof d.count === "number") setReviewCount(d.count);
+        })
+        .catch(() => undefined);
+    }, 400);
+    return () => {
+      clearTimeout(timer);
+      ctl.abort();
+    };
+  }, [pathname]);
 
   useEffect(() => {
     if (!shortcuts) return;

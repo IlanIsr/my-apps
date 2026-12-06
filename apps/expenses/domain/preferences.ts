@@ -87,6 +87,20 @@ export const preferencesSchema = z
       .refine((f) => f.balanceAttentionDays < f.balanceUnreliableDays, { path: ["balanceUnreliableDays"], message: "order" })
       .refine((f) => f.priceRecentDays < f.priceVerifyDays, { path: ["priceVerifyDays"], message: "order" })
       .prefault({}),
+    /**
+     * Monthly reports (Phase 10, spec §36–§37): automatic email after a
+     * closing (off by default), secure link or — only with an explicit
+     * opt-in — the PDF attached; the report language (null = the app's).
+     */
+    reports: z
+      .object({
+        autoSend: z.boolean().default(false),
+        mode: z.enum(["link", "attachment"]).default("link"),
+        attachOptIn: z.boolean().default(false),
+        locale: z.enum(["fr", "en", "he"]).nullable().default(null),
+      })
+      .strict()
+      .prefault({}),
     /** Projection assumptions (calculation setting, Phase 9 page); see projection-settings.ts. */
     projection: projectionSettingsSchema.prefault({}),
     /**

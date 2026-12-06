@@ -10,10 +10,12 @@ import {
   Star,
   ChartPie,
   Database,
+  Download,
   FileText,
   Gauge,
   HandCoins,
   Landmark,
+  Mail,
   type LucideIcon,
   Repeat,
   Target,
@@ -56,6 +58,8 @@ export const SETTINGS_PAGES = [
   { key: "views", group: "analytics", href: "/settings/views", icon: Bookmark, kind: "configuration" },
   { key: "projections", group: "analytics", href: "/settings/projections", icon: CalendarClock, kind: "calculation" },
   { key: "bulk", group: "admin", href: "/settings/bulk", icon: ListChecks, kind: "sensitive" },
+  { key: "data", group: "admin", href: "/settings/data", icon: Download, kind: "sensitive" },
+  { key: "reports", group: "reports", href: "/settings/reports", icon: Mail, kind: "configuration" },
 ] as const satisfies readonly { key: string; group: SettingsGroup; href: string; icon: LucideIcon; kind: ChangeKind }[];
 
 export type SettingsPage = (typeof SETTINGS_PAGES)[number]["key"];

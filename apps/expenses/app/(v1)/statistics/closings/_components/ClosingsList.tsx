@@ -1,0 +1,93 @@
+"use client";
+
+/** Statistiques › Clôtures mensuelles (design FPAGES.closings): every month of the history with its closing state. */
+
+import { FileText, Lock } from "lucide-react";
+import Link from "next/link";
+
+import type { ClosingKind } from "@/domain/closing";
+import { formatDay, formatMonth, formatPercent } from "@/domain/format";
+
+import { useClosingTexts } from "../../../_ui/closing-texts";
+import { Badge } from "../../../_ui/feedback";
+import { usePrivacy } from "../../../_ui/privacy";
+import type { ClosingListItem } from "@/server/closing";
+
+export const KIND_TONE: Record<ClosingKind | "not-closable", "neutral" | "info" | "success" | "warning" | "outline"> = {
+  open: "neutral",
+  progress: "info",
+  closed: "success",
+  closed_lim: "success",
+  revalidate: "warning",
+  "not-closable": "outline",
+};
+
+export function StateBadge({ kind }: { kind: ClosingKind | "not-closable" }) {
+  const t = useClosingTexts();
+  return (
+    <Badge tone={KIND_TONE[kind]} icon={kind === "closed" || kind === "closed_lim" ? <Lock className="ex-ic ex-ic--sm" aria-hidden /> : undefined}>
+      {t.states[kind]}
+    </Badge>
+  );
+}
+
+export function ClosingsList({ months, today }: { months: ClosingListItem[]; today: string }) {
+  const t = useClosingTexts();
+  const { locale } = usePrivacy();
+  const day = (iso: string) => formatDay(iso.slice(0, 10), locale, { today });
+  return (
+    <div className="ex-stack">
+      <div className="ov-pagehead ex-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <h1 className="title-lg" style={{ flex: 1 }}>
+          {t.list.title}
+        </h1>
+        <Link className="ex-btn ex-btn--secondary ex-btn--sm" href="/statistics/reports">
+          <FileText className="ex-ic ex-ic--sm" aria-hidden />
+          {t.list.archive}
+        </Link>
+      </div>
+      <p className="ex-subtle" style={{ margin: 0 }}>
+        {t.list.sub}
+      </p>
+      <div className="ex-card">
+        <div className="ov-tablewrap">
+          <table className="ex-table cm-table" data-testid="closings-table">
+            <thead>
+              <tr>
+                <th>{t.list.cols.month}</th>
+                <th>{t.list.cols.state}</th>
+                <th>{t.list.cols.closing}</th>
+                <th>{t.list.cols.report}</th>
+                <th className="ex-num">{t.list.cols.coverage}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {months.map((m) => (
+                <tr key={m.month} className="cm-tr" data-month={m.month}>
+                  <td>
+                    {m.kind === "not-closable" && m.reason !== "not-over" ? (
+                      <b>{formatMonth(m.month, locale)}</b>
+                    ) : (
+                      <Link href={`/statistics/closings/${m.month}`}>
+                        <b>{formatMonth(m.month, locale)}</b>
+                      </Link>
+                    )}
+                  </td>
+                  <td>
+                    <StateBadge kind={m.kind} />
+                  </td>
+                  <td className="ex-subtle" style={{ fontSize: 13 }}>
+                    {m.closedAt ? t.list.closedOn(day(m.closedAt)) : m.reason ? t.notClosable[m.reason] : t.list.open}
+                    {m.confirmedAt && m.closedAt && m.confirmedAt !== m.closedAt ? <div style={{ fontSize: 12 }}>{t.list.confirmedOn(day(m.confirmedAt))}</div> : null}
+                  </td>
+                  <td>{m.report ? <Link href={`/statistics/reports/${m.report.id}`}>{t.list.reportVersion(m.revision)}</Link> : t.list.noReport}</td>
+                  <td className="ex-num">{m.coverage === null ? "—" : formatPercent(Math.floor(m.coverage * 100) / 100, locale)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}

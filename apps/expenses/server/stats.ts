@@ -10,7 +10,7 @@ import "server-only";
 
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
-import { accounts, cards, categories, merchants, paymentMethods, personalReceiptItemsView, products, stores, transactions } from "@/db/fin";
+import { accounts, cards, categories, merchants, monthClosings, paymentMethods, personalReceiptItemsView, products, stores, transactions } from "@/db/fin";
 import { totals } from "@/domain/accounting";
 import { budgetLines } from "@/domain/budgets";
 import { type IsoDate, type IsoMonth, addDays, compareDates, dayOfMonth, daysInMonth, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
@@ -286,7 +286,9 @@ export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today:
   for (const b of frame.period.complete ? [] : live) {
     if (b.liquid && b.projection.projected !== null && b.projection.projected < 0) alerts.push({ kind: "negative-projection", subject: b.name, amount: b.projection.projected, href: `/statistics/finances/accounts/${b.accountId}` });
   }
-  if (stale.length) alerts.push({ kind: "stale-closing", subject: stale.join(", "), amount: null, href: "/statistics/budgets" });
+  // closings changed after confirmation (month closings, and envelope closings that drifted)
+  const revalidate = [...new Set([...(await db.select({ month: monthClosings.month }).from(monthClosings).where(and(eq(monthClosings.ownerId, ctx.ownerId), eq(monthClosings.status, "revalidate")))).map((r) => r.month), ...stale])].sort();
+  if (revalidate.length) alerts.push({ kind: "stale-closing", subject: revalidate.join(", "), amount: null, href: `/statistics/closings/${revalidate[0]}` });
   if (frame.coverage.missing > 0) alerts.push({ kind: "missing-statements", subject: frame.period.from, amount: null, href: "/transactions/imports" });
 
   const visible = new Set(l.order.filter((k) => !l.hidden.includes(k)));

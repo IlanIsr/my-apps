@@ -10,7 +10,7 @@
  * carries a figure.
  */
 
-import { ChevronRight, Info } from "lucide-react";
+import { ChevronRight, Info, Lock } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type ReactNode, useState, useTransition } from "react";
@@ -26,6 +26,7 @@ import type { FrameSummary } from "@/server/stats";
 import { Button, Segmented, Select, TextInput } from "../../_ui/controls";
 import { Badge } from "../../_ui/feedback";
 import { Amount, Percent, usePrivacy } from "../../_ui/privacy";
+import { useClosingTexts } from "../../_ui/closing-texts";
 import { useStatsTexts } from "../../_ui/stats-texts";
 import { rememberStatsAction } from "../actions";
 
@@ -44,6 +45,7 @@ const TABS = [
 /** Statistics sub-tabs; the period bar's parameters travel with every link. */
 export function StatsTabs() {
   const t = useStatsTexts();
+  const closing = useClosingTexts();
   const path = usePathname();
   const sp = useSearchParams();
   const keep = new URLSearchParams();
@@ -63,6 +65,10 @@ export function StatsTabs() {
             </Link>
           );
         })}
+        {/* the monthly closings and the report archive (workflows reached from Statistics) */}
+        <Link href="/statistics/closings" className="ex-subtab" aria-current={path.startsWith("/statistics/closings") || path.startsWith("/statistics/reports") ? "page" : undefined} data-testid="tab-closings">
+          <Lock className="ex-ic ex-ic--sm" aria-hidden /> {closing.list.title}
+        </Link>
       </nav>
     </div>
   );

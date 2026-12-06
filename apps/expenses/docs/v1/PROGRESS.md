@@ -217,7 +217,7 @@ Effective-dated statement requirements (`statement_requirements`, migration 0023
 
 Comparison quality on both periods with reconciliation gaps (`limited`) and `unverified` never validated; historical liquidity as of the period's end, estimate apart from declarations; debt-service ratio on three reliable months; inflation basket share and representativeness; privacy regression suite; unconfirmed requirement starts (`undetermined` days, confirm / declare earlier periods, migration 0025).
 
-## Phase 9 — financial projections (complete, awaiting approval)
+## Phase 9 — financial projections (approved 2026-12-04 with the D-023 clarifications)
 
 **Gate:** the complete Playwright suite passed on the Phase 8 + D-021 code (commit 1dd6b34: 46 journeys, 0 failure) before Phase 9 was wired.
 
@@ -229,10 +229,32 @@ Comparison quality on both periods with reconciliation gaps (`limited`) and `unv
 
 **Remaining limitations (by phase plan):** report page 6 (Phase 10, same engine); visual audit (Phase 11).
 
+## Phase 9 clarifications (D-023, done 2026-12-05)
+
+Known vs complete starting liquidity; « point bas estimé du mois » and the disclosed V1 simplifications (uniform daily spending, same-day settlement, irregular income and future envelope allocations excluded); loan payments on the configured payment day (migration 0026) with the start's anniversary as an identified assumption, interest on the projected remaining principal; one-off exclusion off by default and listed when on; budget fallback per month net of planned and spent amounts; overdue planned operations as unresolved exposure. Commit bc42428.
+
+## Phase 10 — monthly closing, reports, delivery, CLI and exports (complete, awaiting approval)
+
+**Data:** migrations `0027_fin_closing` (month closings, immutable closing versions, report versions, job queue, email recipient and deliveries, « À vérifier » acknowledgements) and `0028_fin_closing_triggers` (closing invalidation from every financial table, direct / dependent; immutability of versions and ready reports).
+
+**Domain (TDD):** `domain/closing.ts` (18 steps, states, blocks, warnings with fingerprints, progress, five month states), `domain/closing-snapshot.ts` (versioned snapshot, canonical JSON, content hash, diff), `domain/quality.ts` (points, severities, acknowledgements), `domain/report/html.ts` (six A4 sections, FR / EN / HE, print CSS), `domain/report/email.ts` (templates without amounts), `domain/exports.ts` (formula-safe cells, exact shekels, CSV).
+
+**Services:** `server/month-facts.ts`, `server/quality.ts`, `server/closing.ts` (facts, snapshot from the canonical engines, atomic idempotent confirmation reusing the envelope engine, revalidation), `server/reports.ts`, `server/pdf.ts` (puppeteer-core + @sparticuz/chromium), `server/report-fonts.ts`, `server/jobs.ts`, `server/email.ts` (Resend, verification, deliveries), `server/exports.ts`; `updateTransaction` no longer rewrites identical allocations / settlements.
+
+**Routes:** `/api/reports/[id]/pdf`, `/api/reports/[id]/html`, `/api/jobs/run`, `/api/cron/jobs` (CRON_SECRET), `/api/exports`, `/api/review/count`; `vercel.json` daily cron.
+
+**UI:** À vérifier (`/review`) and the header count; Statistiques › Clôtures mensuelles (list, the 18-step closing, closed view, revalidation with differences and changes); Archive des rapports and report detail (download, preview, other languages, deliveries, resend / retry); `/r/<delivery>` (secure 7-day link); Settings › Rapports et e-mail (+ verification page) and Données et exports. FR / EN / HE.
+
+**CLI:** `scripts/cli.ts`, `scripts/expenses.ts`, docs/v1/CLI.md, CLAUDE.md section.
+
+**Validation (2026-12-06):** see the Phase 10 report.
+
+**Remaining limitations (by phase plan):** modification history screen (SET-19) and data administration hub (SET-17), exports of analyses / products / price observations, full visual audit (Phase 11); live email sending once the sending domain and keys are configured (user).
+
 ## Open items for the user
 
-- Approve the Phase 9 completion report (Phase 10 waits for it).
-- Phase 9 checkpoint (D-022).
+- Approve the Phase 10 completion report (Phase 11 waits for it) and the business decisions listed in D-024.
+- Email delivery: verify `expenses.myappshub.dev` as a sending domain in Resend (DNS at Cloudflare) and set `RESEND_API_KEY` in Vercel (Preview first); set `CRON_SECRET` in Vercel for the daily job sweep.
 
 ## Commands
 

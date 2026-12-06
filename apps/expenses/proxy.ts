@@ -1,12 +1,14 @@
 /**
  * Next.js 16 network-boundary handler. Delegates to the shared Clerk proxy
- * (`@repo/auth/proxy`), gating every route behind a session. `config.matcher`
- * must be a literal here — Next can't read it through the re-export.
+ * (`@repo/auth/proxy`), gating every route behind a session — except the
+ * daily job sweep, which Vercel Cron calls without a session and which
+ * authenticates itself with `CRON_SECRET`. `config.matcher` must be a
+ * literal here — Next can't read it through the re-export.
  */
 
-import { clerkProxy } from "@repo/auth/proxy";
+import { createClerkProxy } from "@repo/auth/proxy";
 
-export default clerkProxy;
+export default createClerkProxy(["/api/cron/jobs"]);
 
 export const config = {
   matcher: [

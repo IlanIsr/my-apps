@@ -139,6 +139,16 @@ export const en = {
         description: "By category and sub-category · pace · effective month · amount history",
         keywords: "budget monthly amount category subcategory effective month history pace linear scheduled irregular retroactive",
       },
+      reports: {
+        title: "Reports and email",
+        description: "Automatic monthly report email · verified address · secure link or PDF attached · language",
+        keywords: "monthly report email automatic sending address verification pdf attachment secure link language closing",
+      },
+      data: {
+        title: "Data and exports",
+        description: "Full JSON export · CSV / XLSX register by period",
+        keywords: "export json csv xlsx excel spreadsheet backup data download register",
+      },
       projections: {
         title: "Projections",
         description: "Horizon, scenario, historical method, estimate adjustments",

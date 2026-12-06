@@ -95,7 +95,7 @@ export const heStats: StatsTexts = {
   alerts: {
     label: "התראות קריטיות",
     "negative-projection": (a, x) => `${a}: יתרה שלילית צפויה בסוף החודש (${x}, הערכה)`,
-    "stale-closing": (m) => `סגירת המעטפות דורשת אימות מחדש: ${m}`,
+    "stale-closing": (m) => `סגירה לאימות מחדש: ${m}`,
     "missing-statements": "חסרים דפי חשבון נדרשים לתקופה: הנתונים חלקיים.",
   },
   customize: {

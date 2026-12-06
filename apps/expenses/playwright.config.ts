@@ -1,4 +1,4 @@
-import { defineConfig, devices } from "@playwright/test";
+import { chromium, defineConfig, devices } from "@playwright/test";
 
 import { e2eEnv } from "./tests/e2e/env";
 
@@ -27,6 +27,7 @@ export default defineConfig({
     url: `http://localhost:${PORT}/sign-in`,
     reuseExistingServer: false,
     timeout: 180_000,
-    env: { DATABASE_URL: env.databaseUrl, AI_PHOTO_ENABLED: "" },
+    // no real email from E2E (the root .env may hold another app's Resend key); report PDFs printed with Playwright's Chromium
+    env: { DATABASE_URL: env.databaseUrl, AI_PHOTO_ENABLED: "", RESEND_API_KEY: "", CRON_SECRET: "", EXPENSES_CHROME_PATH: chromium.executablePath() },
   },
 });

@@ -95,7 +95,7 @@ export const frStats: StatsTexts = {
   alerts: {
     label: "Alertes critiques",
     "negative-projection": (a, x) => `${a} : solde prévu négatif en fin de mois (${x}, estimation)`,
-    "stale-closing": (m) => `Clôture des enveloppes à revalider : ${m}`,
+    "stale-closing": (m) => `Clôture à revalider : ${m}`,
     "missing-statements": "Des relevés exigés manquent sur la période : les chiffres sont incomplets.",
   },
   customize: {

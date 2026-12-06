@@ -8,6 +8,8 @@ import { z } from "zod";
 
 import { isIsoDate } from "@/domain/dates";
 
+import { ServiceError } from "./core";
+
 const SAFE = Number.MAX_SAFE_INTEGER;
 
 export const uuid = z.uuid();
@@ -86,3 +88,10 @@ export const transactionInput = z
 
 export type TransactionInput = z.input<typeof transactionInput>;
 export type ValidTransactionInput = z.output<typeof transactionInput>;
+
+/** Parses service input, mapping validation failures to `invalid` (no input echoed). */
+export function parseInput<T>(schema: z.ZodType<T>, raw: unknown): T {
+  const r = schema.safeParse(raw);
+  if (!r.success) throw new ServiceError("invalid", r.error.issues[0]?.path.join(".") || "input");
+  return r.data;
+}

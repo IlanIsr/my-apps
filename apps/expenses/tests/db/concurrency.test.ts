@@ -59,7 +59,7 @@ suite("real Postgres (Neon test branch)", () => {
 
   it("applies every migration from scratch", async () => {
     const r = await one<{ n: number }>(pool, "select count(*)::int n from information_schema.tables where table_schema = 'fin' and table_type = 'BASE TABLE'");
-    expect(r.n).toBe(48);
+    expect(r.n).toBe(55);
   });
 
   it("neon-http batch is atomic: one failing statement rolls back the others", async () => {
@@ -372,6 +372,74 @@ suite("real Postgres (Neon test branch)", () => {
     expect(a.result.start.amount).toBe(acc!.estimate.estimated);
     expect(a.result.start.amount).toBe(488000);
     expect(await one<{ n: number }>(pool, "select count(*)::int n from fin.transactions where owner_id = $1", [o])).toEqual(before);
+  });
+
+  it("closing: three confirmations at once give one revision, one report, one job; a concurrent change of the month never leaves a stale closed snapshot", async () => {
+    const closing = await import("@/server/closing");
+    const { confirmRequirementStart } = await import("@/server/imports");
+    const { createAccount } = await import("@/server/accounts");
+    const o = owner();
+    const db = drizzle(pool, { schema: fin }) as unknown as FinDb;
+    const ctx = { ownerId: o, origin: "user" as const };
+    const today = "2026-11-18";
+    const [cat] = await db.insert(fin.categories).values({ ownerId: o, kind: "expense", name: "C" }).returning();
+    const bank = await createAccount(db, ctx, { name: "B", type: "bank" }, today);
+    await confirmRequirementStart(db, ctx, `acc:${bank.id}`);
+    const add = (date: string, amount: string) => createEntry(db, ctx, { draft: { ...emptyDraft("expense", date, "cash"), amount, categoryId: cat!.id }, merchantName: null }, today);
+    await add("2026-10-01", "100");
+    const prepare = async (m: string) => {
+      await closing.startClosing(db, ctx, m, today);
+      for (const step of ["budgets", "envelopes", "allocations", "savings", "summary"] as const) await closing.markReviewed(db, ctx, { month: m, step, reviewed: true }, today);
+      const v = await closing.closingView(db, ctx, m, today);
+      for (const st of v.steps) for (const w of st.warnings) await closing.acknowledgeWarning(db, ctx, { month: m, key: w.key, fingerprint: w.fingerprint }, today);
+      return (await closing.closingView(db, ctx, m, today)).row!.dataRev;
+    };
+    const rev = await prepare("2026-10");
+    const results = await Promise.allSettled([1, 2, 3].map(() => closing.confirmClosing(db, ctx, { month: "2026-10", dataRev: rev }, today)));
+    expect(results.filter((r) => r.status === "rejected")).toEqual([]);
+    const changed = results.filter((r) => r.status === "fulfilled" && r.value.changed);
+    expect(changed).toHaveLength(1);
+    expect(await one<{ v: number; r: number; j: number }>(pool, "select (select count(*)::int from fin.closing_versions where owner_id = $1) v, (select count(*)::int from fin.report_versions where owner_id = $1) r, (select count(*)::int from fin.jobs where owner_id = $1) j", [o])).toEqual({ v: 1, r: 1, j: 1 });
+
+    // a revalidation confirmed while a transaction of the month is being added: either refused (stale) or closed then invalidated
+    await add("2026-10-02", "50");
+    await closing.beginRevalidation(db, ctx, { month: "2026-10", reason: "" }, today);
+    const rev2 = await prepare("2026-10");
+    const [c, w] = await Promise.allSettled([closing.confirmClosing(db, ctx, { month: "2026-10", dataRev: rev2 }, today), add("2026-10-03", "7")]);
+    expect(w.status).toBe("fulfilled");
+    const row = await one<{ status: string; revision: number }>(pool, "select status, revision from fin.month_closings where owner_id = $1 and month = '2026-10'", [o]);
+    if (c.status === "rejected") {
+      expect((c.reason as ServiceError).code).toBe("stale");
+      expect(row.status).toBe("in_progress");
+    } else {
+      // the confirmation committed first: the later change made it « à revalider », never a silently stale closed month
+      expect(row.status).toBe("revalidate");
+    }
+  });
+
+  it("report delivery: the automatic send of a version requested at once is one row; jobs claimed in parallel run once", async () => {
+    const { requestDelivery } = await import("@/server/email");
+    const { runJobs } = await import("@/server/jobs");
+    const o = owner();
+    const db = drizzle(pool, { schema: fin }) as unknown as FinDb;
+    const ctx = { ownerId: o, origin: "user" as const };
+    await db.insert(fin.monthClosings).values({ ownerId: o, month: "2026-09", status: "in_progress" });
+    const { sampleSnapshot } = await import("../support/snapshot");
+    const snapshot = sampleSnapshot({ month: "2026-09" });
+    const [v] = await db.insert(fin.closingVersions).values({ ownerId: o, month: "2026-09", revision: 1, quality: "reconciled", origin: "user", snapshot, snapshotSha256: "a".repeat(64) }).returning();
+    const reports = await db.insert(fin.reportVersions).values(["fr", "en", "he"].map((l) => ({ ownerId: o, closingVersionId: v!.id, month: "2026-09", revision: 1, locale: l as "fr" }))).returning();
+    await db.insert(fin.emailRecipients).values({ ownerId: o, address: "a@example.test", verifiedAt: new Date() });
+    const reqs = await Promise.all([1, 2, 3].map(() => db.transaction((tx) => requestDelivery(tx, ctx, reports[0]!.id, "auto"))));
+    expect(new Set(reqs.map((r) => r.id)).size).toBe(1);
+    expect(await one<{ n: number }>(pool, "select count(*)::int n from fin.email_deliveries where owner_id = $1 and kind = 'auto'", [o])).toEqual({ n: 1 });
+    // three report jobs, two workers at once: each report printed exactly once
+    await db.insert(fin.jobs).values(reports.map((r) => ({ ownerId: o, kind: "report" as const, key: `report:${r.id}`, refId: r.id })));
+    const printed: string[] = [];
+    const renderer = { render: async (html: string) => (printed.push(html.slice(0, 30)), { pdf: new TextEncoder().encode("%PDF fake"), pages: 6 }) };
+    const mailer = { send: async () => ({ id: "x" }) };
+    await Promise.all([runJobs(db, { renderer, mailer, appUrl: "https://app.test" }, { ownerId: o, kinds: ["report"] }), runJobs(db, { renderer, mailer, appUrl: "https://app.test" }, { ownerId: o, kinds: ["report"] })]);
+    expect(printed).toHaveLength(3);
+    expect(await one<{ n: number }>(pool, "select count(*)::int n from fin.report_versions where owner_id = $1 and status = 'ready'", [o])).toEqual({ n: 3 });
   });
 });
 

@@ -139,6 +139,16 @@ export const fr = {
         description: "Par catégorie et sous-catégorie · rythme · date d’effet · historique des montants",
         keywords: "budget montant mensuel categorie sous-categorie date d effet historique rythme lineaire echeances irregulier retroactif",
       },
+      reports: {
+        title: "Rapports et e-mail",
+        description: "Envoi automatique du rapport mensuel · adresse vérifiée · lien sécurisé ou PDF joint · langue",
+        keywords: "rapport mensuel email e-mail courriel envoi automatique adresse verification pdf piece jointe lien securise langue cloture",
+      },
+      data: {
+        title: "Données et exports",
+        description: "Export complet JSON · registre CSV / XLSX par période",
+        keywords: "export exporter json csv xlsx excel tableur sauvegarde donnees telecharger registre",
+      },
       projections: {
         title: "Projections",
         description: "Horizon, scénario, méthode historique, ajustements des estimations",
