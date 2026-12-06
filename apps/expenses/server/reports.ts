@@ -40,6 +40,11 @@ async function reportWithVersion(db: Executor, ctx: Ctx, id: string) {
   return { r, v: v! };
 }
 
+/** The PDF diagnostic route runs on Preview and locally only (404 on any other Vercel environment, production included). */
+export function diagnosticEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.VERCEL_ENV === "preview" || (!env.VERCEL && !env.VERCEL_ENV);
+}
+
 /** The synthetic report (fictional figures, no owner data) as the PDF diagnostic prints it — same template, fonts and texts as a real report. */
 export async function sampleReportHtml(locale: Locale): Promise<string> {
   return renderReport({

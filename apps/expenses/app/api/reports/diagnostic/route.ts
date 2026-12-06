@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 
 import type { Locale } from "@/domain/format";
 import { PRIVATE, errorResponse, withOwner } from "@/lib/v1/api";
+import { appUrl } from "@/server/email";
 import { PdfError, chromiumDiagnostic } from "@/server/pdf";
-import { sampleReportHtml } from "@/server/reports";
+import { diagnosticEnabled, sampleReportHtml } from "@/server/reports";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,12 +17,15 @@ const LOCALES: readonly Locale[] = ["fr", "en", "he"];
  * the synthetic report (fictional figures, no owner data, nothing written)
  * with the real Chromium, fonts and template, and reports the Chromium
  * version, launch / print times, pages, size, embedded fonts and blocked
- * requests. Signed-in owner only; never in production (404).
+ * requests, plus the region and the base URL of email links. Signed-in owner
+ * only; enabled on Preview and locally, 404 on any other Vercel environment
+ * (production included). No owner data, no secret: only the fixed fields
+ * below. Deleted before the production cutover (PROGRESS, Phase 13).
  *
  * `?locale=fr|en|he` (default: all three); `&format=pdf` returns that PDF.
  */
 export async function GET(req: Request) {
-  if (process.env.VERCEL_ENV === "production") return errorResponse("not-found", 404);
+  if (!diagnosticEnabled()) return errorResponse("not-found", 404);
   return withOwner(async () => {
     const url = new URL(req.url);
     const asked = url.searchParams.get("locale");
@@ -40,7 +44,7 @@ export async function GET(req: Request) {
       }
       return Response.json(
         {
-          runtime: { node: process.version, region: process.env.VERCEL_REGION ?? null, env: process.env.VERCEL_ENV ?? "local", vercel: !!process.env.VERCEL, rssMb: Math.round(process.memoryUsage().rss / 1048576) },
+          runtime: { node: process.version, region: process.env.VERCEL_REGION ?? null, env: process.env.VERCEL_ENV ?? "local", vercel: !!process.env.VERCEL, rssMb: Math.round(process.memoryUsage().rss / 1048576), emailLinks: appUrl() },
           totalMs: Date.now() - started,
           runs,
         },

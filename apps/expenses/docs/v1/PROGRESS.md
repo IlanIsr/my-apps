@@ -260,7 +260,7 @@ Known vs complete starting liquidity; « point bas estimé du mois » and the di
 - **Dependencies:** later closed months marked « dependent », then verified by the closing check job (restored only when the content hash is identical, audited); envelope membership no longer invalidates.
 - **History:** archiving a budget / envelope / goal / account / card / commitment never alters a past month (plans until their archive month, objects through it); past-period positions read commitments as of the period end.
 - **CLI:** `--amounts --json` financial output (month, confirmation impact, register, review items, validated figures), audited without figures; errors on stderr.
-- **Reports / email:** 23 h idempotency window, key-conflict → unknown, expired-lease recovery test, owner-only secure link test, symbols drawn as SVG (only IBM Plex fonts embedded), preview-only PDF diagnostic route, due jobs run when the closing screens open (Preview has no cron).
+- **Reports / email:** 23 h idempotency window, key-conflict → unknown, expired-lease recovery test, owner-only secure link test, symbols drawn as SVG (only IBM Plex fonts embedded), preview-only PDF diagnostic route (to delete before cutover), due jobs run when the closing screens open (Preview has no cron).
 - **Tests added:** unit (archive rules, month-end balances, coverage contiguity, estimated-balance warnings, report page 5 and symbols), PGlite `closing-acceptance.test.ts` (6), `reports.test.ts` (+4), `cli.test.ts` (+2), `report-pdf.test.ts` (+1, fonts).
 
 ### Environment variables (Expenses, Vercel)
@@ -269,7 +269,7 @@ Known vs complete starting liquidity; « point bas estimé du mois » and the di
 |---|---|---|---|
 | `RESEND_API_KEY` | needed to test emails | needed at cutover | without it every send is `failed: not-configured`, the closing is unaffected |
 | `EXPENSES_MAIL_FROM` | optional | optional | default `Expenses <rapports@expenses.myappshub.dev>`; set only to send from another verified address |
-| `EXPENSES_APP_URL` | optional | optional | link base of the emails; defaults: production `https://expenses.myappshub.dev`, preview the branch URL (`VERCEL_BRANCH_URL`, stable per branch) |
+| `EXPENSES_APP_URL` | optional (leave unset) | optional | link base of the emails; defaults: production `https://expenses.myappshub.dev`, preview the branch URL (`VERCEL_BRANCH_URL`, stable per branch). Outside production a value pointing at the production domain is ignored (`appUrl`, unit-tested), so a Preview email always opens the Preview |
 | `CRON_SECRET` | not needed (no cron on Preview; set it only to call `/api/cron/jobs` by hand) | needed at cutover | random string; Vercel sends it as `Authorization: Bearer …` to the daily cron |
 | `EXPENSES_CHROME_PATH` | never | never | local runs only (tests, CLI); Vercel uses @sparticuz/chromium |
 | `VERCEL_*` | system | system | provided by Vercel |
@@ -279,7 +279,24 @@ Known vs complete starting liquidity; « point bas estimé du mois » and the di
 1. Resend: verify `expenses.myappshub.dev` (DNS at Cloudflare), create an API key, set `RESEND_API_KEY` in Vercel **Preview**, redeploy the preview.
 2. On the preview: Réglages › Rapports et e-mail → an address you own → verify by the link → close a synthetic month → « Renvoyer » → email received, link opens the report only when signed in.
 3. Deployed Chromium: open `/api/reports/diagnostic` on the preview while signed in (JSON: Chromium version, times, pages, size, fonts; `?locale=he&format=pdf` for the PDF).
-4. Region (needs approval, not applied): add `"regions": ["fra1"]` to `apps/expenses/vercel.json` on `expenses-v1` (Hobby: one region; reaches production only with the cutover) — or Project Settings › Functions › Function Region (affects the current production at its next deploy).
+4. ~~Region~~ — approved and applied 2026-12-06: `"regions": ["fra1"]` in `apps/expenses/vercel.json` on `expenses-v1` (colocated with Neon Frankfurt). Reaches production only with the cutover; the current production keeps the project's region until then.
+
+### E2E: why 60 of 114 are skipped
+
+Playwright runs every spec in two projects (`desktop` 1280×900, `mobile` Pixel 7): 57 tests × 2 = 114. Each journey is written for one viewport and skips itself in the other (`test.skip(({ isMobile }) => …)`), and `visual.spec.ts` only takes screenshots when `VISUAL_DIR` is set (no assertion):
+
+| Skipped | Count |
+|---|---|
+| 45 desktop journeys in the mobile project | 45 |
+| 9 mobile journeys in the desktop project | 9 |
+| 3 screenshot captures × 2 projects (no `VISUAL_DIR`) | 6 |
+| **Total** | **60** |
+
+The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own viewport: no functional journey is skipped. Re-running the desktop journeys on a phone viewport is part of Phase 11 (responsive validation).
+
+### Before the production cutover (Phase 13 checklist additions)
+
+- Delete `app/api/reports/diagnostic/` (and its `outputFileTracingIncludes` entry in `next.config.js`). Until then it answers 404 on any Vercel environment other than Preview (`diagnosticEnabled`, unit-tested), requires the signed-in owner, prints only the synthetic sample report, and returns only runtime facts (Node, region, environment, memory, the email link base) and PDF facts (pages, size, hash, Chromium version, times, fonts, blocked requests) — no owner data, no secret, errors as codes.
 
 ## Open items for the user
 

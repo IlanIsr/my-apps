@@ -312,11 +312,27 @@ export async function deliveriesOf(db: Executor, ctx: Ctx, reportIds: string[]) 
   return rows.map((d) => ({ id: d.id, reportId: d.reportVersionId, kind: d.kind, status: d.status, attempt: d.attempt, mode: d.mode, address: d.address, errorCode: d.errorCode, createdAt: d.createdAt.toISOString(), sentAt: d.sentAt?.toISOString() ?? null, retryOf: d.retryOf }));
 }
 
-/** The base URL of links in emails. */
-export function appUrl(): string {
-  if (process.env.EXPENSES_APP_URL) return process.env.EXPENSES_APP_URL.replace(/\/$/, "");
-  if (process.env.VERCEL_ENV === "production") return "https://expenses.myappshub.dev";
-  if (process.env.VERCEL_BRANCH_URL) return `https://${process.env.VERCEL_BRANCH_URL}`;
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+export const PRODUCTION_APP_URL = "https://expenses.myappshub.dev";
+
+/**
+ * The base URL of links in emails. Production: `EXPENSES_APP_URL` or the
+ * production domain. Anywhere else (Preview, local): the deployment's own
+ * branch URL — never the production domain, even if `EXPENSES_APP_URL` points
+ * there by mistake, so a Preview email always opens the Preview application.
+ */
+export function appUrl(env: Record<string, string | undefined> = process.env): string {
+  const set = env.EXPENSES_APP_URL?.trim().replace(/\/+$/, "");
+  if (env.VERCEL_ENV === "production") return set || PRODUCTION_APP_URL;
+  if (set && hostOf(set) !== hostOf(PRODUCTION_APP_URL)) return set;
+  if (env.VERCEL_BRANCH_URL) return `https://${env.VERCEL_BRANCH_URL}`;
+  if (env.VERCEL_URL) return `https://${env.VERCEL_URL}`;
   return "http://localhost:3004";
+}
+
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
 }
