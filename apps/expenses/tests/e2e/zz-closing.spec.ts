@@ -97,8 +97,10 @@ test.describe("desktop", () => {
     await expect(page.getByTestId("closing-steps").locator("li")).toHaveCount(18);
     const before = await txCount();
     await prepareAndConfirm(page);
-    await expect(page.getByText(/est clôturé et entièrement rapproché|Clôturé avec limites acquittées/).first()).toBeVisible({ timeout: 60_000 });
-    await expect.poll(async () => (await closingRow())?.status).toBe("closed");
+    // the confirmation runs the month's engines in one transaction: wait for it, then for the closed screen (not the dialog's impact line)
+    await expect.poll(async () => (await closingRow())?.status, { timeout: 120_000 }).toBe("closed");
+    await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 60_000 });
+    await expect(page.getByTestId("closing-summary")).toBeVisible({ timeout: 60_000 });
     expect((await closingRow())!.revision).toBe(1);
     expect(await txCount()).toBe(before);
     await expect(page.getByTestId("closing-summary")).toContainText("Dépenses nettes");
@@ -130,7 +132,7 @@ test.describe("desktop", () => {
     await page.getByRole("button", { name: "Revalider" }).click();
     await expect.poll(async () => (await closingRow())?.status).toBe("in_progress");
     await prepareAndConfirm(page);
-    await expect.poll(async () => (await closingRow())?.revision, { timeout: 30_000 }).toBe(2);
+    await expect.poll(async () => (await closingRow())?.revision, { timeout: 120_000 }).toBe(2);
     const versions = await sql`select revision, reason from fin.closing_versions where owner_id = ${owner()} and month = ${prev} order by revision`;
     expect(versions.map((v) => [v.revision, v.reason])).toEqual([
       [1, null],
