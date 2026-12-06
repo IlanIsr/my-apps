@@ -18,7 +18,7 @@ import { v1Dictionary } from "@/i18n/v1";
 import { enReport } from "@/i18n/v1/en-report";
 import { frReport } from "@/i18n/v1/fr-report";
 import { heReport } from "@/i18n/v1/he-report";
-import { chromiumDiagnostic, chromiumRenderer } from "@/server/pdf";
+import { PdfError, chromiumDiagnostic, chromiumRenderer, pdfFailureDetail } from "@/server/pdf";
 import { sampleReportHtml } from "@/server/reports";
 import { reportFontCss } from "@/server/report-fonts";
 
@@ -106,5 +106,34 @@ describe("report PDF", { timeout: 120_000 }, () => {
       if (l === "he") expect(r.diagnostics.fonts.some((f) => f.startsWith("IBMPlexSansHebrew"))).toBe(true);
       expect(r.diagnostics.renderMs).toBeGreaterThan(0);
     }
+  });
+
+  it("a failure keeps its stage and technical cause (never the HTML), and is logged", async () => {
+    const saved = process.env.EXPENSES_CHROME_PATH;
+    const logged: string[] = [];
+    const original = console.error;
+    console.error = (...a: unknown[]) => void logged.push(a.map(String).join(" "));
+    process.env.EXPENSES_CHROME_PATH = "/nonexistent/chromium-for-test";
+    try {
+      const e = await chromiumDiagnostic("<p>SECRET-FIGURE 12345</p>").catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(PdfError);
+      const err = e as PdfError;
+      expect(err.code).toBe("render-failed");
+      expect(err.stage).toBe("launch");
+      expect(err.detail).toMatch(/^\w*Error: /);
+      expect(err.detail).not.toContain("SECRET-FIGURE");
+      expect(logged.join("\n")).toContain("pdf render-failed at launch");
+      expect(logged.join("\n")).not.toContain("SECRET-FIGURE");
+    } finally {
+      process.env.EXPENSES_CHROME_PATH = saved;
+      console.error = original;
+    }
+  });
+
+  it("failure details are one line and capped", () => {
+    const d = pdfFailureDetail(new TypeError("line one\n  line two " + "x".repeat(2000)));
+    expect(d.startsWith("TypeError: line one line two")).toBe(true);
+    expect(d.length).toBeLessThanOrEqual(600);
+    expect(d).not.toContain("\n");
   });
 });

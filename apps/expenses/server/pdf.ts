@@ -20,11 +20,31 @@ export interface PdfRenderer {
   render(html: string): Promise<PdfResult>;
 }
 
+/** Where a print failed: starting Chromium, opening the page, loading the HTML, loading the fonts, printing. */
+export type PdfStage = "launch" | "page" | "content" | "fonts" | "print";
+
 export class PdfError extends Error {
-  constructor(public readonly code: "no-browser" | "render-failed" | "timeout") {
+  constructor(
+    public readonly code: "no-browser" | "render-failed" | "timeout",
+    /** Technical cause, safe to log: the stage, the error class and its message (capped, one line), never the HTML. */
+    public readonly stage: PdfStage | null = null,
+    public readonly detail: string | null = null,
+  ) {
     super(code);
     this.name = "PdfError";
   }
+}
+
+/**
+ * The technical message of a failure, for logs and the preview diagnostic:
+ * one line, at most 600 characters. Chromium / puppeteer messages name
+ * paths, libraries and protocol calls; the HTML (the only place report
+ * figures exist) is never part of them, and it is never added here.
+ */
+export function pdfFailureDetail(e: unknown): string {
+  const name = e instanceof Error ? e.name : typeof e;
+  const message = e instanceof Error ? e.message : String(e);
+  return `${name}: ${message}`.replace(/\s+/g, " ").trim().slice(0, 600);
 }
 
 const RENDER_TIMEOUT_MS = 90_000;
@@ -68,10 +88,12 @@ export function pdfFonts(pdf: Uint8Array): string[] {
 async function print(html: string): Promise<PdfResult & { diagnostics: PdfDiagnostics }> {
   let browser: Browser | null = null;
   const timer = new Promise<never>((_, reject) => setTimeout(() => reject(new PdfError("timeout")), RENDER_TIMEOUT_MS).unref());
+  let stage: PdfStage = "launch";
   try {
     const t0 = Date.now();
     browser = await launch();
     const t1 = Date.now();
+    stage = "page";
     const page = await browser.newPage();
     let blocked = 0;
     await page.setRequestInterception(true);
@@ -84,7 +106,9 @@ async function print(html: string): Promise<PdfResult & { diagnostics: PdfDiagno
       }
     });
     const work = (async () => {
+      stage = "content";
       await page.setContent(html, { waitUntil: "load", timeout: RENDER_TIMEOUT_MS });
+      stage = "fonts";
       // every bundled face loaded before printing (not only those already requested): under load a face still
       // loading would otherwise be replaced by the next family of the stack
       await page.evaluate(async () => {
@@ -94,6 +118,7 @@ async function print(html: string): Promise<PdfResult & { diagnostics: PdfDiagno
         await document.fonts.ready;
         return true;
       });
+      stage = "print";
       const out = await page.pdf({ printBackground: true, preferCSSPageSize: true, timeout: RENDER_TIMEOUT_MS });
       return new Uint8Array(out);
     })();
@@ -101,8 +126,9 @@ async function print(html: string): Promise<PdfResult & { diagnostics: PdfDiagno
     const diagnostics: PdfDiagnostics = { browser: await browser.version(), launchMs: t1 - t0, renderMs: Date.now() - t1, blocked, fonts: pdfFonts(pdf) };
     return { pdf, pages: pdfPageCount(pdf), diagnostics };
   } catch (e) {
-    if (e instanceof PdfError) throw e;
-    throw new PdfError("render-failed");
+    const failure = e instanceof PdfError ? new PdfError(e.code, stage, e.detail ?? e.code) : new PdfError("render-failed", stage, pdfFailureDetail(e));
+    console.error(`[expenses] pdf ${failure.code} at ${stage}: ${failure.detail}`);
+    throw failure;
   } finally {
     if (browser) await browser.close().catch(() => undefined);
   }

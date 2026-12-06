@@ -51,7 +51,9 @@ export async function GET(req: Request) {
         { headers: PRIVATE },
       );
     } catch (e) {
-      return errorResponse(e instanceof PdfError ? `pdf-${e.code}` : "unknown", 500);
+      // preview-only, owner-only: the technical cause (stage + Chromium / puppeteer message, never the HTML)
+      if (e instanceof PdfError) return Response.json({ error: `pdf-${e.code}`, stage: e.stage, detail: e.detail }, { status: 500, headers: PRIVATE });
+      return errorResponse("unknown", 500);
     }
   });
 }
