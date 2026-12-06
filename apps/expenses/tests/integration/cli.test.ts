@@ -96,6 +96,51 @@ describe("CLI", () => {
     expect(await db.select().from(closingVersions).where(eq(closingVersions.ownerId, s.ctx.ownerId))).toHaveLength(0);
   });
 
+  it("D-025: explicitly requested financial output (--amounts --json) — the month, the confirmation's dry-run impact, the register — audited without the figures", async () => {
+    const s = await owner();
+    const o = ["--owner", s.ctx.ownerId, "--json", "--amounts"];
+    await expect(cli(["month", "2026-10", "--owner", s.ctx.ownerId, "--json"])).rejects.toMatchObject({ code: "month shows amounts: add --amounts --json" });
+    await expect(cli(["month", "2026-10", "--owner", s.ctx.ownerId, "--amounts"])).rejects.toMatchObject({ code: "--amounts needs --json (structured output)" });
+    // the month before any closing: the live computation only, never presented as validated
+    let r = await cli(["month", "2026-10", ...o]);
+    const m = r.json[0] as { moneyUnit: string; validated: unknown; live: { validated: boolean; partial: boolean; snapshot: { figures: { net: number } } } };
+    expect(m).toMatchObject({ moneyUnit: "agorot", currency: "ILS", validated: null, live: { validated: false, partial: false } });
+    expect(m.live.snapshot.figures.net).toBe(12000 + 33330);
+    // the current month so far: partial
+    r = await cli(["month", "2026-11", ...o]);
+    expect(r.json[0]).toMatchObject({ live: { validated: false, partial: true } });
+    // the dry-run impact of a confirmation, in figures
+    await cli(["closing", "start", "2026-10", "--owner", s.ctx.ownerId, "--apply"]);
+    await cli(["closing", "review", "2026-10", "--steps", "savings,summary", "--owner", s.ctx.ownerId, "--apply"]);
+    const plan = join(dir, `${s.ctx.ownerId}-amounts.json`);
+    r = await cli(["closing", "preview", "2026-10", "--plan", plan, ...o]);
+    expect(r.json[0]).toMatchObject({ impact: { newVersion: true, revision: 1, savingsDelta: 0, needsResolution: [], figures: { net: 45330 } } });
+    r = await cli(["closing", "confirm", "2026-10", "--plan", plan, ...o]);
+    expect(r.json[0]).toMatchObject({ dryRun: true, impact: { newVersion: true } });
+    expect(await db.select().from(closingVersions).where(eq(closingVersions.ownerId, s.ctx.ownerId))).toHaveLength(0);
+    await cli(["closing", "confirm", "2026-10", "--plan", plan, "--owner", s.ctx.ownerId, "--apply"]);
+    // after the closing: the validated version, and the status with its validated figures
+    r = await cli(["month", "2026-10", ...o]);
+    expect(r.json[0]).toMatchObject({ state: "closed", validated: { revision: 1, snapshot: { figures: { net: 45330 } } }, live: null });
+    r = await cli(["status", ...o]);
+    expect((r.json[0]!.months as { month: string; validated: unknown }[]).find((x) => x.month === "2026-10")).toMatchObject({ validated: { net: 45330 } });
+    r = await cli(["register", "--from", "2026-10-01", "--to", "2026-10-31", ...o]);
+    expect((r.json[0]!.rows as { amount: number }[]).map((x) => x.amount).sort((a, b) => a - b)).toEqual([12000, 33330]);
+    // each financial output is in the history (what was asked), never its figures
+    const logged = await db.select().from(auditLog).where(and(eq(auditLog.ownerId, s.ctx.ownerId), eq(auditLog.action, "financial-output")));
+    expect(logged.map((x) => x.entityId).sort()).toEqual(["closing-confirm-dry-run", "closing-preview", "month", "month", "month", "register", "status"]);
+    expect(logged.every((x) => x.origin === "script")).toBe(true);
+    expect(JSON.stringify(logged.map((x) => x.after))).not.toMatch(/45330|33330|12000/);
+  });
+
+  it("errors are codes only (stderr in the entry point): no amount, address or credential", async () => {
+    const msgs: string[] = [];
+    const { cliFailure } = await import("../../scripts/cli");
+    cliFailure(new CliError("stale plan: the month changed since the preview"), (l) => msgs.push(l));
+    cliFailure(new Error("connect postgresql://user:secret@host/db failed with 45330"), (l) => msgs.push(l));
+    expect(msgs).toEqual(["error: stale plan: the month changed since the preview", "failed: Error"]);
+  });
+
   it("exports need --unmasked and an explicit file; an owner is always required", async () => {
     const s = await owner();
     await expect(cli(["export", "json", "--owner", s.ctx.ownerId, "--out", join(dir, "x.json")])).rejects.toMatchObject({ code: "exports contain unmasked amounts: add --unmasked" });

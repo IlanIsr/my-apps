@@ -47,32 +47,75 @@ export function pdfPageCount(pdf: Uint8Array): number {
   return (text.match(/\/Type\s*\/Page(?![s\w])/g) ?? []).length;
 }
 
+export interface PdfDiagnostics {
+  /** Chromium's own version string. */
+  browser: string;
+  /** Launch (on Vercel: includes unpacking Chromium into /tmp on a cold start) and printing, in ms. */
+  launchMs: number;
+  renderMs: number;
+  /** Requests the page tried and that were refused (anything but `data:`). */
+  blocked: number;
+  /** Font names embedded in the PDF (subset prefixes removed). */
+  fonts: string[];
+}
+
+/** Embedded font names of a PDF (`/BaseFont /ABCDEF+IBMPlexSans-Regular` → `IBMPlexSans-Regular`). */
+export function pdfFonts(pdf: Uint8Array): string[] {
+  const text = Buffer.from(pdf).toString("latin1");
+  return [...new Set([...text.matchAll(/\/BaseFont\s*\/(?:[A-Z]{6}\+)?([A-Za-z0-9-]+)/g)].map((m) => m[1]!))].sort();
+}
+
+async function print(html: string): Promise<PdfResult & { diagnostics: PdfDiagnostics }> {
+  let browser: Browser | null = null;
+  const timer = new Promise<never>((_, reject) => setTimeout(() => reject(new PdfError("timeout")), RENDER_TIMEOUT_MS).unref());
+  try {
+    const t0 = Date.now();
+    browser = await launch();
+    const t1 = Date.now();
+    const page = await browser.newPage();
+    let blocked = 0;
+    await page.setRequestInterception(true);
+    page.on("request", (r) => {
+      const url = r.url();
+      if (url.startsWith("data:") || url === "about:blank") void r.continue();
+      else {
+        blocked++;
+        void r.abort("blockedbyclient");
+      }
+    });
+    const work = (async () => {
+      await page.setContent(html, { waitUntil: "load", timeout: RENDER_TIMEOUT_MS });
+      // every bundled face loaded before printing (not only those already requested): under load a face still
+      // loading would otherwise be replaced by the next family of the stack
+      await page.evaluate(async () => {
+        const faces: FontFace[] = [];
+        document.fonts.forEach((f) => faces.push(f));
+        await Promise.all(faces.map((f) => f.load().catch(() => undefined)));
+        await document.fonts.ready;
+        return true;
+      });
+      const out = await page.pdf({ printBackground: true, preferCSSPageSize: true, timeout: RENDER_TIMEOUT_MS });
+      return new Uint8Array(out);
+    })();
+    const pdf = await Promise.race([work, timer]);
+    const diagnostics: PdfDiagnostics = { browser: await browser.version(), launchMs: t1 - t0, renderMs: Date.now() - t1, blocked, fonts: pdfFonts(pdf) };
+    return { pdf, pages: pdfPageCount(pdf), diagnostics };
+  } catch (e) {
+    if (e instanceof PdfError) throw e;
+    throw new PdfError("render-failed");
+  } finally {
+    if (browser) await browser.close().catch(() => undefined);
+  }
+}
+
 export const chromiumRenderer: PdfRenderer = {
   async render(html: string): Promise<PdfResult> {
-    let browser: Browser | null = null;
-    const timer = new Promise<never>((_, reject) => setTimeout(() => reject(new PdfError("timeout")), RENDER_TIMEOUT_MS).unref());
-    try {
-      browser = await launch();
-      const page = await browser.newPage();
-      await page.setRequestInterception(true);
-      page.on("request", (r) => {
-        const url = r.url();
-        if (url.startsWith("data:") || url === "about:blank") void r.continue();
-        else void r.abort("blockedbyclient");
-      });
-      const work = (async () => {
-        await page.setContent(html, { waitUntil: "load", timeout: RENDER_TIMEOUT_MS });
-        await page.evaluate(() => document.fonts.ready.then(() => true));
-        const out = await page.pdf({ printBackground: true, preferCSSPageSize: true, timeout: RENDER_TIMEOUT_MS });
-        return new Uint8Array(out);
-      })();
-      const pdf = await Promise.race([work, timer]);
-      return { pdf, pages: pdfPageCount(pdf) };
-    } catch (e) {
-      if (e instanceof PdfError) throw e;
-      throw new PdfError("render-failed");
-    } finally {
-      if (browser) await browser.close().catch(() => undefined);
-    }
+    const { pdf, pages } = await print(html);
+    return { pdf, pages };
   },
 };
+
+/** The same printing, with its measurements (the preview-only diagnostic route). */
+export function chromiumDiagnostic(html: string) {
+  return print(html);
+}

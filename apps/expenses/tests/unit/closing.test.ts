@@ -22,10 +22,11 @@ const base = (over: Partial<ClosingFacts> = {}): ClosingFacts => ({
   billResiduals: { count: 0, amount: 0 },
   awaiting: { names: [], count: 0, amount: 0 },
   missingBalances: [],
+  estimatedBalances: [],
   unconfirmedLoans: [],
   staleDebts: [],
   review: { critical: [], warnings: [] },
-  envelopes: { count: 0, needsResolution: [], carryPending: false },
+  envelopes: { count: 0, needsResolution: [], carryPending: false, savingsPending: false },
   budgets: { count: 0 },
   reviewed: { savings: "x", summary: "x" },
   acks: [],
@@ -55,8 +56,11 @@ describe("closing steps", () => {
     expect(state(base({ unresolvedLines: 2 }), "recon")).toBe("block");
     const crit = qualityItem({ key: "x", kind: "receipt-mismatch", href: "/", months: ["2026-10"] });
     expect(state(base({ review: { critical: [crit], warnings: [] } }), "critical")).toBe("block");
-    expect(state(base({ envelopes: { count: 1, needsResolution: ["e1"], carryPending: false } }), "allocations")).toBe("block");
-    expect(state(base({ envelopes: { count: 1, needsResolution: [], carryPending: true } }), "envelopes")).toBe("block");
+    expect(state(base({ envelopes: { count: 1, needsResolution: ["e1"], carryPending: false, savingsPending: false } }), "allocations")).toBe("block");
+    expect(state(base({ envelopes: { count: 1, needsResolution: [], carryPending: true, savingsPending: false } }), "envelopes")).toBe("block");
+    // a deduction from savings while an earlier month is open blocks too (D-025)
+    expect(state(base({ envelopes: { count: 1, needsResolution: [], carryPending: false, savingsPending: true } }), "envelopes")).toBe("block");
+    expect(state(base({ envelopes: { count: 1, needsResolution: [], carryPending: false, savingsPending: false } }), "envelopes")).toBe("todo");
     const c = confirmability(closingSteps(missing), { ok: true });
     expect(c).toMatchObject({ ok: false, blocking: ["cards"] });
     expect(closingSteps(base({ closable: { ok: false, reason: "not-over" } })).find((s) => s.key === "confirm")).toMatchObject({ state: "block", blocks: ["not-closable"] });
@@ -79,6 +83,18 @@ describe("closing steps", () => {
     // another account goes missing: the old acknowledgement no longer covers it
     const changed = base({ ...acked, missingBalances: ["Joint", "Cash"] });
     expect(state(changed, "balances")).toBe("warn");
+  });
+
+  it("month-end balances (D-025): exact or complete estimates are fine; partial / unreliable estimates need an acknowledgement of their reliability", () => {
+    expect(state(base({}), "balances")).toBe("done");
+    const est = base({ estimatedBalances: [{ name: "Joint", reliability: "partial" }] });
+    const [w] = closingWarnings(closingSteps(est)).filter((x) => x.step === "balances");
+    expect(w).toMatchObject({ key: "balances:balance-estimated", names: ["Joint"] });
+    expect(state(est, "balances")).toBe("warn");
+    const acked = base({ ...est, acks: [{ key: w!.key, fingerprint: w!.fingerprint, at: "t" }] });
+    expect(state(acked, "balances")).toBe("ack");
+    // the same account becomes unreliable: what was acknowledged changed
+    expect(state(base({ ...acked, estimatedBalances: [{ name: "Joint", reliability: "unreliable" }] }), "balances")).toBe("warn");
   });
 
   it("review steps are « à revoir » until marked; notes are optional", () => {

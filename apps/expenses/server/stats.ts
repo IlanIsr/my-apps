@@ -13,6 +13,7 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { accounts, cards, categories, merchants, monthClosings, paymentMethods, personalReceiptItemsView, products, stores, transactions } from "@/db/fin";
 import { totals } from "@/domain/accounting";
 import { budgetLines } from "@/domain/budgets";
+import { objectActiveIn, planActiveIn } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, addDays, compareDates, dayOfMonth, daysInMonth, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import { rangeCoverage } from "@/domain/imports/coverage";
 import { allocatedSavings } from "@/domain/savings";
@@ -170,14 +171,16 @@ export function spentByMonth(facts: readonly Fact[]): Map<IsoMonth, Map<string, 
 
 /** Budgets in force and spent per calendar month of the period (P26: each month its own version). */
 async function budgetMonths(db: Executor, ctx: Ctx, frame: Frame, tree: Awaited<ReturnType<typeof categoryTree>>) {
-  const defs = (await loadBudgets(db, ctx)).filter((d) => !d.archived);
-  if (!defs.length) return { months: [], budgeted: 0, spent: 0, any: false };
+  // each month with the budgets in force then: an archive never removes a past month's budget (D-025)
+  const all = await loadBudgets(db, ctx);
+  const defsIn = (m: IsoMonth) => all.filter((d) => planActiveIn(d.archivedAt, m));
+  if (!all.length) return { months: [], budgeted: 0, spent: 0, any: false };
   const spent = spentByMonth(frame.facts);
   const cats = tree.rows.map((c) => ({ id: c.id, parentId: c.parentId }));
   const months = frame.period.months
     .filter((m) => m <= monthOf(frame.today))
     .map((m) => {
-      const lines = budgetLines(defs, cats, m, spent.get(m) ?? new Map());
+      const lines = budgetLines(defsIn(m), cats, m, spent.get(m) ?? new Map());
       // top-level lines only: a parent covers its children (no double counting)
       const top = lines.filter((l) => !l.parentBudgetId);
       return { month: m, lines, budgeted: top.reduce((s, l) => s + l.amount, 0), spent: top.reduce((s, l) => s + l.spent, 0), over: top.filter((l) => l.spent > l.amount).length };
@@ -185,9 +188,17 @@ async function budgetMonths(db: Executor, ctx: Ctx, frame: Frame, tree: Awaited<
   return { months, budgeted: months.reduce((s, m) => s + m.budgeted, 0), spent: months.reduce((s, m) => s + m.spent, 0), any: months.some((m) => m.lines.length > 0) };
 }
 
+/**
+ * A past (complete) period sees the commitments as they stood at its end:
+ * outstanding then, those archived or closed later included (D-025); the
+ * current period sees the commitments in force today.
+ */
 async function commitmentFigures(db: Executor, ctx: Ctx, frame: Frame) {
-  const { commitments } = await listCommitments(db, ctx, frame.today);
-  const live = commitments.filter((c) => !c.archived && !c.closed);
+  const asOf = frame.period.complete ? frame.period.through : frame.today;
+  const { commitments } = await listCommitments(db, ctx, asOf);
+  const live = frame.period.complete
+    ? commitments.filter((c) => objectActiveIn(c.archivedAt, monthOf(asOf)) && (!c.startDate || compareDates(c.startDate, asOf) <= 0))
+    : commitments.filter((c) => !c.archived && !c.closed);
   const owed = live.filter((c) => c.type === "loan" || c.type === "debt" || c.type === "installment");
   const lent = live.filter((c) => c.type === "receivable");
   const known = owed.filter((c) => c.outstanding.amount !== null);
@@ -257,7 +268,7 @@ export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today:
   ]);
   // income history for the effort ratio: three complete months before today
   const income = await regularIncomeOf(db, ctx, today);
-  const live = balances.filter((b) => !b.archived);
+  const live = balances.filter((b) => (frame.period.complete ? objectActiveIn(b.archivedAt, monthOf(asOf)) : !b.archived));
   const cur = figures(frame.current.facts, frame.current.unknown);
   const cmpFig = frame.compare ? figures(frame.compare.facts, frame.compare.unknown) : null;
   const posts = postingsOfLedger(frame.ledger, frame.period.from, frame.period.through);
@@ -469,7 +480,7 @@ export async function trendsView(db: Executor, ctx: Ctx, query: StatsQuery, toda
   const facts = factsOfLedger(ledger);
   const tree = await categoryTree(db, ctx);
   const cov = await coverageInputs(db, ctx);
-  const defs = (await loadBudgets(db, ctx)).filter((d) => !d.archived);
+  const allBudgets = await loadBudgets(db, ctx);
   const spent = spentByMonth(facts);
   const cats = tree.rows.map((c) => ({ id: c.id, parentId: c.parentId }));
   const pend = await pendingLines(db, ctx);
@@ -478,6 +489,7 @@ export async function trendsView(db: Executor, ctx: Ctx, query: StatsQuery, toda
     const pf = periodFacts(facts, query.perspective, monthStart(m), through);
     const fg = figures(pf.facts, pf.unknown);
     const c = rangeCoverage(monthStart(m), through, cov.requirements, cov.periods, today);
+    const defs = allBudgets.filter((d) => planActiveIn(d.archivedAt, m));
     const lines = defs.length ? budgetLines(defs, cats, m, spent.get(m) ?? new Map()).filter((l) => !l.parentBudgetId) : [];
     const beforeHistory = !start || compareDates(monthEnd(m), start) < 0;
     return {
@@ -516,7 +528,8 @@ export async function financesView(db: Executor, ctx: Ctx, query: StatsQuery, to
   const frame = await statsFrame(db, ctx, query, today);
   const asOf = frame.period.complete ? frame.period.through : today;
   const [balances, commitments, entries] = await Promise.all([accountBalances(db, ctx, asOf), commitmentFigures(db, ctx, frame), savingsEntries(db, ctx)]);
-  const live = balances.filter((b) => !b.archived);
+  // a past period keeps the accounts that existed then, archived since or not (D-025)
+  const live = balances.filter((b) => (frame.period.complete ? objectActiveIn(b.archivedAt, monthOf(asOf)) : !b.archived));
   const liquidity = declaredSum(live.filter((b) => b.liquid), asOf);
   const savings = declaredSum(live.filter((b) => b.type === "savings"), asOf);
   const income = await regularIncomeOf(db, ctx, today);

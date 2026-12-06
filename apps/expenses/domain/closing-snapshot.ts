@@ -11,10 +11,32 @@
  *
  * Pure and client-safe.
  */
+import type { FreshnessStatus, MonthEndBasis, MonthEndReliability } from "./balances";
 import type { ClosingWarning } from "./closing";
 import type { Agorot } from "./money";
 
-export const SNAPSHOT_SCHEMA = "expenses.closing/1" as const;
+/**
+ * Schema 2 (D-025): month-end balances carry their basis (declared for the
+ * last day, estimated, unknown) and reliability; debts and loans their
+ * freshness. Schema-1 snapshots stay valid and are rendered as they were.
+ */
+export const SNAPSHOT_SCHEMA = "expenses.closing/2" as const;
+export type SnapshotSchema = "expenses.closing/1" | typeof SNAPSHOT_SCHEMA;
+
+export interface AccountLine {
+  name: string;
+  type: string;
+  liquid: boolean;
+  /** The declaration the month-end value rests on (schema 1: the latest declaration on or before the month end). */
+  declared: { amount: Agorot; date: string } | null;
+  /** Schema 2: declared for the last day, estimated from an earlier declaration, or unknown. */
+  basis?: MonthEndBasis;
+  /** Schema 2: the month-end value (null = unknown). */
+  amount?: Agorot | null;
+  reliability?: MonthEndReliability;
+  /** Days between the declaration and the month end. */
+  ageDays?: number | null;
+}
 
 export interface Named {
   /** Default category key (translated by each report language) — null when the user named it. */
@@ -30,7 +52,7 @@ export interface CategoryLine extends Named {
 }
 
 export interface ClosingSnapshot {
-  schema: typeof SNAPSHOT_SCHEMA;
+  schema: SnapshotSchema;
   month: string;
   period: { from: string; to: string };
   currency: "ILS";
@@ -87,12 +109,15 @@ export interface ClosingSnapshot {
     actual: Agorot | null;
     /** Transfers recorded or imported into savings accounts during the month. */
     transfers: Agorot;
-    declared: { amount: Agorot; date: string } | null;
+    /** Savings accounts at the month end (schema 2: `date` = the month end, `estimated` when one of them is not declared for that day). */
+    declared: { amount: Agorot; date: string; estimated?: boolean } | null;
   };
-  accounts: { name: string; type: string; liquid: boolean; declared: { amount: Agorot; date: string } | null }[];
-  position: { liquidity: Agorot | null; cash: Agorot | null; savings: Agorot | null; receivables: Agorot | null; debt: Agorot | null; net: Agorot | null; undeclared: number };
-  loans: { name: string; rate: number | null; outstanding: Agorot | null; outstandingDate: string | null; principal: Agorot; interest: Agorot; fees: Agorot; monthly: Agorot | null; end: string | null }[];
-  debts: { name: string; direction: "owe" | "owed"; outstanding: Agorot | null; monthly: Agorot | null; end: string | null }[];
+  accounts: AccountLine[];
+  /** Month-end position (schema 2: from the month-end balances; `estimated` = accounts whose value is an estimate). */
+  position: { liquidity: Agorot | null; cash: Agorot | null; savings: Agorot | null; receivables: Agorot | null; debt: Agorot | null; net: Agorot | null; undeclared: number; estimated?: number };
+  loans: { name: string; rate: number | null; outstanding: Agorot | null; outstandingDate: string | null; freshness?: FreshnessStatus; principal: Agorot; interest: Agorot; fees: Agorot; monthly: Agorot | null; end: string | null }[];
+  /** Schema 2: `asOf` = the last confirmed outstanding, `freshness` against the configured thresholds (a stale value stays shown, as uncertain). */
+  debts: { name: string; direction: "owe" | "owed"; outstanding: Agorot | null; asOf?: string | null; freshness?: FreshnessStatus; monthly: Agorot | null; end: string | null }[];
   installments: { name: string; total: Agorot; remaining: Agorot | null; end: string | null }[];
   projection: {
     asOf: string;
@@ -152,8 +177,9 @@ export function snapshotDiff(a: ClosingSnapshot, b: ClosingSnapshot): SnapshotCh
     }
   for (const [id, c] of cats) num(`category:${id}`, c.label, c.x, c.y);
   const accounts = new Map<string, { x: Agorot | null; y: Agorot | null }>();
-  for (const x of a.accounts) accounts.set(x.name, { x: x.declared?.amount ?? null, y: null });
-  for (const x of b.accounts) accounts.set(x.name, { x: accounts.get(x.name)?.x ?? null, y: x.declared?.amount ?? null });
+  const valueOf = (x: AccountLine) => (x.basis ? (x.amount ?? null) : (x.declared?.amount ?? null));
+  for (const x of a.accounts) accounts.set(x.name, { x: valueOf(x), y: null });
+  for (const x of b.accounts) accounts.set(x.name, { x: accounts.get(x.name)?.x ?? null, y: valueOf(x) });
   for (const [name, c] of accounts) num(`account:${name}`, { key: null, name }, c.x, c.y);
   const env = new Map<string, { x: Agorot | null; y: Agorot | null }>();
   for (const e of a.envelopes) env.set(e.name, { x: e.rest, y: null });

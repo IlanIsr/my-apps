@@ -21,6 +21,7 @@ import {
   type ClosingFacts,
   type ClosingKind,
   type ReviewStep,
+  PREPARATION_STEPS,
   REVIEW_STEPS,
   closingKind,
   closingProgress,
@@ -31,6 +32,7 @@ import {
   isAcknowledged,
 } from "@/domain/closing";
 import { type ClosingSnapshot, SNAPSHOT_SCHEMA, snapshotContent, snapshotDiff } from "@/domain/closing-snapshot";
+import { objectActiveIn } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, compareDates, daysBetween, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import type { Resolution } from "@/domain/envelopes";
 import { CATEGORY_OF, type QualityItem } from "@/domain/quality";
@@ -95,9 +97,11 @@ export async function closingFacts(db: Executor, ctx: Ctx, m: IsoMonth, today: I
     .map(({ c, s }) => ({ key: c.key, name: s!.name, kind: s!.kind, deferred: s!.deferred, missing: c.missing, unknown: c.unknown, required: c.required }));
   const awaiting = occ.filter((o) => o.state === "awaiting" && monthOf(o.dueDate) === m);
   const end = monthEnd(m);
-  const loans = commitments.commitments.filter((c) => c.type === "loan" && !c.archived && !c.closed && (!c.startDate || compareDates(c.startDate, end) <= 0));
+  // commitments as they stood in the month: archived since or not (D-025)
+  const existed = (c: { archivedAt: string | null; startDate: IsoDate | null }) => objectActiveIn(c.archivedAt, m) && (!c.startDate || compareDates(c.startDate, end) <= 0);
+  const loans = commitments.commitments.filter((c) => c.type === "loan" && !c.closed && existed(c));
   const declaredIn = (c: (typeof loans)[number]) => c.balances.some((b) => !b.superseded && compareDates(b.date, monthStart(m)) >= 0 && compareDates(b.date, end) <= 0);
-  const debts = commitments.commitments.filter((c) => (c.type === "debt" || c.type === "receivable") && !c.archived && !c.closed && (!c.startDate || compareDates(c.startDate, end) <= 0));
+  const debts = commitments.commitments.filter((c) => (c.type === "debt" || c.type === "receivable") && !c.closed && existed(c));
   const lastBefore = (c: (typeof debts)[number]) => c.balances.filter((b) => !b.superseded && compareDates(b.date, end) <= 0).sort((a, b) => compareDates(b.date, a.date))[0]?.date ?? null;
   const stale = debts.filter((c) => {
     const d = lastBefore(c);
@@ -116,7 +120,11 @@ export async function closingFacts(db: Executor, ctx: Ctx, m: IsoMonth, today: I
     unreconciled: { count: unreconciled.count, amount: unreconciled.amount },
     billResiduals: { count: residuals.length, amount: residuals.reduce((s, r) => s + r.amount, 0) },
     awaiting: { names: awaiting.map((o) => o.ruleName), count: awaiting.length, amount: awaiting.reduce((s, o) => s + o.amount, 0) },
-    missingBalances: balances.filter((b) => b.liquid && !b.monthEnd).map((b) => b.name),
+    // D-025: unknown → missing; an estimate that is not complete → to acknowledge; exact or complete → fine
+    missingBalances: balances.filter((b) => b.liquid && b.basis === "unknown").map((b) => b.name),
+    estimatedBalances: balances
+      .filter((b) => b.liquid && b.basis === "estimated" && (b.reliability === "partial" || b.reliability === "unreliable"))
+      .map((b) => ({ name: b.name, reliability: b.reliability as "partial" | "unreliable" })),
     unconfirmedLoans: loans.filter((c) => !declaredIn(c)).map((c) => c.name),
     staleDebts: stale.map((c) => c.name),
     review: { critical: monthItems.filter((i) => i.severity === "critical"), warnings: monthItems.filter((i) => i.severity === "warning") },
@@ -124,6 +132,7 @@ export async function closingFacts(db: Executor, ctx: Ctx, m: IsoMonth, today: I
       count: env.envelopes.length,
       needsResolution: env.preview.needsResolution.map((n) => n.envelopeId).filter((id) => !(row?.resolutions ?? {})[id]),
       carryPending: env.envelopes.some((e) => e.carryPending),
+      savingsPending: env.savingsPending,
     },
     budgets: { count: budgets.lines.length },
     reviewed: (row?.reviewed ?? {}) as Partial<Record<ReviewStep, string>>,
@@ -139,7 +148,7 @@ export async function closingFacts(db: Executor, ctx: Ctx, m: IsoMonth, today: I
       unreconciled,
       residuals,
       awaiting: awaiting.map((o) => ({ ruleId: o.ruleId, name: o.ruleName, dueDate: o.dueDate, amount: o.amount })),
-      balances: balances.map((b) => ({ accountId: b.accountId, name: b.name, liquid: b.liquid, declared: b.declared, monthEnd: b.monthEnd })),
+      balances: balances.map((b) => ({ accountId: b.accountId, name: b.name, liquid: b.liquid, type: b.type, basis: b.basis, amount: b.amount, reliability: b.reliability, base: b.base, ageDays: b.ageDays, recent: b.recent, gaps: b.gaps.map((g) => g.kind) })),
       loans: loans.map((c) => ({ id: c.id, name: c.name, confirmed: declaredIn(c), outstanding: c.outstanding.amount })),
       debts: debts.map((c) => ({ id: c.id, name: c.name, type: c.type, last: lastBefore(c), stale: stale.includes(c) })),
       review: monthItems,
@@ -160,11 +169,11 @@ export async function buildSnapshot(
   ctx: Ctx,
   m: IsoMonth,
   today: IsoDate,
-  extra: { limitations: ClosingSnapshot["limitations"]; notes: string | null; reason: string | null; validation: "reconciled" | "limited"; facts: ClosingFacts },
+  extra: { limitations: ClosingSnapshot["limitations"]; notes: string | null; reason: string | null; validation: "reconciled" | "limited"; facts: ClosingFacts; skipProjection?: boolean },
 ): Promise<ClosingSnapshot> {
   const query: StatsQuery = { period: { key: "pick", month: m }, compare: "prev", perspective: "purchase" };
   const end = monthEnd(m);
-  const [exp, fin, frame, tree, labels, budgets, env, savings, commitments, balances, proj, adjustments] = await Promise.all([
+  const [exp, fin, frame, tree, labels, budgets, env, savings, commitments, balances, proj, adjustments, prefs] = await Promise.all([
     expensesView(db, ctx, query, today),
     financesView(db, ctx, query, today),
     statsFrame(db, ctx, query, today),
@@ -175,8 +184,10 @@ export async function buildSnapshot(
     savingsView(db, ctx, m, today),
     listCommitments(db, ctx, end),
     monthEndBalances(db, ctx, m),
-    projection(db, ctx, today, { horizon: 12 }),
+    // (the projection is outside the content hash: the closing check does without it)
+    extra.skipProjection ? Promise.resolve(null) : projection(db, ctx, today, { horizon: 12 }),
     moneyAdjustments(db, ctx, m),
+    getPreferences(db, ctx),
   ]);
   const cat = new Map(labels.categories.map((c) => [c.id, c]));
   const named = (id: string) => {
@@ -227,18 +238,29 @@ export async function buildSnapshot(
   const recurring = nat("rec:yes", "recurrence");
   // loans: principal, interest and fees repaid in the month
   const inMonth = (d: IsoDate) => compareDates(d, monthStart(m)) >= 0 && compareDates(d, end) <= 0;
-  const live = commitments.commitments.filter((c) => !c.archived && (!c.startDate || compareDates(c.startDate, end) <= 0));
+  const live = commitments.commitments.filter((c) => objectActiveIn(c.archivedAt, m) && (!c.startDate || compareDates(c.startDate, end) <= 0));
   const repaid = (c: (typeof live)[number]) => c.repayments.filter((r) => inMonth(r.date));
-  const sumOf = (c: (typeof live)[number], k: "principal" | "interest" | "fees") => repaid(c).reduce((s, r) => s + r[k], 0);
+  const repaidOf = (c: (typeof live)[number], k: "principal" | "interest" | "fees") => repaid(c).reduce((s, r) => s + r[k], 0);
   const loans = live.filter((c) => c.type === "loan");
-  const principal = loans.reduce((s, c) => s + sumOf(c, "principal"), 0) + live.filter((c) => c.type === "debt").reduce((s, c) => s + sumOf(c, "principal"), 0);
+  const principal = loans.reduce((s, c) => s + repaidOf(c, "principal"), 0) + live.filter((c) => c.type === "debt").reduce((s, c) => s + repaidOf(c, "principal"), 0);
   const top = budgets.lines.filter((l) => !l.parentBudgetId);
   const lastDecl = (c: (typeof live)[number]) => c.balances.filter((b) => !b.superseded && compareDates(b.date, end) <= 0).sort((a, b) => compareDates(b.date, a.date))[0] ?? null;
-  const decl = balances.filter((b) => b.declared);
-  const savingsDecl = decl.filter((b) => b.type === "savings");
-  const cashDecl = decl.filter((b) => b.type === "cash");
+  // month-end values (D-025): declared for the last day or estimated; unknown accounts are counted, never 0
+  const sumOf = (rows: typeof balances) => {
+    const known = rows.filter((r) => r.amount !== null);
+    return { amount: known.length ? known.reduce((x, r) => x + r.amount!, 0) : null, unknown: rows.length - known.length, estimated: known.filter((r) => r.basis === "estimated").length, count: rows.length };
+  };
+  const liq = sumOf(balances.filter((b) => b.liquid));
+  const cashSum = sumOf(balances.filter((b) => b.type === "cash"));
+  const savSum = sumOf(balances.filter((b) => b.type === "savings"));
+  // debts and receivables: the last confirmed outstanding and its freshness at the month end (configured thresholds; stale stays shown, as uncertain)
+  const freshAt = (d: IsoDate | null) => {
+    if (!d) return "never" as const;
+    const age = daysBetween(d, end);
+    return age > prefs.freshness.balanceUnreliableDays ? ("old" as const) : age > prefs.freshness.balanceAttentionDays ? ("attention" as const) : ("recent" as const);
+  };
   // projection as of the confirmation day: 3, 6 and 12 complete months after the current one
-  const rows = proj.result.rows;
+  const rows = proj?.result.rows ?? [];
   const horizons = [3, 6, 12]
     .filter((h) => rows.length > h)
     .map((h) => {
@@ -268,8 +290,8 @@ export async function buildSnapshot(
       thirdParty: f.thirdParty,
       purchases: f.purchases,
       principal,
-      interest: loans.reduce((s, c) => s + sumOf(c, "interest"), 0),
-      fees: loans.reduce((s, c) => s + sumOf(c, "fees"), 0),
+      interest: loans.reduce((s, c) => s + repaidOf(c, "interest"), 0),
+      fees: loans.reduce((s, c) => s + repaidOf(c, "fees"), 0),
       netFlow: f.income - f.netExpense - principal,
       potentialSavings: f.income - f.netExpense,
       budgetBalance: top.length ? top.reduce((s, l) => s + (l.amount - l.spent), 0) : null,
@@ -292,46 +314,52 @@ export async function buildSnapshot(
       transfers: frame.ledger.views
         .filter((v) => v.transaction.kind === "transfer" && inMonth(v.transaction.date) && balances.some((b) => b.type === "savings" && b.accountId === v.transaction.counterAccountId))
         .reduce((a, v) => a + v.transaction.amount, 0),
-      declared: savingsDecl.length ? { amount: savingsDecl.reduce((s, b) => s + b.declared!.amount, 0), date: savingsDecl.map((b) => b.declared!.date).sort()[0]! } : null,
+      declared: savSum.amount === null ? null : { amount: savSum.amount, date: end, estimated: savSum.estimated > 0 || savSum.unknown > 0 },
     },
-    accounts: balances.map((b) => ({ name: b.name, type: b.type, liquid: b.liquid, declared: b.declared })),
+    accounts: balances.map((b) => ({ name: b.name, type: b.type, liquid: b.liquid, declared: b.base, basis: b.basis, amount: b.amount, reliability: b.reliability, ageDays: b.ageDays })),
     position: {
-      liquidity: fin.liquidity.declared,
-      cash: cashDecl.length ? cashDecl.reduce((s, b) => s + b.declared!.amount, 0) : null,
-      savings: fin.savings.declared,
+      liquidity: liq.amount,
+      cash: cashSum.amount,
+      savings: savSum.amount,
       receivables: fin.receivable,
       debt: fin.debt.outstanding,
-      net: fin.netPosition,
-      undeclared: fin.liquidity.undeclared,
+      net: liq.amount === null || (savSum.amount === null && savSum.count > 0) || fin.debt.outstanding === null || fin.receivable === null ? null : liq.amount + (savSum.amount ?? 0) + fin.receivable - fin.debt.outstanding,
+      undeclared: liq.unknown,
+      estimated: liq.estimated + savSum.estimated,
     },
     loans: loans.map((c) => ({
       name: c.name,
       rate: c.rate?.rate ?? null,
       outstanding: c.outstanding.amount,
       outstandingDate: lastDecl(c)?.date ?? null,
-      principal: sumOf(c, "principal"),
-      interest: sumOf(c, "interest"),
-      fees: sumOf(c, "fees"),
+      freshness: freshAt(lastDecl(c)?.date ?? null),
+      principal: repaidOf(c, "principal"),
+      interest: repaidOf(c, "interest"),
+      fees: repaidOf(c, "fees"),
       monthly: c.monthlyPayment,
       end: c.expectedEndDate,
     })),
-    debts: live.filter((c) => c.type === "debt" || c.type === "receivable").map((c) => ({ name: c.name, direction: c.type === "debt" ? ("owe" as const) : ("owed" as const), outstanding: c.outstanding.amount, monthly: c.monthlyPayment, end: c.expectedEndDate })),
+    debts: live
+      .filter((c) => c.type === "debt" || c.type === "receivable")
+      .map((c) => ({ name: c.name, direction: c.type === "debt" ? ("owe" as const) : ("owed" as const), outstanding: c.outstanding.amount, asOf: lastDecl(c)?.date ?? null, freshness: freshAt(lastDecl(c)?.date ?? null), monthly: c.monthlyPayment, end: c.expectedEndDate })),
     installments: live
       .filter((c) => c.type === "installment" && c.installments)
       .map((c) => ({ name: c.name, total: c.installments!.lines.reduce((s, l) => s + l.amount, 0), remaining: c.installments!.outstanding, end: [...c.installments!.lines].reverse().find((l) => l.date)?.date ?? null })),
-    projection: {
-      asOf: today,
-      scenario: proj.result.scenario,
-      start: proj.result.start.amount,
-      startComplete: proj.result.start.complete !== null,
-      income: next ? next.income.known + next.income.estimated : 0,
-      variable: next?.variable ?? null,
-      loans: next?.loans ?? 0,
-      horizons,
-      missing: proj.result.missing.length,
-      endings: proj.result.endings.filter((e) => e.within).map((e) => ({ name: e.name, date: e.endDate })),
-      reliability: proj.result.reliability,
-    },
+    projection: proj
+      ? {
+          asOf: today,
+          scenario: proj.result.scenario,
+          start: proj.result.start.amount,
+          startComplete: proj.result.start.complete !== null,
+          income: next ? next.income.known + next.income.estimated : 0,
+          variable: next?.variable ?? null,
+          loans: next?.loans ?? 0,
+          horizons,
+          missing: proj.result.missing.length,
+          endings: proj.result.endings.filter((e) => e.within).map((e) => ({ name: e.name, date: e.endDate })),
+          reliability: proj.result.reliability,
+        }
+      : null,
     limitations: extra.limitations,
     adjustments,
     notes: extra.notes,
@@ -663,14 +691,23 @@ export async function confirmClosing(db: FinDb, ctx: Ctx, raw: z.input<typeof co
       .update(monthClosings)
       .set({ status: "closed", revision, closedAt: row.closedAt ?? now, confirmedAt: now, invalidatedAt: null, invalidation: null, invalidationSources: [], reason: null })
       .where(eq(monthClosings.id, row.id));
-    // later closed months built on this one's envelope closing
-    const dependent = env.toRevalidate.filter((x) => x > m);
-    if (dependent.length) {
-      await tx
-        .update(monthClosings)
-        .set({ status: "revalidate", invalidatedAt: now, invalidation: "dependent" })
-        .where(and(eq(monthClosings.ownerId, ctx.ownerId), eq(monthClosings.status, "closed"), sql`${monthClosings.month} IN (${sql.join(dependent.map((d) => sql`${d}`), sql`, `)})`));
-    }
+    // D-025: a new version of this month (its envelope allocations, savings, figures) may change every later closed month —
+    // marked « dependent » now, then the closing check restores each one whose validated content stays identical
+    // (every later month's data revision moves too: a preparation in progress or a running check sees the change)
+    const later = await tx
+      .update(monthClosings)
+      .set({
+        dataRev: sql`${monthClosings.dataRev} + 1`,
+        status: sql`CASE WHEN ${monthClosings.status} = 'closed' THEN 'revalidate' ELSE ${monthClosings.status} END`,
+        invalidatedAt: sql`CASE WHEN ${monthClosings.status} = 'closed' THEN now() ELSE ${monthClosings.invalidatedAt} END`,
+        invalidation: sql`CASE WHEN ${monthClosings.status} = 'closed' THEN 'dependent' ELSE ${monthClosings.invalidation} END`,
+        invalidationSources: sql`CASE WHEN ${monthClosings.status} IN ('closed','revalidate') AND NOT ('month_closings' = ANY (${monthClosings.invalidationSources})) THEN array_append(${monthClosings.invalidationSources}, 'month_closings') ELSE ${monthClosings.invalidationSources} END`,
+      })
+      .where(and(eq(monthClosings.ownerId, ctx.ownerId), sql`${monthClosings.month} > ${m}`))
+      .returning({ month: monthClosings.month, status: monthClosings.status, invalidation: monthClosings.invalidation });
+    const dependents = later.filter((x) => x.status === "revalidate" && x.invalidation === "dependent").map((x) => x.month);
+    const dependent = [...new Set([...env.toRevalidate.filter((x) => x > m), ...dependents])].sort();
+    if (dependents.length) await tx.execute(sql`SELECT fin.queue_closing_check(${ctx.ownerId})`);
     // the report of this revision, in the report language (generated by the job queue)
     const prefs = await getPreferences(tx, ctx);
     const locale = prefs.reports.locale ?? prefs.locale;
@@ -687,6 +724,72 @@ export async function confirmClosing(db: FinDb, ctx: Ctx, raw: z.input<typeof co
     await tx.execute(sql`SELECT set_config('fin.closing', 'off', true)`);
     return { changed: true, revision, versionId: version!.id, reportIds: [report!.id], dependent };
   });
+}
+
+/**
+ * The month as the canonical engines compute it now — never a validated
+ * result (`validated: false`): the closing preview of a past month, or the
+ * month so far (`partial`) for the current one. For an explicitly requested
+ * financial analysis (CLI `month --amounts`); nothing is written.
+ */
+export async function liveSnapshot(db: Executor, ctx: Ctx, m: IsoMonth, today: IsoDate): Promise<{ snapshot: ClosingSnapshot; partial: boolean }> {
+  m = parse(month, m);
+  const row = await closingRow(db, ctx, m);
+  const { facts } = await closingFacts(db, ctx, m, today, row);
+  const steps = closingSteps(facts);
+  const snapshot = await buildSnapshot(db, ctx, m, today, { limitations: limitationsOf(steps, row?.acks ?? []), notes: row?.notes ?? null, reason: null, validation: closingQuality(steps), facts });
+  return { snapshot, partial: compareDates(monthEnd(m), today) >= 0 };
+}
+
+// ───────────────────────────── dependency check ─────────────────────────────
+
+/**
+ * The closing check (D-025, job `closing_check`). A change in an earlier
+ * month marks every later closed month « dependent » at once (conservative).
+ * This recomputes each one with the canonical engines: when nothing blocks
+ * it, every warning is still acknowledged as it was and its content hash is
+ * the validated version's, it goes back to « closed » — its validated
+ * result did not depend on the change (audited `dependency-unchanged`).
+ * Otherwise it stays to revalidate. A change during the check moves the
+ * month's data revision: the month is left as is (that change queued the
+ * check again). Never creates a version, an allocation or a report.
+ */
+export async function checkDependentClosings(db: FinDb, ctx: Ctx, today: IsoDate): Promise<{ restored: IsoMonth[]; changed: IsoMonth[] }> {
+  const rows = await db
+    .select()
+    .from(monthClosings)
+    .where(and(eq(monthClosings.ownerId, ctx.ownerId), eq(monthClosings.status, "revalidate"), eq(monthClosings.invalidation, "dependent")))
+    .orderBy(asc(monthClosings.month));
+  const restored: IsoMonth[] = [];
+  const changed: IsoMonth[] = [];
+  for (const row of rows) {
+    const [version] = await db.select().from(closingVersions).where(and(eq(closingVersions.ownerId, ctx.ownerId), eq(closingVersions.month, row.month), eq(closingVersions.revision, row.revision)));
+    if (!version) continue;
+    // (read before the data: a change committed after this read moves data_rev and the restore below does not happen)
+    const { facts } = await closingFacts(db, ctx, row.month, today, row);
+    const steps = closingSteps(facts);
+    const prep = steps.filter((x) => (PREPARATION_STEPS as readonly string[]).includes(x.key));
+    const clean = facts.closable.ok && !prep.some((x) => x.state === "block") && closingWarnings(steps).every((w) => isAcknowledged(w, row.acks));
+    const same =
+      clean &&
+      sha256(snapshotContent(await buildSnapshot(db, ctx, row.month, today, { limitations: limitationsOf(steps, row.acks), notes: row.notes, reason: null, validation: closingQuality(steps), facts, skipProjection: true }))) ===
+        version.snapshotSha256;
+    if (!same) {
+      changed.push(row.month);
+      continue;
+    }
+    const done = await inTransaction(db, async (tx) => {
+      const upd = await tx
+        .update(monthClosings)
+        .set({ status: "closed", invalidatedAt: null, invalidation: null, invalidationSources: [] })
+        .where(and(eq(monthClosings.id, row.id), eq(monthClosings.dataRev, row.dataRev), eq(monthClosings.status, "revalidate"), eq(monthClosings.invalidation, "dependent")))
+        .returning({ id: monthClosings.id });
+      if (upd.length) await audit(tx, ctx, { entity: "month_closing", entityId: row.month, action: "dependency-unchanged", after: { revision: row.revision, sources: row.invalidationSources }, months: [row.month] });
+      return upd.length > 0;
+    });
+    if (done) restored.push(row.month);
+  }
+  return { restored, changed };
 }
 
 /** Whether a quality item concerns the closing's own steps (for links from À vérifier). */

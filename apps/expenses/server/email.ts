@@ -13,11 +13,14 @@
  *   `blocked`, as is an attempt to an unverified address.
  * - Sending is a job: the row goes `sending` (committed) before the provider
  *   call, `sent` after. A crash in between leaves `sending`; the job runs
- *   again with the same provider idempotency key, so the provider does not
- *   send twice within its window (24 h) — after that the attempt becomes
- *   `unknown` and is never resent automatically. This is at-least-once
- *   delivery made idempotent where the provider allows; exactly-once is not
- *   claimed.
+ *   again with the same provider idempotency key and the same payload, so
+ *   the provider does not send twice within its window (Resend keeps a key
+ *   24 h; we stop at 23 h from the first call) — after that, or when the
+ *   provider says the key was already used with another payload, the
+ *   attempt becomes `unknown` and is never resent automatically. A network
+ *   timeout is retried with the same key inside the window. This is
+ *   at-least-once delivery made idempotent where the provider allows;
+ *   exactly-once is not claimed.
  * - No address, subject or body is ever logged; subjects carry no amount.
  * - An email failure never invalidates a closing.
  */
@@ -38,7 +41,8 @@ import { parseInput as parse } from "./validate";
 
 // ───────────────────────────── provider ─────────────────────────────
 
-export type MailErrorCode = "not-configured" | "rejected" | "rate-limited" | "unavailable" | "timeout";
+/** `conflict`: the provider already took this idempotency key with another payload — the email may have gone. */
+export type MailErrorCode = "not-configured" | "rejected" | "rate-limited" | "unavailable" | "timeout" | "conflict";
 
 export class MailError extends Error {
   constructor(
@@ -93,8 +97,13 @@ export const resendProvider: MailProvider = {
       const body = (await res.json().catch(() => ({}))) as { id?: string };
       return { id: body.id ?? "accepted" };
     }
-    // (the response body may echo the request: never logged)
-    if (res.status === 429 || res.status === 409) throw new MailError("rate-limited", true);
+    // (the response body may echo the request: never logged — only its error name is read)
+    if (res.status === 409) {
+      const name = ((await res.json().catch(() => ({}))) as { name?: string }).name;
+      // same key, same payload still in flight → later; same key, another payload → it may have been sent: never again
+      throw name === "concurrent_idempotent_requests" ? new MailError("rate-limited", true) : new MailError("conflict", false);
+    }
+    if (res.status === 429) throw new MailError("rate-limited", true);
     if (res.status >= 500) throw new MailError("unavailable", true);
     throw new MailError("rejected", false);
   },
@@ -227,8 +236,8 @@ export async function requestDeliveryAction(db: FinDb, ctx: Ctx, raw: z.input<ty
   });
 }
 
-/** Provider idempotency window: past it, an unconfirmed attempt is never resent automatically. */
-export const PROVIDER_IDEMPOTENCY_MS = 24 * 3600 * 1000;
+/** Provider idempotency window (Resend: 24 h, kept with a margin): past it, an unconfirmed attempt is never resent automatically. */
+export const PROVIDER_IDEMPOTENCY_MS = 23 * 3600 * 1000;
 
 export interface DeliverDeps {
   mailer: MailProvider;
@@ -244,7 +253,8 @@ export async function sendDelivery(db: FinDb, ctx: Ctx, deliveryId: string, deps
   const claimed = await inTransaction(db, async (tx) => {
     const [d] = await tx.select().from(emailDeliveries).where(and(eq(emailDeliveries.ownerId, ctx.ownerId), eq(emailDeliveries.id, deliveryId))).for("update");
     if (!d || d.status === "sent" || d.status === "blocked" || d.status === "unknown") return null;
-    if (d.status === "sending" && d.sendingAt && Date.now() - d.sendingAt.getTime() > PROVIDER_IDEMPOTENCY_MS) {
+    // (also an attempt queued again after a timeout: the provider may have accepted its first call)
+    if ((d.status === "sending" || d.status === "queued") && d.sendingAt && Date.now() - d.sendingAt.getTime() > PROVIDER_IDEMPOTENCY_MS) {
       // accepted or not, we cannot know any more: never sent again automatically
       await tx.update(emailDeliveries).set({ status: "unknown", errorCode: "unconfirmed" }).where(eq(emailDeliveries.id, d.id));
       return null;
@@ -275,6 +285,10 @@ export async function sendDelivery(db: FinDb, ctx: Ctx, deliveryId: string, deps
     return "done";
   } catch (e) {
     const err = e instanceof MailError ? e : new MailError("unavailable", true);
+    if (err.code === "conflict") {
+      await db.update(emailDeliveries).set({ status: "unknown", errorCode: "idempotency-conflict" }).where(and(eq(emailDeliveries.ownerId, ctx.ownerId), eq(emailDeliveries.id, d.id)));
+      return "done";
+    }
     if (err.retryable) {
       await db.update(emailDeliveries).set({ status: "queued", errorCode: err.code }).where(and(eq(emailDeliveries.ownerId, ctx.ownerId), eq(emailDeliveries.id, d.id)));
       return "retry";

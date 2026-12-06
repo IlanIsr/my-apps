@@ -18,7 +18,8 @@ import { v1Dictionary } from "@/i18n/v1";
 import { enReport } from "@/i18n/v1/en-report";
 import { frReport } from "@/i18n/v1/fr-report";
 import { heReport } from "@/i18n/v1/he-report";
-import { chromiumRenderer } from "@/server/pdf";
+import { chromiumDiagnostic, chromiumRenderer } from "@/server/pdf";
+import { sampleReportHtml } from "@/server/reports";
 import { reportFontCss } from "@/server/report-fonts";
 
 import { sampleSnapshot } from "../support/snapshot";
@@ -89,6 +90,21 @@ describe("report PDF", { timeout: 120_000 }, () => {
       expect(hits).toBe(0);
     } finally {
       server.close();
+    }
+  });
+
+  it("the diagnostic print (preview route): the bundled fonts are embedded, nothing was fetched, measured times", async () => {
+    for (const l of ["fr", "en", "he"] as const) {
+      const r = await chromiumDiagnostic(await sampleReportHtml(l));
+      // only the bundled fonts: no glyph fell back to a font of the printing machine (Vercel has none)
+      expect(r.diagnostics.fonts.filter((f) => !f.startsWith("IBMPlexSans"))).toEqual([]);
+      expect(r.pages).toBeGreaterThanOrEqual(6);
+      expect(r.diagnostics.blocked).toBe(0);
+      expect(r.diagnostics.browser).toMatch(/Chrom/);
+      // the document's own family: IBM Plex Sans for FR / EN, IBM Plex Sans Hebrew for HE
+      expect(r.diagnostics.fonts.some((f) => f.startsWith(l === "he" ? "IBMPlexSansHebrew-" : "IBMPlexSans-"))).toBe(true);
+      if (l === "he") expect(r.diagnostics.fonts.some((f) => f.startsWith("IBMPlexSansHebrew"))).toBe(true);
+      expect(r.diagnostics.renderMs).toBeGreaterThan(0);
     }
   });
 });

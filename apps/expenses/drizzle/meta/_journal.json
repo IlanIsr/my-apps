@@ -204,6 +204,13 @@
       "when": 1796492387306,
       "tag": "0028_fin_closing_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796541808849,
+      "tag": "0029_fin_closing_dependencies",
+      "breakpoints": true
     }
   ]
 }

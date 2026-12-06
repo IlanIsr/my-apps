@@ -17,13 +17,13 @@ import { declareBalance } from "@/server/balances";
 import { activeCategories, ensureDefaultCategories } from "@/server/categories";
 import { beginRevalidation, closingView, confirmClosing, markReviewed, startClosing } from "@/server/closing";
 import type { Ctx, FinDb } from "@/server/core";
-import { MailError, type MailProvider, type OutgoingMail, requestDelivery, requestDeliveryAction, setRecipient, verifyRecipient } from "@/server/email";
+import { MailError, type MailProvider, type OutgoingMail, PROVIDER_IDEMPOTENCY_MS, requestDelivery, requestDeliveryAction, resendProvider, setRecipient, verifyRecipient } from "@/server/email";
 import { createEntry } from "@/server/entry";
 import { confirmRequirementStart } from "@/server/imports";
 import { runJobs } from "@/server/jobs";
 import { PdfError, type PdfRenderer } from "@/server/pdf";
 import { updatePreferences } from "@/server/preferences";
-import { reportHtml, reportPdf, requestReportLocale, retryReport } from "@/server/reports";
+import { reportHtml, reportLinkTarget, reportPdf, requestReportLocale, retryReport } from "@/server/reports";
 
 import { createTestDb, newOwner } from "../support/pglite";
 
@@ -144,6 +144,23 @@ describe("report generation", () => {
   });
 });
 
+describe("recovery after an interrupted worker (Phase 10 acceptance)", () => {
+  it("a job claimed by a worker that died is taken again once its lease expires — never while it is held; the closing never moves", async () => {
+    const s = await closedMonth();
+    const deps = { renderer: fakePdf, mailer: fakeMailer(), appUrl: "https://app.test" };
+    // a worker claimed the report job, then its function was killed (timeout, deploy): running, lease still valid
+    await db.execute(sql`UPDATE fin.jobs SET status = 'running', attempts = 1, locked_until = now() + interval '5 minutes' WHERE owner_id = ${s.ctx.ownerId}`);
+    expect(await runJobs(db, deps, { ownerId: s.ctx.ownerId })).toMatchObject({ done: 0 });
+    expect((await db.select().from(reportVersions).where(eq(reportVersions.id, s.reportId)))[0]!.status).toBe("queued");
+    // the lease expires: the next run (browser, cron or CLI) takes it again and finishes it, once
+    await db.execute(sql`UPDATE fin.jobs SET locked_until = now() - interval '1 second' WHERE owner_id = ${s.ctx.ownerId}`);
+    expect(await runJobs(db, deps, { ownerId: s.ctx.ownerId })).toMatchObject({ done: 1 });
+    expect((await db.select().from(jobs).where(eq(jobs.ownerId, s.ctx.ownerId)))[0]).toMatchObject({ status: "done", attempts: 2 });
+    expect((await db.select().from(reportVersions).where(eq(reportVersions.id, s.reportId)))[0]).toMatchObject({ status: "ready", pages: 6 });
+    expect((await db.select().from(monthClosings).where(eq(monthClosings.ownerId, s.ctx.ownerId)))[0]!.status).toBe("closed");
+  });
+});
+
 describe("email delivery", () => {
   it("automatic send: once per version, no amount in the subject, link mode by default; the revised version is sent once too", async () => {
     const mailer = fakeMailer();
@@ -216,6 +233,68 @@ describe("email delivery", () => {
     await runJobs(db, deps, { ownerId: s.ctx.ownerId });
     expect((await db.select().from(emailDeliveries).where(and(eq(emailDeliveries.ownerId, s.ctx.ownerId), eq(emailDeliveries.id, retry.id))))[0]!.status).toBe("sent");
     expect(mailer.sent.size).toBe(1);
+  });
+
+  it("the provider says the key was already used with another payload: unknown, never resent automatically; past the 23 h window an attempt is never resent", async () => {
+    const mailer = fakeMailer(() => new MailError("conflict", false));
+    const s = await closedMonth();
+    await verify(s.ctx, mailer);
+    const deps = { renderer: fakePdf, mailer, appUrl: "https://app.test" };
+    const d1 = await requestDeliveryAction(db, s.ctx, { reportId: s.reportId, kind: "manual" });
+    await runJobs(db, deps, { ownerId: s.ctx.ownerId });
+    expect((await deliveries(s.ctx)).find((d) => d.id === d1.id)).toMatchObject({ status: "unknown", errorCode: "idempotency-conflict" });
+    // a timeout left an attempt queued again; its first call was 23 h ago: it is not sent again
+    const ok = fakeMailer();
+    await verify(s.ctx, ok);
+    const d2 = await requestDeliveryAction(db, s.ctx, { reportId: s.reportId, kind: "manual" });
+    await db.update(emailDeliveries).set({ status: "queued", sendingAt: new Date(Date.now() - PROVIDER_IDEMPOTENCY_MS - 60_000), errorCode: "timeout" }).where(eq(emailDeliveries.id, d2.id));
+    await runJobs(db, { ...deps, mailer: ok }, { ownerId: s.ctx.ownerId });
+    expect((await deliveries(s.ctx)).find((d) => d.id === d2.id)).toMatchObject({ status: "unknown", errorCode: "unconfirmed" });
+    expect(ok.sent.size).toBe(0);
+    expect(PROVIDER_IDEMPOTENCY_MS).toBeLessThan(24 * 3600 * 1000);
+  });
+
+  it("Resend call: the idempotency key header and an identical body on every run of an attempt; 409 mapped by its error name; no key → not configured", async () => {
+    const calls: { headers: Record<string, string>; body: string }[] = [];
+    let reply: Response = new Response(JSON.stringify({ id: "re_1" }), { status: 200 });
+    const realFetch = globalThis.fetch;
+    const realKey = process.env.RESEND_API_KEY;
+    globalThis.fetch = (async (_url: string, init: RequestInit) => {
+      calls.push({ headers: init.headers as Record<string, string>, body: String(init.body) });
+      return reply.clone();
+    }) as typeof fetch;
+    try {
+      delete process.env.RESEND_API_KEY;
+      const mail = { to: "o@example.test", subject: "Rapport", text: "t", html: "<p>t</p>", idempotencyKey: "report:x:manual:1" };
+      await expect(resendProvider.send(mail)).rejects.toMatchObject({ code: "not-configured", retryable: false });
+      process.env.RESEND_API_KEY = "re_test_fake";
+      await resendProvider.send(mail);
+      await resendProvider.send(mail);
+      expect(calls[0]!.headers["Idempotency-Key"]).toBe("report:x:manual:1");
+      expect(calls[0]!.body).toBe(calls[1]!.body);
+      reply = new Response(JSON.stringify({ name: "concurrent_idempotent_requests" }), { status: 409 });
+      await expect(resendProvider.send(mail)).rejects.toMatchObject({ code: "rate-limited", retryable: true });
+      reply = new Response(JSON.stringify({ name: "invalid_idempotent_request" }), { status: 409 });
+      await expect(resendProvider.send(mail)).rejects.toMatchObject({ code: "conflict", retryable: false });
+      reply = new Response("{}", { status: 503 });
+      await expect(resendProvider.send(mail)).rejects.toMatchObject({ code: "unavailable", retryable: true });
+    } finally {
+      globalThis.fetch = realFetch;
+      if (realKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = realKey;
+    }
+  });
+
+  it("the secure link of an email opens the report only for its owner; after 7 days it points to the archive", async () => {
+    const mailer = fakeMailer();
+    const s = await closedMonth();
+    await verify(s.ctx, mailer);
+    const d = await requestDeliveryAction(db, s.ctx, { reportId: s.reportId, kind: "manual" });
+    await runJobs(db, { renderer: fakePdf, mailer, appUrl: "https://app.test" }, { ownerId: s.ctx.ownerId });
+    expect(await reportLinkTarget(db, s.ctx, d.id)).toEqual({ reportId: s.reportId, expired: false });
+    // possessing the link is not enough: another signed-in owner gets nothing (the page answers 404), a signed-out visitor is sent to sign in by the proxy
+    await expect(reportLinkTarget(db, { ownerId: newOwner(), origin: "user" }, d.id)).rejects.toMatchObject({ code: "not-found" });
+    expect(await reportLinkTarget(db, s.ctx, d.id, new Date(Date.now() + 8 * 86_400_000))).toEqual({ reportId: s.reportId, expired: true });
   });
 
   it("a verification link only works for its owner, once, before it expires; three emails an hour at most", async () => {

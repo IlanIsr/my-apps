@@ -161,6 +161,8 @@ export interface CommitmentSummary {
   accountId: string | null;
   plan: string | null;
   archived: boolean;
+  /** When it was archived (ISO): it still counts in the months up to then (D-025). */
+  archivedAt: string | null;
   closed: boolean;
   revision: number;
   outstanding: Outstanding;
@@ -199,6 +201,7 @@ function summarize(d: CommitmentData, refs: readonly ReferenceRate[], today: Iso
     accountId: c.accountId,
     plan: c.plan,
     archived: !!c.archivedAt,
+    archivedAt: c.archivedAt?.toISOString() ?? null,
     closed: c.closed,
     revision: c.revision,
     outstanding: out,

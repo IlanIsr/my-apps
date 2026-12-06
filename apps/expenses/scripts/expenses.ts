@@ -16,6 +16,8 @@ import { CliError, cliFailure, parseArgs, runCli } from "./cli";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const write = (s: string) => process.stdout.write(`${s}\n`);
+// operational messages and errors: stderr, codes only (never data, credentials or connection strings)
+const log = (s: string) => process.stderr.write(`${s}\n`);
 
 interface Target {
   endpointId: string;
@@ -42,7 +44,7 @@ async function main(): Promise<number> {
     const needsBrowser = argv.includes("reports") && argv.includes("run");
     const renderer = needsBrowser ? (await import("@/server/pdf")).chromiumRenderer : undefined;
     const mailer = needsBrowser ? (await import("@/server/email")).resendProvider : undefined;
-    return await runCli(argv, { db: finDb(), env, today: financialToday(), write, renderer, mailer });
+    return await runCli(argv, { db: finDb(), env, today: financialToday(), write, log, renderer, mailer });
   } finally {
     await closeFinDb();
   }
@@ -50,5 +52,5 @@ async function main(): Promise<number> {
 
 main().then(
   (code) => process.exit(code),
-  (e) => process.exit(cliFailure(e, write)),
+  (e) => process.exit(cliFailure(e, log)),
 );

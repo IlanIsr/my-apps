@@ -16,6 +16,7 @@ import { closingVersions, emailDeliveries, jobs, monthClosings, reportVersions }
 import type { ClosingSnapshot } from "@/domain/closing-snapshot";
 import type { Locale } from "@/domain/format";
 import { type ReportTexts, renderReport } from "@/domain/report/html";
+import { sampleSnapshot } from "@/domain/report/sample";
 import { v1Dictionary } from "@/i18n/v1";
 import { enReport } from "@/i18n/v1/en-report";
 import { frReport } from "@/i18n/v1/fr-report";
@@ -37,6 +38,18 @@ async function reportWithVersion(db: Executor, ctx: Ctx, id: string) {
   if (!r) throw new ServiceError("not-found", "report");
   const [v] = await db.select().from(closingVersions).where(and(eq(closingVersions.ownerId, ctx.ownerId), eq(closingVersions.id, r.closingVersionId)));
   return { r, v: v! };
+}
+
+/** The synthetic report (fictional figures, no owner data) as the PDF diagnostic prints it — same template, fonts and texts as a real report. */
+export async function sampleReportHtml(locale: Locale): Promise<string> {
+  return renderReport({
+    snapshot: sampleSnapshot(),
+    meta: { revision: 1, quality: "limited", confirmedAt: "2026-11-03T08:05:00.000Z", generatedAt: "2026-11-03T08:06:00.000Z", reason: null },
+    locale,
+    t: TEXTS[locale],
+    categoryNames: v1Dictionary(locale).categories.names as Record<string, string>,
+    fontCss: await reportFontCss(),
+  });
 }
 
 /** The report's HTML: from the frozen snapshot, the version's metadata and the language — deterministic for a given generation time. */

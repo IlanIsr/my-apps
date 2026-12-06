@@ -16,8 +16,11 @@ The continuation point for every session; update it at the end of each work bloc
 | 4: Accounts, commitments, recurring operations | ✅ approved by the user (2026-12-02), with D-013 clarifications |
 | 5: Budgets, envelopes, goals, savings | ✅ approved by the user (2026-12-02), with D-014 decisions and D-015 clarifications |
 | 6: Commerce, receipts, products, shopping | ✅ approved by the user (2026-12-02), with the D-017 corrections |
-| 7: Statement imports and reconciliation | ✅ complete — awaiting the user's approval of the completion report and the D-018 checkpoint (2026-12-03) |
-| 8–13 | ⬜ — Phase 8 does not start before that approval |
+| 7: Statement imports and reconciliation | ✅ approved (2026-12-03), with the D-019 corrections |
+| 8: Statistics, dashboard, custom analysis | ✅ approved (2026-12-03), with the D-021 clarifications |
+| 9: Financial projections | ✅ approved (2026-12-04), with the D-023 clarifications |
+| 10: Closing, reports, delivery, CLI, exports | ✅ functionally approved (2026-12-06); acceptance corrections D-025 done — final acceptance gate: the manual infrastructure checks below |
+| 11–13 | ⬜ — Phase 11 does not start before the user says so |
 
 ## Phase 0: audit and preparation (done)
 
@@ -233,7 +236,7 @@ Comparison quality on both periods with reconciliation gaps (`limited`) and `unv
 
 Known vs complete starting liquidity; « point bas estimé du mois » and the disclosed V1 simplifications (uniform daily spending, same-day settlement, irregular income and future envelope allocations excluded); loan payments on the configured payment day (migration 0026) with the start's anniversary as an identified assumption, interest on the projected remaining principal; one-off exclusion off by default and listed when on; budget fallback per month net of planned and spent amounts; overdue planned operations as unresolved exposure. Commit bc42428.
 
-## Phase 10 — monthly closing, reports, delivery, CLI and exports (complete, awaiting approval)
+## Phase 10 — monthly closing, reports, delivery, CLI and exports (functionally approved 2026-12-06)
 
 **Data:** migrations `0027_fin_closing` (month closings, immutable closing versions, report versions, job queue, email recipient and deliveries, « À vérifier » acknowledgements) and `0028_fin_closing_triggers` (closing invalidation from every financial table, direct / dependent; immutability of versions and ready reports).
 
@@ -251,10 +254,36 @@ Known vs complete starting liquidity; « point bas estimé du mois » and the di
 
 **Remaining limitations (by phase plan):** modification history screen (SET-19) and data administration hub (SET-17), exports of analyses / products / price observations, full visual audit (Phase 11); live email sending once the sending domain and keys are configured (user).
 
+## Phase 10 acceptance corrections (D-025, done 2026-12-06)
+
+- **Decisions answered:** note / store-within-merchant never invalidate, merchant reassignment does (migration 0029); month-end balance by effective date (declared exact / estimated with reliability / unknown; retrospective declaration from the closing, date pre-filled), snapshot schema 2 and report page 5; debt freshness with the configurable thresholds; previous month open allowed unless a carry or a deduction from savings depends on it.
+- **Dependencies:** later closed months marked « dependent », then verified by the closing check job (restored only when the content hash is identical, audited); envelope membership no longer invalidates.
+- **History:** archiving a budget / envelope / goal / account / card / commitment never alters a past month (plans until their archive month, objects through it); past-period positions read commitments as of the period end.
+- **CLI:** `--amounts --json` financial output (month, confirmation impact, register, review items, validated figures), audited without figures; errors on stderr.
+- **Reports / email:** 23 h idempotency window, key-conflict → unknown, expired-lease recovery test, owner-only secure link test, symbols drawn as SVG (only IBM Plex fonts embedded), preview-only PDF diagnostic route, due jobs run when the closing screens open (Preview has no cron).
+- **Tests added:** unit (archive rules, month-end balances, coverage contiguity, estimated-balance warnings, report page 5 and symbols), PGlite `closing-acceptance.test.ts` (6), `reports.test.ts` (+4), `cli.test.ts` (+2), `report-pdf.test.ts` (+1, fonts).
+
+### Environment variables (Expenses, Vercel)
+
+| Variable | Preview | Production | Notes |
+|---|---|---|---|
+| `RESEND_API_KEY` | needed to test emails | needed at cutover | without it every send is `failed: not-configured`, the closing is unaffected |
+| `EXPENSES_MAIL_FROM` | optional | optional | default `Expenses <rapports@expenses.myappshub.dev>`; set only to send from another verified address |
+| `EXPENSES_APP_URL` | optional | optional | link base of the emails; defaults: production `https://expenses.myappshub.dev`, preview the branch URL (`VERCEL_BRANCH_URL`, stable per branch) |
+| `CRON_SECRET` | not needed (no cron on Preview; set it only to call `/api/cron/jobs` by hand) | needed at cutover | random string; Vercel sends it as `Authorization: Bearer …` to the daily cron |
+| `EXPENSES_CHROME_PATH` | never | never | local runs only (tests, CLI); Vercel uses @sparticuz/chromium |
+| `VERCEL_*` | system | system | provided by Vercel |
+
+### Remaining manual checks (user) — the final acceptance gate
+
+1. Resend: verify `expenses.myappshub.dev` (DNS at Cloudflare), create an API key, set `RESEND_API_KEY` in Vercel **Preview**, redeploy the preview.
+2. On the preview: Réglages › Rapports et e-mail → an address you own → verify by the link → close a synthetic month → « Renvoyer » → email received, link opens the report only when signed in.
+3. Deployed Chromium: open `/api/reports/diagnostic` on the preview while signed in (JSON: Chromium version, times, pages, size, fonts; `?locale=he&format=pdf` for the PDF).
+4. Region (needs approval, not applied): add `"regions": ["fra1"]` to `apps/expenses/vercel.json` on `expenses-v1` (Hobby: one region; reaches production only with the cutover) — or Project Settings › Functions › Function Region (affects the current production at its next deploy).
+
 ## Open items for the user
 
-- Approve the Phase 10 completion report (Phase 11 waits for it) and the business decisions listed in D-024.
-- Email delivery: verify `expenses.myappshub.dev` as a sending domain in Resend (DNS at Cloudflare) and set `RESEND_API_KEY` in Vercel (Preview first); set `CRON_SECRET` in Vercel for the daily job sweep.
+- The manual checks above; then the go-ahead for Phase 11.
 
 ## Commands
 

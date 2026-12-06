@@ -18,6 +18,7 @@ const nextConfig = {
     "/api/jobs/run": ["./node_modules/@sparticuz/chromium/bin/**", "./assets/report-fonts/**"],
     "/api/cron/jobs": ["./node_modules/@sparticuz/chromium/bin/**", "./assets/report-fonts/**"],
     "/api/reports/[id]/html": ["./assets/report-fonts/**"],
+    "/api/reports/diagnostic": ["./node_modules/@sparticuz/chromium/bin/**", "./assets/report-fonts/**"],
   },
 };
 

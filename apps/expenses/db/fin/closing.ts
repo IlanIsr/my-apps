@@ -167,7 +167,8 @@ export const reportVersions = fin.table(
   ],
 );
 
-export type JobKind = "report" | "email";
+/** `closing_check` (D-025): recompute later closed months marked « dependent » and restore those whose validated content did not change. */
+export type JobKind = "report" | "email" | "closing_check";
 export type JobStatus = "queued" | "running" | "done" | "failed" | "dead";
 
 export const jobs = fin.table(
@@ -176,9 +177,10 @@ export const jobs = fin.table(
     id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
     ownerId: text("owner_id").notNull(),
     kind: text("kind").$type<JobKind>().notNull(),
-    /** Idempotency key: one job per key, ever (`report:<id>`, `email:<delivery id>`). */
+    /** Idempotency key: one job per key, ever (`report:<id>`, `email:<delivery id>`); `closing-check` is one per owner, queued again by each change. */
     key: text("key").notNull(),
-    refId: uuid("ref_id").notNull(),
+    /** The report / delivery (null for the owner-wide closing check). */
+    refId: uuid("ref_id"),
     status: text("status").$type<JobStatus>().notNull().default("queued"),
     attempts: integer("attempts").notNull().default(0),
     maxAttempts: integer("max_attempts").notNull().default(5),
@@ -190,7 +192,8 @@ export const jobs = fin.table(
   },
   (t) => [
     unique("jobs_key_uq").on(t.ownerId, t.key),
-    check("jobs_kind_ck", sql`${t.kind} IN ('report','email')`),
+    check("jobs_kind_ck", sql`${t.kind} IN ('report','email','closing_check')`),
+    check("jobs_ref_ck", sql`(${t.kind} = 'closing_check') = (${t.refId} IS NULL)`),
     check("jobs_status_ck", sql`${t.status} IN ('queued','running','done','failed','dead')`),
     index("jobs_due_idx").on(t.status, t.runAfter),
   ],

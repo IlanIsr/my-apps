@@ -1,6 +1,7 @@
 /**
- * The durable job queue (`fin.jobs`): report generation and email delivery,
- * queued in the transaction that needs them (outbox), run by
+ * The durable job queue (`fin.jobs`): report generation, email delivery and
+ * the closing check (D-025), queued in the transaction that needs them
+ * (outbox; the closing check by the database itself), run by
  * `/api/jobs/run` (asked by the browser after a closing), the daily cron
  * sweep and the CLI. A job is claimed with SKIP LOCKED and a lease; a
  * crashed run is claimed again once its lease expires; failures back off
@@ -13,6 +14,9 @@ import { and, eq, sql } from "drizzle-orm";
 
 import { type JobKind, jobs } from "@/db/fin";
 
+import { financialToday } from "@/domain/dates";
+
+import { checkDependentClosings } from "./closing";
 import type { Ctx, FinDb } from "./core";
 import { type DeliverDeps, giveUpDelivery, sendDelivery } from "./email";
 import { PdfError, type PdfRenderer } from "./pdf";
@@ -26,7 +30,7 @@ interface ClaimedJob {
   id: number;
   owner_id: string;
   kind: JobKind;
-  ref_id: string;
+  ref_id: string | null;
   attempts: number;
   max_attempts: number;
 }
@@ -50,9 +54,10 @@ async function claim(db: FinDb, ownerId: string | null, kinds: readonly JobKind[
   return rows[0] ?? null;
 }
 
+// (only a job still running: one queued again meanwhile — the closing check — stays queued)
 async function finish(db: FinDb, job: ClaimedJob, outcome: "done" | { retry: string }) {
   if (outcome === "done") {
-    await db.update(jobs).set({ status: "done", lockedUntil: null, errorCode: null }).where(eq(jobs.id, job.id));
+    await db.update(jobs).set({ status: "done", lockedUntil: null, errorCode: null }).where(and(eq(jobs.id, job.id), eq(jobs.status, "running")));
     return;
   }
   const dead = job.attempts >= job.max_attempts;
@@ -60,10 +65,10 @@ async function finish(db: FinDb, job: ClaimedJob, outcome: "done" | { retry: str
   await db
     .update(jobs)
     .set({ status: dead ? "dead" : "failed", lockedUntil: null, errorCode: outcome.retry, runAfter: sql`now() + ${`${backoffMin} minutes`}::interval` })
-    .where(and(eq(jobs.id, job.id)));
+    .where(and(eq(jobs.id, job.id), eq(jobs.status, "running")));
   const ctx: Ctx = { ownerId: job.owner_id, origin: "closing" };
-  if (job.kind === "report") await failReport(db, ctx, job.ref_id, outcome.retry, dead);
-  else if (dead) await giveUpDelivery(db, ctx, job.ref_id, outcome.retry);
+  if (job.kind === "report") await failReport(db, ctx, job.ref_id!, outcome.retry, dead);
+  else if (job.kind === "email" && dead) await giveUpDelivery(db, ctx, job.ref_id!, outcome.retry);
 }
 
 export interface RunSummary {
@@ -82,16 +87,20 @@ export async function runJobs(db: FinDb, deps: JobDeps, opts: { ownerId?: string
   const out: RunSummary = { done: 0, retried: 0, errors: [] };
   const deadline = Date.now() + (opts.deadlineMs ?? 240_000);
   for (let i = 0; i < (opts.limit ?? 20) && Date.now() < deadline; i++) {
-    const job = await claim(db, opts.ownerId ?? null, opts.kinds ?? ["report", "email"]);
+    const job = await claim(db, opts.ownerId ?? null, opts.kinds ?? ["report", "email", "closing_check"]);
     if (!job) break;
     const ctx: Ctx = { ownerId: job.owner_id, origin: "closing" };
     try {
       if (job.kind === "report") {
-        await generateReport(db, ctx, job.ref_id, deps.renderer);
+        await generateReport(db, ctx, job.ref_id!, deps.renderer);
+        await finish(db, job, "done");
+        out.done++;
+      } else if (job.kind === "closing_check") {
+        await checkDependentClosings(db, ctx, financialToday());
         await finish(db, job, "done");
         out.done++;
       } else {
-        const r = await sendDelivery(db, ctx, job.ref_id, deps);
+        const r = await sendDelivery(db, ctx, job.ref_id!, deps);
         await finish(db, job, r === "done" ? "done" : { retry: "mail-retry" });
         if (r === "done") out.done++;
         else out.retried++;

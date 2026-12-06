@@ -15,6 +15,8 @@ import { accountBalances } from "@/server/balances";
 import { Alert, Badge } from "../../../../_ui/feedback";
 import { Amount } from "../../../../_ui/privacy";
 import { Section } from "../../../../_ui/Section";
+import { objectActiveIn } from "@/domain/config-history";
+
 import { CorrectButton, DeclareForm } from "../../_components/AccountClient";
 import { PageHead } from "../../_components/head";
 import { FreshnessBadge } from "../../_components/kit";
@@ -36,8 +38,10 @@ const KIND_ENTRY: Record<string, "expense" | "income" | "transfer" | "refund" | 
 };
 
 /** One account (design FPAGES.account): the three balances, the gaps, declaring and correcting, history, cards. */
-export default async function AccountPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function AccountPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ date?: string }> }) {
   const { id } = await params;
+  // `?date=` pre-fills the declaration (e.g. a month-end balance asked by the closing, typed in afterwards)
+  const { date: askedDate } = await searchParams;
   if (!UUID.test(id)) notFound();
   const s = await v1Session();
   const all = v1Dictionary(s.locale);
@@ -149,7 +153,7 @@ export default async function AccountPage({ params }: { params: Promise<{ id: st
         )
       ) : null}
       <div className="cm-grid" style={{ marginTop: 14 }}>
-        <div>{b.archived ? null : <DeclareForm accountId={b.accountId} today={s.today} c={all.common} />}</div>
+        <div>{b.archived && !(askedDate && objectActiveIn(b.archivedAt, askedDate.slice(0, 7))) ? null : <DeclareForm accountId={b.accountId} today={s.today} initialDate={askedDate && /^\d{4}-\d{2}-\d{2}$/.test(askedDate) && askedDate <= s.today ? askedDate : undefined} c={all.common} />}</div>
         <Section id="fin:acc-est" title={a.detail} iconNode={<Calculator className="ex-ic ex-ic--sm" aria-hidden />} summary={e.estimated === null ? "—" : a.detailCount(b.moves.length)} flush>
           {b.moves.length === 0 ? (
             <div style={{ padding: "12px 16px" }} className="ex-subtle">

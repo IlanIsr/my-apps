@@ -15,7 +15,7 @@
  * revalidation.
  */
 
-import { type IsoDate, type IsoMonth, isIsoMonth, monthOf, monthsBetween, shiftMonth } from "./dates";
+import { type IsoDate, type IsoMonth, financialToday, isIsoMonth, monthOf, monthsBetween, shiftMonth } from "./dates";
 
 export class ConfigHistoryError extends Error {
   constructor(message: string) {
@@ -91,4 +91,34 @@ export function planVersionChange<T extends Versioned>(
     affected.push(m);
   }
   return { effectiveMonth, replaces, affectedPastMonths: affected };
+}
+
+// ───────────────────── archiving never rewrites history ─────────────────────
+//
+// Archiving hides a configuration from now on; the months before it keep
+// it (DECISIONS D-025). Two kinds of things are archived:
+//
+// - a **plan** (budget, envelope, goal) is monthly: archived during month X,
+//   it no longer applies from X (like ending it from the current month) and
+//   still applies to every month before X;
+// - a **real object** (account, card, loan, debt, receivable) existed during
+//   the month it was archived in: it still counts for X and the months
+//   before, and from X + 1 on it is gone.
+
+/** The month (financial calendar) an archive happened in, or null when not archived. */
+export function archiveMonth(archivedAt: Date | string | null | undefined): IsoMonth | null {
+  if (!archivedAt) return null;
+  return monthOf(financialToday(typeof archivedAt === "string" ? new Date(archivedAt) : archivedAt));
+}
+
+/** A plan (budget, envelope, goal) applies in `month` unless it was archived in that month or before. */
+export function planActiveIn(archivedAt: Date | string | null | undefined, month: IsoMonth): boolean {
+  const a = archiveMonth(archivedAt);
+  return a === null || month < a;
+}
+
+/** A real object (account, card, commitment) still exists in `month` unless it was archived before that month. */
+export function objectActiveIn(archivedAt: Date | string | null | undefined, month: IsoMonth): boolean {
+  const a = archiveMonth(archivedAt);
+  return a === null || month <= a;
 }

@@ -28,7 +28,8 @@
     "REPORT_PDF_OUT",
     "VERCEL",
     "VERCEL_URL",
-    "VERCEL_BRANCH_URL"
+    "VERCEL_BRANCH_URL",
+    "VERCEL_REGION"
   ],
   "tasks": {
     "build": {

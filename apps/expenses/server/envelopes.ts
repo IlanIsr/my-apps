@@ -12,7 +12,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "d
 import { z } from "zod";
 
 import { categories, envelopeCategories, envelopeClosings, envelopeVersions, envelopes, merchants, savingsAllocations, transactions } from "@/db/fin";
-import { type EffectiveFrom, effectiveMonthFor, planVersionChange, versionAt } from "@/domain/config-history";
+import { type EffectiveFrom, effectiveMonthFor, planActiveIn, planVersionChange, versionAt } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, addDays, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import { type ClosingInput, DEFICIT_POLICIES, type EnvelopeClosingRow, type Resolution, SURPLUS_POLICIES, closeEnvelopes, closingDrift, envelopeMonth, sameClosing } from "@/domain/envelopes";
 import { nameKey } from "@/domain/references";
@@ -269,8 +269,8 @@ async function closingInput(db: Executor, ctx: Ctx, month: IsoMonth, resolutions
   const envs: ClosingInput["envelopes"] = all.flatMap((e) => {
     const v = versionAt(e.versions, month);
     const spent = activity.spent(month, e.envelope.id);
-    // an archived envelope still closes the months it was used in
-    if (!v || (e.envelope.archivedAt && spent === 0 && !prev.some((p) => p.envelopeId === e.envelope.id))) return [];
+    // an archived envelope keeps every month before its archive (D-025) and still closes a later month it was used in
+    if (!v || (!planActiveIn(e.envelope.archivedAt, month) && spent === 0 && !prev.some((p) => p.envelopeId === e.envelope.id))) return [];
     return [
       {
         id: e.envelope.id,
@@ -295,6 +295,20 @@ export async function envelopeMonthView(db: Executor, ctx: Ctx, month: IsoMonth,
   const { input, previousClosed, all, activity } = await closingInput(db, ctx, month, resolutions, closings);
   const preview = closeEnvelopes(input);
   const stored = closings.filter((c) => c.month === month);
+  const prevMonth = shiftMonth(month, -1);
+  // D-025: the previous closing decides a carry only when a policy can carry (surplus carried over, a deficit carried or possibly carried by a resolution)
+  const carries = (versions: (typeof all)[number]["versions"]) => {
+    const pv = versionAt(versions, prevMonth);
+    return !!pv && (pv.surplusPolicy === "carry_over" || pv.deficitPolicy !== "record_only");
+  };
+  // a deduction from savings needs every earlier envelope month closed: their surpluses decide what is available
+  const deducts = preview.rows.some((r) => r.deficit === "deduct_from_savings" && r.overspent > 0);
+  const firstMonth = all.flatMap((e) => e.versions.map((v) => v.effectiveMonth)).sort()[0] ?? month;
+  const unclosedBefore: IsoMonth[] = [];
+  for (let x = firstMonth; x < month; x = shiftMonth(x, 1)) {
+    const applies = all.some((e) => versionAt(e.versions, x) && planActiveIn(e.envelope.archivedAt, x));
+    if (applies && !closings.some((c) => c.month === x)) unclosedBefore.push(x);
+  }
   const drift = stored.length ? closingDrift(stored.map(toRow), input.envelopes.map((e) => ({ envelopeId: e.id, carriedIn: e.carriedIn, allocation: e.version.allocation, spent: e.spent, surplus: e.version.surplus, deficit: e.version.deficit }))) : [];
   return {
     month,
@@ -306,19 +320,22 @@ export async function envelopeMonthView(db: Executor, ctx: Ctx, month: IsoMonth,
       return {
         id: e.id,
         name: meta.envelope.name,
-        archived: !!meta.envelope.archivedAt,
+        archived: !planActiveIn(meta.envelope.archivedAt, month),
         categoryIds: meta.categoryIds,
         ...envelopeMonth(e.version, e.carriedIn, e.spent),
         surplus: e.version.surplus,
         deficit: e.version.deficit,
         toReturn: activity.toReturn(month, e.id),
         // the previous month's closing decides the carry: until then it is pending (applied as 0, never guessed)
-        carryPending: !closings.some((c) => c.month === shiftMonth(month, -1) && c.envelopeId === e.id) && !!versionAt(meta.versions, shiftMonth(month, -1)),
+        carryPending: !closings.some((c) => c.month === prevMonth && c.envelopeId === e.id) && carries(meta.versions),
         preview: preview.rows.find((r) => r.envelopeId === e.id)!,
         closed: stored.find((c) => c.envelopeId === e.id) ? toRow(stored.find((c) => c.envelopeId === e.id)!) : null,
       };
     }),
     preview,
+    /** Earlier envelope months not closed yet, which a deduction from savings this month depends on. */
+    savingsPending: deducts && unclosedBefore.length > 0,
+    unclosedBefore,
     closed: stored.length ? { revision: stored[0]!.revision, at: stored[0]!.createdAt.toISOString(), stale: drift.length > 0, drift } : null,
   };
 }

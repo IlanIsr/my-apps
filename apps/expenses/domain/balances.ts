@@ -18,7 +18,7 @@
  *   after it; no snapshot → unknown (never today's balance).
  */
 import { MoneySum } from "./money";
-import { type IsoDate, compareDates, daysBetween } from "./dates";
+import { type IsoDate, compareDates, dayNumber, daysBetween, fromDay } from "./dates";
 
 export interface Snapshot {
   id: string;
@@ -174,4 +174,68 @@ export function balanceAt(snaps: readonly Snapshot[], movements: readonly Balanc
     if (compareDates(m.date, s.date) > 0 && compareDates(m.date, date) <= 0) sum.add(m.amount);
   }
   return sum.value();
+}
+
+// ───────────────────────────── month-end balances ─────────────────────────────
+//
+// D-025 (replaces D-024 (2)): the balance at the end of a month is a value
+// *at* the last day of the month, whatever day it was typed in.
+//
+// - **Declared (exact)**: an active declaration whose effective date is the
+//   last day of the month — possibly entered afterwards (retrospectively).
+// - **Estimated**: the latest declaration before the month end + the
+//   account's confirmed movements after it up to the month end; its gaps
+//   (movements of unknown date, unconfirmed debits, days without an imported
+//   statement, an old declaration) keep it partial or unreliable — never
+//   presented as declared.
+// - **Unknown**: nothing declared on or before the month end (never 0).
+//
+// The 5-day threshold only qualifies the freshness of the declaration an
+// estimate starts from (`recent`); it never turns an estimate into a
+// month-end declaration.
+
+/** An estimate starting from a declaration at most this many days before the month end is « récent ». */
+export const MONTH_END_FRESH_DAYS = 5;
+
+export type MonthEndBasis = "declared" | "estimated" | "unknown";
+export type MonthEndReliability = "exact" | "complete" | "partial" | "unreliable" | "unknown";
+
+export interface MonthEndBalance {
+  /** Balance at the end of the month's last day; null = unknown. */
+  amount: number | null;
+  basis: MonthEndBasis;
+  reliability: MonthEndReliability;
+  /** The declaration it rests on (its effective date and value). */
+  base: { date: IsoDate; amount: number } | null;
+  /** Days between that declaration and the month end (0 = declared for that day). */
+  ageDays: number | null;
+  /** The declaration is at most MONTH_END_FRESH_DAYS before the month end (freshness only). */
+  recent: boolean;
+  /** Confirmed movements added to the declaration. */
+  included: number;
+  gaps: Estimate["gaps"];
+}
+
+/** The last day of [from, to] reached without a gap by the periods (null: `from` itself is not covered; `to` when there is nothing to cover). */
+export function coveredThrough(periods: readonly { from: IsoDate; to: IsoDate }[], from: IsoDate, to: IsoDate): IsoDate | null {
+  if (compareDates(from, to) > 0) return to;
+  let day = from;
+  let reached: IsoDate | null = null;
+  for (;;) {
+    const p = periods.filter((x) => compareDates(x.from, day) <= 0 && compareDates(day, x.to) <= 0).sort((a, b) => compareDates(b.to, a.to))[0];
+    if (!p) return reached;
+    reached = compareDates(p.to, to) >= 0 ? to : p.to;
+    if (compareDates(reached, to) >= 0) return to;
+    day = fromDay(dayNumber(reached) + 1);
+  }
+}
+
+export function monthEndBalance(snaps: readonly Snapshot[], movements: readonly BalanceMovement[], end: IsoDate, t: Thresholds, opts: EstimateOptions = {}): MonthEndBalance {
+  const s = snapshotAt(snaps, end);
+  if (!s) return { amount: null, basis: "unknown", reliability: "unknown", base: null, ageDays: null, recent: false, included: 0, gaps: [{ kind: "never-declared", count: 1, amount: 0 }] };
+  const base = { date: s.date, amount: s.amount };
+  if (s.date === end) return { amount: s.amount, basis: "declared", reliability: "exact", base, ageDays: 0, recent: true, included: 0, gaps: [] };
+  const e = estimateBalance(s, movements, end, t, opts);
+  const ageDays = daysBetween(s.date, end);
+  return { amount: e.estimated, basis: "estimated", reliability: e.reliability, base, ageDays, recent: ageDays <= MONTH_END_FRESH_DAYS, included: e.included, gaps: e.gaps };
 }

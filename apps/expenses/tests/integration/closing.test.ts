@@ -19,6 +19,7 @@ import { activeCategories, ensureDefaultCategories, updateCategory } from "@/ser
 import { acknowledgeWarning, beginRevalidation, closingView, confirmClosing, listClosings, markReviewed, setClosingNotes, startClosing } from "@/server/closing";
 import type { Ctx, FinDb } from "@/server/core";
 import { createEntry, updateEntry } from "@/server/entry";
+import { createMerchant, createStore } from "@/server/merchants";
 import { confirmRequirementStart, requireStatements } from "@/server/imports";
 import { deleteTransaction } from "@/server/transactions";
 
@@ -91,7 +92,8 @@ describe("closing steps and confirmation", () => {
     expect(after.current!.quality).toBe("reconciled");
     const snap = after.current!.snapshot;
     expect(snap).toMatchObject({ month: "2026-10", figures: { gross: 36000, net: 36000, income: 0 }, notes: "Mois calme.", limitations: [] });
-    expect(snap.accounts).toEqual([{ name: "Leumi", type: "bank", liquid: true, declared: { amount: 480000, date: "2026-10-31" } }]);
+    // D-025: declared for the month's last day → the exact month-end balance
+    expect(snap.accounts).toEqual([{ name: "Leumi", type: "bank", liquid: true, declared: { amount: 480000, date: "2026-10-31" }, basis: "declared", amount: 480000, reliability: "exact", ageDays: 0 }]);
     // one report version and one job; a repeated confirmation (double click, retry) creates nothing
     const again = await confirmClosing(db, s.ctx, { month: "2026-10", dataRev: 0 }, today);
     expect(again).toMatchObject({ changed: false, revision: 1 });
@@ -181,13 +183,27 @@ describe("invalidation and revalidation", () => {
     expect((await status(s.ctx, "2026-09"))!.dataRev).toBeGreaterThan(0);
   });
 
-  it("budget versions in force and category structure invalidate; a merchant-only edit does not", async () => {
+  it("D-025: a note or another store of the same merchant changes no validated figure; another merchant does; budget versions invalidate", async () => {
     const s = await dataset();
-    const t = await s.add({ amount: "35", date: "2026-10-05", categoryId: s.cat("restaurant") });
+    const m = await createMerchant(db, s.ctx, { name: "Super A" });
+    const centre = await createStore(db, s.ctx, { merchantId: m.id, name: "Centre", address: "1 rue A" });
+    const nord = await createStore(db, s.ctx, { merchantId: m.id, name: "Nord", address: "2 rue B" });
+    const t = await s.add({ amount: "35", date: "2026-10-05", categoryId: s.cat("restaurant"), merchantId: m.id, storeId: centre.id });
     await close(s.ctx, "2026-10");
-    // merchant / note only: the frozen figures do not change
-    await updateEntry(db, s.ctx, t.transaction.transaction.id, t.transaction.transaction.revision, { draft: draft({ amount: "35", date: "2026-10-05", categoryId: s.cat("restaurant"), note: "anniversaire" }), merchantName: "Café Noir" }, today);
+    const id = t.transaction.transaction.id;
+    // note + another store of the same merchant: still closed …
+    const t2 = await updateEntry(db, s.ctx, id, t.transaction.transaction.revision, { draft: draft({ amount: "35", date: "2026-10-05", categoryId: s.cat("restaurant"), merchantId: m.id, storeId: nord.id, note: "anniversaire" }), merchantName: null }, today);
     expect((await status(s.ctx, "2026-10"))!.status).toBe("closed");
+    // … and the canonical content is indeed identical: a revalidation confirms the same version (no new revision, no report)
+    await beginRevalidation(db, s.ctx, { month: "2026-10", reason: "" }, today);
+    expect(await close(s.ctx, "2026-10")).toMatchObject({ changed: false, revision: 1 });
+    // another merchant: the validated merchant breakdown changes → to revalidate (direct, from the transaction)
+    await updateEntry(db, s.ctx, id, t2.transaction.revision, { draft: draft({ amount: "35", date: "2026-10-05", categoryId: s.cat("restaurant"), note: "anniversaire" }), merchantName: "Café Noir" }, today);
+    expect((await status(s.ctx, "2026-10"))!).toMatchObject({ status: "revalidate", invalidation: "direct", invalidationSources: ["transactions"] });
+    const view = await closingView(db, s.ctx, "2026-10", today);
+    expect(view.preview!.merchants.map((x) => x.name)).toContain("Café Noir");
+    await beginRevalidation(db, s.ctx, { month: "2026-10", reason: "commerçant corrigé" }, today);
+    expect(await close(s.ctx, "2026-10")).toMatchObject({ changed: true, revision: 2 });
     await setBudget(db, s.ctx, { categoryId: s.cat("restaurant"), amount: 50000, pace: "linear", effectiveFrom: { mode: "custom", month: "2026-10" } }, today);
     expect((await status(s.ctx, "2026-10"))!).toMatchObject({ status: "revalidate", invalidationSources: ["budget_versions"] });
   });

@@ -14,6 +14,7 @@ import { z } from "zod";
 
 import { accounts, balanceSnapshots } from "@/db/fin";
 import { type BalanceMovement, type Estimate, type Projection, type Snapshot, estimateBalance, projectBalance, snapshotAt } from "@/domain/balances";
+import { objectActiveIn } from "@/domain/config-history";
 import { type IsoDate, addDays, compareDates, isIsoDate, monthEnd, monthOf } from "@/domain/dates";
 import { occurrenceMovement } from "@/domain/occurrences";
 
@@ -51,7 +52,8 @@ export async function declareBalance(db: FinDb, ctx: Ctx, raw: z.input<typeof de
   return inTransaction(db, async (tx) => {
     const [a] = await tx.select().from(accounts).where(and(eq(accounts.ownerId, ctx.ownerId), eq(accounts.id, input.accountId)));
     if (!a) throw new ServiceError("not-found", "account");
-    if (a.archivedAt) throw new ServiceError("forbidden-state", "archived account");
+    // a balance dated while the account still existed can be declared afterwards (an exact month-end, D-025)
+    if (!objectActiveIn(a.archivedAt, monthOf(input.date))) throw new ServiceError("forbidden-state", "archived account");
     const [row] = await tx
       .insert(balanceSnapshots)
       .values({ ownerId: ctx.ownerId, accountId: a.id, date: input.date, amount: input.amount, note: input.note || null })
@@ -94,6 +96,8 @@ export interface AccountBalance {
   type: string;
   liquid: boolean;
   archived: boolean;
+  /** When it was archived (ISO), for history: an account still counts in the months before (D-025). */
+  archivedAt: string | null;
   declared: { id: string; date: IsoDate; amount: number; source: string; note: string | null } | null;
   estimate: Estimate;
   projection: Projection & { until: IsoDate; occurrences: number; awaitingExcluded: number; possiblyEntered: number };
@@ -170,6 +174,7 @@ export async function accountBalances(db: Executor, ctx: Ctx, today: IsoDate, un
       type: a.type,
       liquid: a.liquid,
       archived: !!a.archivedAt,
+      archivedAt: a.archivedAt?.toISOString() ?? null,
       declared: declared ? { id: declared.id, date: declared.date, amount: declared.amount, source: declared.source, note: declared.note } : null,
       estimate,
       projection: {

@@ -13,7 +13,7 @@ import { z } from "zod";
 import { accounts, balanceSnapshots, goalVersions, goals, savingsAllocations, transactions } from "@/db/fin";
 import { totals } from "@/domain/accounting";
 import { snapshotAt } from "@/domain/balances";
-import { versionAt } from "@/domain/config-history";
+import { objectActiveIn, planActiveIn, versionAt } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, compareDates, isIsoDate, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import { allocatedSavings, cashSavingsGoal, debtGoalProgress, savingsIndicators, spendingGoalProgress } from "@/domain/savings";
 
@@ -63,7 +63,8 @@ export async function savingsView(db: Executor, ctx: Ctx, month: IsoMonth, today
   ]);
   const t = totals(postings);
   const at = compareDates(monthEnd(month), today) < 0 ? monthEnd(month) : today;
-  const declared = savingAccounts.map((a) =>
+  // the savings accounts that existed in the month (archived since or not, D-025)
+  const declared = savingAccounts.filter((a) => objectActiveIn(a.archivedAt, month)).map((a) =>
     snapshotAt(
       snaps.filter((s) => s.accountId === a.id).map((s) => ({ id: s.id, date: s.date, amount: s.amount, supersededBy: s.supersededById })),
       at,
@@ -83,7 +84,7 @@ export async function savingsView(db: Executor, ctx: Ctx, month: IsoMonth, today
     month,
     indicators: savingsIndicators({ income: t.income, netExpense: t.netExpense, allocated: allocatedSavings(entries, month), actual }),
     accountsWithoutDeclaration: declared.filter((d) => !d).length,
-    savingsAccounts: savingAccounts.length,
+    savingsAccounts: declared.length,
     history,
     manual: entries.filter((e) => e.source === "manual"),
   };
@@ -184,7 +185,8 @@ export async function goalsView(db: Executor, ctx: Ctx, month: IsoMonth, today: 
   ]);
   const list = await Promise.all(
     rows.map(async (g) => {
-      const base = { id: g.id, name: g.name, kind: g.kind, archived: !!g.archivedAt, scope: g.scope, method: g.method, targetAmount: g.targetAmount, targetDate: g.targetDate, note: g.note, commitmentId: g.commitmentId };
+      // archived « as of this month »: a past month keeps the goals it had (D-025)
+      const base = { id: g.id, name: g.name, kind: g.kind, archived: !planActiveIn(g.archivedAt, month), scope: g.scope, method: g.method, targetAmount: g.targetAmount, targetDate: g.targetDate, note: g.note, commitmentId: g.commitmentId };
       if (g.kind === "spending") {
         const v = versionAt(
           versions.filter((x) => x.goalId === g.id),

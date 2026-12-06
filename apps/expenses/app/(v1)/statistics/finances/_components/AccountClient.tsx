@@ -12,10 +12,10 @@ import { correctBalanceAction, declareBalanceAction } from "../actions";
 import { MoneyInput, agorotOf, useRun } from "./kit";
 import { usePlanningTexts } from "../../../_ui/planning-texts";
 
-export function DeclareForm({ accountId, today, c }: { accountId: string; today: string; c: CommonTexts }) {
+export function DeclareForm({ accountId, today, initialDate, c }: { accountId: string; today: string; initialDate?: string; c: CommonTexts }) {
   const t = usePlanningTexts().finance.account.declare;
   const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(initialDate ?? today);
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);
   const { run, pending, error } = useRun(c);

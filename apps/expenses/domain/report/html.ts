@@ -117,7 +117,18 @@ export interface ReportTexts {
     after: string;
     reason: string;
   };
-  savings: { potential: [string, string]; allocated: [string, string]; transfers: [string, string]; declared: [string, (date: string) => string] };
+  savings: { potential: [string, string]; allocated: [string, string]; transfers: [string, string]; declared: [string, (date: string) => string]; estimated: [string, (date: string) => string] };
+  /** Month-end balances (schema 2, D-025) and the freshness of debts / loans. */
+  balance: {
+    monthEnd: string;
+    basis: string;
+    declaredFor: (d: string) => string;
+    estimatedFrom: (d: string) => string;
+    reliability: Record<"exact" | "complete" | "partial" | "unreliable" | "unknown", string>;
+    estimatedCount: (n: number) => string;
+    stale: (d: string | null) => string;
+    attention: (d: string) => string;
+  };
   position: { liquidity: string; cash: string; savings: string; receivables: string; debt: string; net: string; netSub: string; undeclared: (n: number) => string };
   rps: {
     over: (names: string) => string;
@@ -178,10 +189,28 @@ export interface ReportInput {
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
+/**
+ * Symbols the bundled fonts do not have (≈ ● ◐ ↻ ▲) are drawn as inline SVG:
+ * a glyph missing from IBM Plex would fall back to whatever fonts the
+ * printing machine has (none on Vercel). The document never depends on
+ * them — the PDF tests check that only IBM Plex fonts are embedded.
+ */
+const svg = (body: string, label: string) => `<svg class="rp-sym" viewBox="0 0 10 10" role="img" aria-label="${label}">${body}</svg>`;
+const SYMBOLS: Record<string, string> = {
+  "≈": svg(`<path d="M1.2 3.9c1.3-1.2 2.5-1.2 3.8 0s2.5 1.2 3.8 0M1.2 7c1.3-1.2 2.5-1.2 3.8 0s2.5 1.2 3.8 0" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>`, "≈"),
+  "●": svg(`<circle cx="5" cy="5" r="3.6" fill="currentColor"/>`, "●"),
+  "◐": svg(`<circle cx="5" cy="5" r="3.2" fill="none" stroke="currentColor" stroke-width="1"/><path d="M5 1.8a3.2 3.2 0 0 0 0 6.4z" fill="currentColor"/>`, "◐"),
+  "↻": svg(`<path d="M8 5a3 3 0 1 1-.9-2.1" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/><path d="M7.9 1.2v2.2H5.7" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>`, "↻"),
+  "▲": svg(`<path d="M5 1.6 9 8.4H1z" fill="currentColor"/>`, "▲"),
+};
+/** Escaped body text, symbols drawn (never for an attribute: use `esc`). */
+const bodyText = (s: string) => esc(s).replace(/[≈●◐↻▲]/g, (c) => SYMBOLS[c]!);
 /** A CSS string literal (margin-box contents). */
 const cssStr = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\n\r]+/g, " ")}"`;
 
 export function renderReport(input: ReportInput): string {
+  // (every text of the document body goes through bodyText)
+  const esc = bodyText;
   const { snapshot: s, meta, locale, t } = input;
   const dir = locale === "he" ? "rtl" : "ltr";
   const day = (d: string) => formatDay(d, locale, { today: d, year: true });
@@ -193,7 +222,7 @@ export function renderReport(input: ReportInput): string {
   const money = (a: number | null | undefined, o: { est?: boolean; sign?: boolean; unknown?: string } = {}) =>
     a === null || a === undefined
       ? `<span class="rp-unk">${esc(o.unknown ?? t.special.unknown)}</span>`
-      : `<span class="rp-amt${a < 0 ? " rp-neg" : ""}${o.est ? " rp-est" : ""}">${o.est ? "≈ " : ""}${esc(formatMoney(a, locale, { sign: o.sign ? "always" : "auto" }))}</span>`;
+      : `<span class="rp-amt${a < 0 ? " rp-neg" : ""}${o.est ? " rp-est" : ""}">${o.est ? `${esc("≈")} ` : ""}${esc(formatMoney(a, locale, { sign: o.sign ? "always" : "auto" }))}</span>`;
   const pct = (r: number) => esc(formatPercent(r, locale));
   const named = (n: Named) => {
     if (n.name) return `<bdi dir="auto">${esc(n.name)}</bdi>`;
@@ -207,8 +236,8 @@ export function renderReport(input: ReportInput): string {
   const join = (a: string, b: string) => (a.endsWith("־") ? `${a}${b}` : `${a} ${b}`);
   const closed = time(meta.confirmedAt);
   const revised = meta.revision > 1;
-  const statusBadge = `<span class="rp-status rp-status--${meta.quality === "limited" ? "limits" : "full"}">${meta.quality === "limited" ? "◐ " + esc(t.frame.statusLimits) : "● " + esc(t.frame.statusFull)}</span>${
-    revised ? `<span class="rp-status rp-status--rev">↻ ${esc(t.frame.revised)} · v${meta.revision}</span>` : ""
+  const statusBadge = `<span class="rp-status rp-status--${meta.quality === "limited" ? "limits" : "full"}">${meta.quality === "limited" ? esc(`◐ ${t.frame.statusLimits}`) : esc(`● ${t.frame.statusFull}`)}</span>${
+    revised ? `<span class="rp-status rp-status--rev">${esc("↻")} ${esc(t.frame.revised)} · v${meta.revision}</span>` : ""
   }`;
   const page = (n: number, body: string) => `<section class="rp-page" data-page="${n}"><div class="rp-body">${body}</div></section>`;
   const sec = (title: string, body: string, cls = "") => `<div class="rp-sec ${cls}"><h2>${esc(title)}</h2>${body}</div>`;
@@ -288,7 +317,7 @@ export function renderReport(input: ReportInput): string {
   // ── page 4: budgets, envelopes, savings
   const budgetRows = s.budgets.map(
     (b) =>
-      `<tr class="${b.child ? "rp-sub" : "rp-cat"}${b.over ? " rp-over" : ""}">${td(named(b) + (b.over ? ` <span class="rp-tag">▲ ${esc(t.col.over)}</span>` : ""))}${td(money(b.budgeted), true)}${td(money(b.spent), true)}${td(money(b.remaining), true)}${td(b.previousRatio === null || !Number.isFinite(b.previousRatio) ? "—" : pct(b.previousRatio), true)}</tr>`,
+      `<tr class="${b.child ? "rp-sub" : "rp-cat"}${b.over ? " rp-over" : ""}">${td(named(b) + (b.over ? ` <span class="rp-tag">${esc("▲")} ${esc(t.col.over)}</span>` : ""))}${td(money(b.budgeted), true)}${td(money(b.spent), true)}${td(money(b.remaining), true)}${td(b.previousRatio === null || !Number.isFinite(b.previousRatio) ? "—" : pct(b.previousRatio), true)}</tr>`,
   );
   const env = s.envelopes;
   const envRows = env.map((e) => `<tr>${td(user(e.name))}${[e.allocation, e.carriedIn, e.spent, e.rest, e.toSavings, e.carryOut, e.released, e.toReturn].map((a) => td(money(a), true)).join("")}</tr>`);
@@ -308,7 +337,7 @@ export function renderReport(input: ReportInput): string {
           `<tr>${td(esc(t.savings.potential[0]))}${td(money(s.savings.potential), true)}${td(`<span class="rp-muted">${esc(t.savings.potential[1])}</span>`)}</tr>`,
           `<tr>${td(esc(t.savings.allocated[0]))}${td(money(s.savings.allocated), true)}${td(`<span class="rp-muted">${esc(t.savings.allocated[1])}</span>`)}</tr>`,
           `<tr>${td(esc(t.savings.transfers[0]))}${td(money(s.savings.transfers), true)}${td(`<span class="rp-muted">${esc(t.savings.transfers[1])}</span>`)}</tr>`,
-          `<tr>${td(esc(t.savings.declared[0]))}${td(money(s.savings.declared?.amount ?? null, { unknown: t.col.notDeclared }), true)}${td(s.savings.declared ? `<span class="rp-muted">${esc(t.savings.declared[1](day(s.savings.declared.date)))}</span>` : "")}</tr>`,
+          `<tr>${td(esc((s.savings.declared?.estimated ? t.savings.estimated : t.savings.declared)[0]))}${td(money(s.savings.declared?.amount ?? null, { unknown: t.col.notDeclared }), true)}${td(s.savings.declared ? `<span class="rp-muted">${esc((s.savings.declared.estimated ? t.savings.estimated : t.savings.declared)[1](day(s.savings.declared.date)))}</span>` : "")}</tr>`,
         ],
       ),
     );
@@ -318,8 +347,22 @@ export function renderReport(input: ReportInput): string {
   const p5 =
     sec(
       t.sections.position,
-      table([t.col.account, t.col.type, t.col.declared, t.col.date], s.accounts.map((a) => `<tr>${td(user(a.name))}${td(esc(t.accountTypes[a.type] ?? a.type))}${td(money(a.declared?.amount ?? null, { unknown: t.col.notDeclared }), true)}${td(a.declared ? esc(day(a.declared.date)) : "—", true)}</tr>`)) +
-        `<div class="rp-kpis rp-kpis--3">${kpi(t.position.liquidity, money(ps.liquidity), ps.undeclared ? esc(t.position.undeclared(ps.undeclared)) : "")}${kpi(t.position.cash, money(ps.cash))}${kpi(t.position.savings, money(ps.savings))}${kpi(t.position.receivables, money(ps.receivables))}${kpi(t.position.debt, money(ps.debt))}${kpi(t.position.net, money(ps.net, { sign: true }), esc(t.position.netSub))}</div>`,
+      // schema 2 (D-025): the month-end value and its basis; schema 1: the latest declaration, as it was rendered then
+      (s.accounts.some((a) => a.basis)
+        ? table(
+            [t.col.account, t.col.type, t.balance.monthEnd, t.balance.basis],
+            s.accounts.map((a) => {
+              const basis =
+                a.basis === "declared" && a.declared
+                  ? t.balance.declaredFor(day(a.declared.date))
+                  : a.basis === "estimated" && a.declared
+                    ? `${t.balance.estimatedFrom(day(a.declared.date))} · ${t.balance.reliability[a.reliability ?? "unknown"]}`
+                    : t.col.notDeclared;
+              return `<tr>${td(user(a.name))}${td(esc(t.accountTypes[a.type] ?? a.type))}${td(money(a.amount ?? null, { unknown: t.col.notDeclared }), true)}${td(`<span class="rp-muted">${esc(basis)}</span>`)}</tr>`;
+            }),
+          )
+        : table([t.col.account, t.col.type, t.col.declared, t.col.date], s.accounts.map((a) => `<tr>${td(user(a.name))}${td(esc(t.accountTypes[a.type] ?? a.type))}${td(money(a.declared?.amount ?? null, { unknown: t.col.notDeclared }), true)}${td(a.declared ? esc(day(a.declared.date)) : "—", true)}</tr>`))) +
+        `<div class="rp-kpis rp-kpis--3">${kpi(t.position.liquidity, money(ps.liquidity), [ps.undeclared ? t.position.undeclared(ps.undeclared) : "", ps.estimated ? t.balance.estimatedCount(ps.estimated) : ""].filter(Boolean).map(esc).join(" · "))}${kpi(t.position.cash, money(ps.cash))}${kpi(t.position.savings, money(ps.savings))}${kpi(t.position.receivables, money(ps.receivables))}${kpi(t.position.debt, money(ps.debt))}${kpi(t.position.net, money(ps.net, { sign: true }), esc(t.position.netSub))}</div>`,
     ) +
     sec(
       t.sections.loans,
@@ -328,11 +371,11 @@ export function renderReport(input: ReportInput): string {
             [t.col.loan, t.col.outstanding, t.col.principalRepaid, t.col.interest, t.col.fees, t.col.monthly, t.col.expectedEnd],
             s.loans.map(
               (l) =>
-                `<tr>${td(user(l.name) + (l.rate !== null ? `<div class="rp-muted">${esc(formatPercent(l.rate / 1_000_000, locale))}</div>` : ""))}${td(money(l.outstanding) + (l.outstandingDate ? `<div class="rp-muted">${esc(day(l.outstandingDate))}</div>` : ""), true)}${td(money(l.principal), true)}${td(money(l.interest), true)}${td(money(l.fees), true)}${td(money(l.monthly), true)}${td(l.end ? esc(day(l.end)) : "—", true)}</tr>`,
+                `<tr>${td(user(l.name) + (l.rate !== null ? `<div class="rp-muted">${esc(formatPercent(l.rate / 1_000_000, locale))}</div>` : ""))}${td(money(l.outstanding) + (l.freshness === "old" || l.freshness === "never" ? `<div class="rp-muted">${esc(t.balance.stale(l.outstandingDate ? day(l.outstandingDate) : null))}</div>` : l.outstandingDate ? `<div class="rp-muted">${esc(day(l.outstandingDate))}</div>` : ""), true)}${td(money(l.principal), true)}${td(money(l.interest), true)}${td(money(l.fees), true)}${td(money(l.monthly), true)}${td(l.end ? esc(day(l.end)) : "—", true)}</tr>`,
             ),
           )
         : "") +
-        (s.debts.length ? table([t.sections.debts, t.col.direction, t.col.outstanding, t.col.expectedEnd], s.debts.map((d) => `<tr>${td(user(d.name))}${td(esc(d.direction === "owe" ? t.col.iOwe : t.col.owedToMe))}${td(money(d.outstanding), true)}${td(d.end ? esc(day(d.end)) : "—", true)}</tr>`)) : "") +
+        (s.debts.length ? table([t.sections.debts, t.col.direction, t.col.outstanding, t.col.expectedEnd], s.debts.map((d) => `<tr>${td(user(d.name))}${td(esc(d.direction === "owe" ? t.col.iOwe : t.col.owedToMe))}${td(money(d.outstanding) + (d.freshness === "old" || d.freshness === "never" ? `<div class="rp-muted">${esc(t.balance.stale(d.asOf ? day(d.asOf) : null))}</div>` : d.freshness === "attention" && d.asOf ? `<div class="rp-muted">${esc(t.balance.attention(day(d.asOf)))}</div>` : ""), true)}${td(d.end ? esc(day(d.end)) : "—", true)}</tr>`)) : "") +
         (s.installments.length ? table([t.sections.installments, t.col.total, t.col.outstanding, t.col.expectedEnd], s.installments.map((i) => `<tr>${td(user(i.name))}${td(money(i.total), true)}${td(money(i.remaining), true)}${td(i.end ? esc(day(i.end)) : "—", true)}</tr>`)) : "") +
         (!s.loans.length && !s.debts.length && !s.installments.length ? `<p class="rp-muted">—</p>` : ""),
     );
@@ -354,7 +397,7 @@ export function renderReport(input: ReportInput): string {
         [t.col.horizon, t.col.projected, t.col.lowPoint, t.col.negative],
         pr.horizons.map(
           (h) =>
-            `<tr>${td(esc(t.col.months(h.months)))}${td(money(h.end, { est: true }), true)}${td(money(h.low, { est: true }) + (h.lowMonth ? `<div class="rp-muted">${esc(formatMonth(h.lowMonth, locale))}</div>` : ""), true)}${td(h.negative.length ? `▲ ${esc(h.negative.map((m) => formatMonth(m, locale)).join(", "))}` : esc(t.col.noneAtMonthEnd), true)}</tr>`,
+            `<tr>${td(esc(t.col.months(h.months)))}${td(money(h.end, { est: true }), true)}${td(money(h.low, { est: true }) + (h.lowMonth ? `<div class="rp-muted">${esc(formatMonth(h.lowMonth, locale))}</div>` : ""), true)}${td(h.negative.length ? `${esc("▲")} ${esc(h.negative.map((m) => formatMonth(m, locale)).join(", "))}` : esc(t.col.noneAtMonthEnd), true)}</tr>`,
         ),
       ) +
       `<p class="rp-muted">${esc(t.rps.asOf(day(pr.asOf)))} ${esc(t.rps.est)} ${pr.missing ? esc(t.rps.miss(pr.missing)) : ""} ${pr.endings.length ? esc(t.rps.endings(pr.endings.map((e) => `${e.name} (${formatMonth(e.date.slice(0, 7), locale)})`).join(", "))) : ""} · ${esc(t.reliability[pr.reliability] ?? pr.reliability)}</p>`
@@ -436,6 +479,7 @@ html, body { margin: 0; background: #fff; }
 .rp-sub td:first-child { padding-inline-start: 7mm; }
 .rp-cat td { font-weight: 500; }
 .rp-over td { background: repeating-linear-gradient(135deg, transparent 0 4px, rgba(0,0,0,.05) 4px 6px); }
+.rp-sym { display: inline-block; width: 0.85em; height: 0.85em; vertical-align: -0.08em; flex: none; }
 .rp-tag { font-size: 7pt; font-weight: 600; border: 0.75pt solid currentColor; border-radius: 2px; padding: 0 3px; }
 .rp-bar { display: inline-block; width: 30mm; height: 2.4mm; background: var(--rp-soft); border: 0.5pt solid var(--rp-line); vertical-align: middle; }
 .rp-bar > span { display: block; height: 100%; background: var(--rp-brand); }

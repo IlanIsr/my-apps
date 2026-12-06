@@ -9,12 +9,14 @@ import "server-only";
 import { and, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
 
 import { accounts, balanceSnapshots, cardConfigVersions, cards, statementLines, transactionSettlements, transactions } from "@/db/fin";
-import { versionAt } from "@/domain/config-history";
+import { type BalanceMovement, type Snapshot, coveredThrough, monthEndBalance, snapshotAt } from "@/domain/balances";
+import { objectActiveIn, versionAt } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, addDays, compareDates, daysBetween, monthEnd, monthStart } from "@/domain/dates";
 import { type RequirementPeriod, monthCoverage } from "@/domain/imports/coverage";
 
 import type { Ctx, Executor } from "./core";
 import { coverageInputs } from "./imports";
+import { getPreferences } from "./preferences";
 import { postingsForRange } from "./transactions";
 
 /** Days in a list of inclusive ranges. */
@@ -135,20 +137,48 @@ export async function declaredAt(db: Executor, ctx: Ctx, asOf: IsoDate): Promise
   return out;
 }
 
-/** Month-end balances (IMPLEMENTATION_REFERENCE §5.2): a declaration dated at most 5 days before the end of the month. */
-export const MONTH_END_BALANCE_DAYS = 5;
-
-export async function monthEndBalances(db: Executor, ctx: Ctx, month: IsoMonth) {
+/**
+ * Month-end balance of every account that existed in the month (D-025):
+ * declared for the last day (exact, possibly typed in afterwards), else
+ * estimated from the latest earlier declaration + the confirmed movements
+ * after it, with the statement coverage of those days; unknown when nothing
+ * was declared on or before the month end.
+ */
+export async function monthEndBalances(db: Executor, ctx: Ctx, month: IsoMonth, cov?: { periods: { key: string; from: IsoDate; to: IsoDate }[] }) {
   const end = monthEnd(month);
-  const [accs, decl] = await Promise.all([db.select().from(accounts).where(eq(accounts.ownerId, ctx.ownerId)), declaredAt(db, ctx, end)]);
-  return accs
-    // (the day an account was added is not its opening date, D-021: every account not archived before the month counts)
-    .filter((a) => !a.archivedAt || compareDates(a.archivedAt.toISOString().slice(0, 10), monthStart(month)) >= 0)
-    .map((a) => {
-      const d = decl.get(a.id) ?? null;
-      return { accountId: a.id, name: a.name, type: a.type, liquid: a.liquid, declared: d, monthEnd: !!d && compareDates(d.date, addDays(end, -MONTH_END_BALANCE_DAYS)) >= 0 };
-    });
+  const [accs, snaps, prefs, coverage] = await Promise.all([
+    db.select().from(accounts).where(eq(accounts.ownerId, ctx.ownerId)),
+    db.select().from(balanceSnapshots).where(eq(balanceSnapshots.ownerId, ctx.ownerId)),
+    getPreferences(db, ctx),
+    cov ? Promise.resolve(cov) : coverageInputs(db, ctx),
+  ]);
+  const thresholds = { attentionDays: prefs.freshness.balanceAttentionDays, unreliableDays: prefs.freshness.balanceUnreliableDays };
+  const live = accs.filter((a) => objectActiveIn(a.archivedAt, month));
+  const snapsOf = (id: string): Snapshot[] => snaps.filter((x) => x.accountId === id).map((x) => ({ id: x.id, date: x.date, amount: x.amount, supersededBy: x.supersededById }));
+  const bases = new Map(live.map((a) => [a.id, snapshotAt(snapsOf(a.id), end)]));
+  const starts = [...bases.values()].filter((x): x is Snapshot => !!x && x.date !== end).map((x) => x.date).sort();
+  const ledger = starts.length ? await postingsForRange(db, ctx, starts[0]!, end) : { postings: [], undated: [], recognisedOn: {} as Record<string, IsoDate> };
+  return live.map((a) => {
+    const base = bases.get(a.id) ?? null;
+    const after = (d: IsoDate | null) => !!base && d !== null && compareDates(d, base.date) > 0;
+    const moves: BalanceMovement[] = [
+      ...ledger.postings
+        .filter((p) => p.measure === "account_cash" && p.accountId === a.id)
+        .map((p) => ({ date: p.date, amount: p.amount, certainty: p.certainty === "confirmed" ? ("confirmed" as const) : p.certainty === "expected" ? ("expected" as const) : ("unknown" as const), sourceId: p.sourceId })),
+      ...ledger.undated
+        .filter((p) => p.measure === "account_cash" && p.accountId === a.id && after(ledger.recognisedOn[p.sourceId] ?? null))
+        .map((p) => ({ date: null, amount: p.amount, certainty: "unknown" as const, sourceId: p.sourceId })),
+    ];
+    const unassigned = ledger.undated.concat(ledger.postings).filter((p) => p.measure === "account_cash" && !p.accountId && after(p.date ?? ledger.recognisedOn[p.sourceId] ?? null));
+    const periods = coverage.periods.filter((p) => p.key === `acc:${a.id}`);
+    // the days after the declaration covered by imported statements: none imported → no statement; else up to the first gap
+    const coverageEnd = !base ? undefined : !periods.length ? null : (coveredThrough(periods, addDays(base.date, 1), end) ?? base.date);
+    const r = monthEndBalance(snapsOf(a.id), moves, end, thresholds, { coverageEnd, unassigned: { count: unassigned.length, amount: unassigned.reduce((x, p) => x + p.amount, 0) } });
+    return { accountId: a.id, name: a.name, type: a.type, liquid: a.liquid, ...r };
+  });
 }
+
+export type MonthEndRow = Awaited<ReturnType<typeof monthEndBalances>>[number];
 
 /** Settlements with no known date (shown as such, never placed on an invented date). */
 export async function undatedSettlements(db: Executor, ctx: Ctx): Promise<number> {

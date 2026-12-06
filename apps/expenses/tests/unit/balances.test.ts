@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type BalanceMovement, type Snapshot, balanceAt, estimateBalance, freshness, projectBalance, snapshotAt } from "@/domain/balances";
+import { type BalanceMovement, type Snapshot, MONTH_END_FRESH_DAYS, balanceAt, coveredThrough, estimateBalance, freshness, monthEndBalance, projectBalance, snapshotAt } from "@/domain/balances";
 
 const thresholds = { attentionDays: 7, unreliableDays: 30 };
 const snap = (id: string, date: string, amount: number, supersededBy: string | null = null): Snapshot => ({ id, date, amount, supersededBy });
@@ -104,5 +104,62 @@ describe("end-of-day declarations (D-013, approved)", () => {
     const e = estimateBalance(s, [mv("2026-11-11", 1740000), mv("2026-11-12", 200000), mv("2026-11-13", -412000), mv("2026-11-14", -50000)], "2026-11-18", thresholds);
     expect(e.estimated).toBe(100000 + 1740000 + 200000 - 412000 - 50000);
     expect(e.included).toBe(4);
+  });
+});
+
+describe("month-end balance: effective date, not entry date (D-025)", () => {
+  const end = "2026-11-30";
+  it("a declaration effective on the last day is the exact month-end balance — even entered afterwards", () => {
+    const r = monthEndBalance([snap("a", "2026-11-30", 120000)], [mv("2026-11-30", -5000)], end, thresholds);
+    expect(r).toMatchObject({ amount: 120000, basis: "declared", reliability: "exact", ageDays: 0, base: { date: "2026-11-30", amount: 120000 } });
+  });
+
+  it("a declaration a few days before the end is never presented as the month-end declaration: an estimate with the movements after it", () => {
+    const r = monthEndBalance([snap("a", "2026-11-27", 100000)], [mv("2026-11-28", -3000), mv("2026-11-29", 50000), mv("2026-12-01", -9999)], end, thresholds, { coverageEnd: end });
+    expect(r).toMatchObject({ basis: "estimated", amount: 147000, reliability: "complete", ageDays: 3, recent: true, included: 2 });
+    expect(MONTH_END_FRESH_DAYS).toBe(5);
+  });
+
+  it("the 5-day threshold qualifies freshness only", () => {
+    const r = monthEndBalance([snap("a", "2026-11-20", 100000)], [], end, thresholds, { coverageEnd: end });
+    expect(r).toMatchObject({ basis: "estimated", amount: 100000, reliability: "complete", ageDays: 10, recent: false });
+  });
+
+  it("incomplete movements keep the estimate partial or unreliable — never exact", () => {
+    const noStatement = monthEndBalance([snap("a", "2026-11-25", 100000)], [mv("2026-11-26", -1000)], end, thresholds, { coverageEnd: null });
+    expect(noStatement).toMatchObject({ basis: "estimated", reliability: "partial", amount: 99000 });
+    expect(noStatement.gaps.map((g) => g.kind)).toContain("no-statement");
+    const shortCoverage = monthEndBalance([snap("a", "2026-11-25", 100000)], [], end, thresholds, { coverageEnd: "2026-11-27" });
+    expect(shortCoverage.reliability).toBe("partial");
+    expect(shortCoverage.gaps.find((g) => g.kind === "coverage-ends")?.date).toBe("2026-11-27");
+    const gaps = monthEndBalance([snap("a", "2026-11-25", 100000)], [mv(null, -2000, "unknown"), mv("2026-11-28", -500, "expected")], end, thresholds, { coverageEnd: end, unassigned: { count: 0, amount: 0 } });
+    expect(gaps.reliability).toBe("unreliable");
+    const old = monthEndBalance([snap("a", "2026-09-01", 100000)], [], end, thresholds, { coverageEnd: end });
+    expect(old.reliability).toBe("unreliable");
+  });
+
+  it("nothing declared on or before the month end: unknown, never zero (a later declaration does not count)", () => {
+    const r = monthEndBalance([snap("a", "2026-12-02", 100000)], [mv("2026-11-10", -1000)], end, thresholds);
+    expect(r).toMatchObject({ amount: null, basis: "unknown", reliability: "unknown", base: null });
+  });
+
+  it("a corrected declaration counts by its replacement", () => {
+    const r = monthEndBalance([snap("a", "2026-11-30", 1000, "b"), snap("b", "2026-11-30", 2000)], [], end, thresholds);
+    expect(r).toMatchObject({ amount: 2000, basis: "declared" });
+  });
+});
+
+describe("statement coverage reached without a gap", () => {
+  const periods = [
+    { from: "2026-11-01", to: "2026-11-15" },
+    { from: "2026-11-10", to: "2026-11-27" },
+    { from: "2026-11-29", to: "2026-12-31" },
+  ];
+  it("follows overlapping periods and stops at the first uncovered day", () => {
+    expect(coveredThrough(periods, "2026-11-05", "2026-11-30")).toBe("2026-11-27");
+    expect(coveredThrough(periods, "2026-11-29", "2026-11-30")).toBe("2026-11-30");
+    expect(coveredThrough(periods, "2026-11-28", "2026-11-30")).toBeNull();
+    expect(coveredThrough([], "2026-11-01", "2026-11-30")).toBeNull();
+    expect(coveredThrough([], "2026-12-01", "2026-11-30")).toBe("2026-11-30");
   });
 });

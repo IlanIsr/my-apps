@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { ConfigHistoryError, effectiveMonthFor, planVersionChange, versionAt } from "@/domain/config-history";
+import { ConfigHistoryError, archiveMonth, effectiveMonthFor, objectActiveIn, planActiveIn, planVersionChange, versionAt } from "@/domain/config-history";
 
 const versions = [
   { effectiveMonth: "2026-09", value: 100 },
@@ -70,5 +70,34 @@ describe("planVersionChange", () => {
 
   it("a future change affects no past month", () => {
     expect(planVersionChange(versions, "2027-03", "2026-12").affectedPastMonths).toEqual([]);
+  });
+});
+
+describe("archiving never rewrites history (D-025)", () => {
+  // 2026-12-05 23:30 UTC is already 2026-12-06 in Jerusalem; 2026-11-30 22:30 UTC is 2026-12-01 there
+  const lateNov = new Date("2026-11-30T21:30:00Z"); // 23:30 in Jerusalem, still November
+  const decInJerusalem = new Date("2026-11-30T22:30:00Z"); // 00:30 on 1 December in Jerusalem
+
+  it("dates the archive in the financial calendar", () => {
+    expect(archiveMonth(null)).toBeNull();
+    expect(archiveMonth(lateNov)).toBe("2026-11");
+    expect(archiveMonth(decInJerusalem)).toBe("2026-12");
+    expect(archiveMonth(decInJerusalem.toISOString())).toBe("2026-12");
+  });
+
+  it("a plan stops applying from its archive month, never before", () => {
+    expect(planActiveIn(null, "2030-01")).toBe(true);
+    expect(planActiveIn(decInJerusalem, "2026-11")).toBe(true);
+    expect(planActiveIn(decInJerusalem, "2026-12")).toBe(false);
+    expect(planActiveIn(decInJerusalem, "2027-01")).toBe(false);
+    expect(planActiveIn(lateNov, "2026-11")).toBe(false);
+    expect(planActiveIn(lateNov, "2026-10")).toBe(true);
+  });
+
+  it("a real object still exists in the month it was archived in", () => {
+    expect(objectActiveIn(null, "2030-01")).toBe(true);
+    expect(objectActiveIn(decInJerusalem, "2026-12")).toBe(true);
+    expect(objectActiveIn(decInJerusalem, "2026-11")).toBe(true);
+    expect(objectActiveIn(decInJerusalem, "2027-01")).toBe(false);
   });
 });

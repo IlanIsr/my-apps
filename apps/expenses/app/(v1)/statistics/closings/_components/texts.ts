@@ -69,6 +69,13 @@ export interface ClosingTexts {
     planned: string;
     balanceAt: (d: string) => string;
     declaredOn: (d: string) => string;
+    balanceExact: (d: string) => string;
+    balanceEstimated: (d: string) => string;
+    balanceRecent: string;
+    reliability: Record<"exact" | "complete" | "partial" | "unreliable" | "unknown", string>;
+    declareMonthEnd: (d: string) => string;
+    balanceHelp: string;
+    savingsPending: (months: string) => string;
     missingBalance: string;
     declare: string;
     loanConfirmed: string;

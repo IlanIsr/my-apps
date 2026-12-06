@@ -6,13 +6,18 @@
  * - **Blocking** (confirmation impossible): a required statement source
  *   (deferred card, bank account) with missing days in the month,
  *   unresolved statement lines of the month, critical review items of the
- *   month, an envelope deficit without resolution, envelopes whose carry
- *   depends on a previous month that was never closed.
+ *   month, an envelope deficit without resolution, an unresolved dependency
+ *   on an earlier month that was never closed (an envelope carry — surplus
+ *   or deficit — or a deduction from savings whose available amount earlier
+ *   closings still decide; D-025).
  * - **Warnings** (allowed once explicitly acknowledged — the closing is then
  *   « avec limites acquittées », never « entièrement rapproché »): days whose
  *   coverage is unknown, coverage below 100 %, transactions without a
  *   statement line, card-bill residuals, awaiting planned operations,
- *   accounts without a month-end balance (≤ 5 days before the end), loans
+ *   accounts without a month-end balance (nothing declared on or before the
+ *   last day), month-end balances that are only partial or unreliable
+ *   estimates (an exact declaration or a complete estimate needs no
+ *   acknowledgement, D-025), loans
  *   without a confirmed outstanding in the month, stale debts, warning
  *   review items of the month.
  * - Coverage, reconciliation completeness and financial validation are
@@ -64,6 +69,7 @@ export type WarningKind =
   | "bill-residual"
   | "awaiting"
   | "missing-balance"
+  | "balance-estimated"
   | "loan-unconfirmed"
   | "debt-stale"
   | "review-warnings";
@@ -111,12 +117,20 @@ export interface ClosingFacts {
   unreconciled: { count: number; amount: Agorot };
   billResiduals: { count: number; amount: Agorot };
   awaiting: { names: string[]; count: number; amount: Agorot };
-  /** Liquid accounts without a declared balance dated in the last 5 days of the month. */
+  /** Liquid accounts with nothing declared on or before the month end (balance unknown). */
   missingBalances: string[];
+  /** Liquid accounts whose month-end balance is an estimate that is not complete (D-025). */
+  estimatedBalances: { name: string; reliability: "partial" | "unreliable" }[];
   unconfirmedLoans: string[];
   staleDebts: string[];
   review: { critical: QualityItem[]; warnings: QualityItem[] };
-  envelopes: { count: number; needsResolution: string[]; carryPending: boolean };
+  /**
+   * `carryPending`: an envelope's carry (surplus or deficit) depends on the
+   * previous month's closing, not done yet; `savingsPending`: the month
+   * deducts from savings while an earlier month with envelopes is not
+   * closed (the savings available are not known yet).
+   */
+  envelopes: { count: number; needsResolution: string[]; carryPending: boolean; savingsPending: boolean };
   budgets: { count: number };
   reviewed: Partial<Record<ReviewStep, string>>;
   acks: readonly ClosingAckRef[];
@@ -132,12 +146,15 @@ export interface Step {
   warnings: ClosingWarning[];
 }
 
-function warning(step: StepKey, kind: WarningKind, parts: { names?: string[]; count?: number; amount?: Agorot | null; percent?: number | null }): ClosingWarning {
+function warning(step: StepKey, kind: WarningKind, parts: { names?: string[]; count?: number; amount?: Agorot | null; percent?: number | null; detail?: string }): ClosingWarning {
   const names = [...(parts.names ?? [])].sort();
   const count = parts.count ?? names.length;
   const amount = parts.amount ?? null;
   const percent = parts.percent ?? null;
-  return { key: `${step}:${kind}`, step, kind, names, count, amount, percent, fingerprint: [kind, names.join(","), count, amount ?? "", percent ?? ""].join("|") };
+  const fp = [kind, names.join(","), count, amount ?? "", percent ?? ""];
+  // (a detail that changes what is acknowledged, e.g. an estimate's reliability)
+  if (parts.detail) fp.push(parts.detail);
+  return { key: `${step}:${kind}`, step, kind, names, count, amount, percent, fingerprint: fp.join("|") };
 }
 
 /** A warning is acknowledged when an acknowledgement of the same content exists. */
@@ -183,7 +200,16 @@ export function closingSteps(f: ClosingFacts): Step[] {
   // 5 planned operations
   withWarnings("recurring", [], f.awaiting.count ? [warning("recurring", "awaiting", { names: f.awaiting.names, count: f.awaiting.count, amount: f.awaiting.amount })] : [], "auto");
   // 6 month-end balances
-  withWarnings("balances", [], f.missingBalances.length ? [warning("balances", "missing-balance", { names: f.missingBalances })] : [], "done");
+  const estimated = [...f.estimatedBalances].sort((a, b) => a.name.localeCompare(b.name));
+  withWarnings(
+    "balances",
+    [],
+    [
+      ...(f.missingBalances.length ? [warning("balances", "missing-balance", { names: f.missingBalances })] : []),
+      ...(estimated.length ? [warning("balances", "balance-estimated", { names: estimated.map((e) => e.name), detail: estimated.map((e) => e.reliability).join(",") })] : []),
+    ],
+    "done",
+  );
   // 7 loans, debts, receivables
   withWarnings(
     "commitments",
@@ -203,7 +229,7 @@ export function closingSteps(f: ClosingFacts): Step[] {
   // 10–14 reviews
   const review = (key: ReviewStep, applicable: boolean, blocks: BlockKind[] = []) => push(key, blocks.length ? "block" : !applicable ? "auto" : f.reviewed[key] ? "done" : "todo", blocks);
   review("budgets", f.budgets.count > 0);
-  review("envelopes", f.envelopes.count > 0, f.envelopes.carryPending ? ["previous-month-open"] : []);
+  review("envelopes", f.envelopes.count > 0, f.envelopes.carryPending || f.envelopes.savingsPending ? ["previous-month-open"] : []);
   review("allocations", f.envelopes.count > 0, f.envelopes.needsResolution.length ? ["deficit-resolution"] : []);
   review("savings", true);
   review("summary", true);

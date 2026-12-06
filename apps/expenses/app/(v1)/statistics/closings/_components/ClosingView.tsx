@@ -11,7 +11,6 @@
 
 import { Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Download, FileText, Lock, Mail, OctagonAlert, PiggyBank, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import type { Step, StepKey, StepState } from "@/domain/closing";
@@ -37,6 +36,7 @@ import {
   withdrawAcknowledgementAction,
 } from "../actions";
 import { StateBadge } from "./ClosingsList";
+import { useDueJobs, useJobs } from "./jobs";
 import type { ClosingTexts } from "./texts";
 
 export type ClosingViewData = Awaited<ReturnType<typeof closingView>>;
@@ -56,13 +56,7 @@ const STATE_TONE: Record<StepState, "neutral" | "success" | "danger" | "warning"
 const DONE: readonly StepState[] = ["done", "auto", "ack"];
 
 /** Runs the owner's due jobs (report PDF, email) in the background, then refreshes the screen. */
-export function useJobs() {
-  const router = useRouter();
-  return () =>
-    void fetch("/api/jobs/run", { method: "POST" })
-      .catch(() => undefined)
-      .finally(() => router.refresh());
-}
+export { useJobs } from "./jobs";
 
 export function namedLabel(n: Named, names: Record<string, string>, t: ClosingTexts): string {
   if (n.name) return n.name;
@@ -100,10 +94,11 @@ export function SummaryTable({ s, fig, names }: { s: ClosingSnapshot; fig: Figur
   );
 }
 
-export function ClosingView({ v, c, names, recipient }: { v: ClosingViewData; c: CommonTexts; names: Record<string, string>; recipient: { address: string; verified: boolean } | null }) {
+export function ClosingView({ v, c, names, recipient, pendingJobs = 0 }: { v: ClosingViewData; c: CommonTexts; names: Record<string, string>; recipient: { address: string; verified: boolean } | null; pendingJobs?: number }) {
   const t = useClosingTexts();
   const { locale } = usePrivacy();
   const jobs = useJobs();
+  useDueJobs(pendingJobs);
   const fig = c.figures;
   const { run, pending, error } = useRun(c);
   const monthLabel = formatMonth(v.month, locale);
@@ -479,18 +474,27 @@ function StepBody({
                 {d.balances
                   .filter((b) => b.liquid)
                   .map((b) => (
-                    <tr key={b.accountId}>
+                    <tr key={b.accountId} data-testid={`month-end-${b.basis}`}>
                       <td>{b.name}</td>
                       <td className="ex-num">
-                        {b.declared ? <Amount value={b.declared.amount} t={fig} /> : <span className="ex-amt--unknown">{t.body.missingBalance}</span>}
-                        {b.declared ? <div className="ex-subtle" style={{ fontSize: 11 }}>{t.body.declaredOn(day(b.declared.date))}</div> : null}
+                        {b.amount !== null ? <Amount value={b.amount} t={fig} /> : <span className="ex-amt--unknown">{t.body.missingBalance}</span>}
+                        {b.base ? (
+                          <div className="ex-subtle" style={{ fontSize: 11 }}>
+                            {b.basis === "declared" ? t.body.balanceExact(day(b.base.date)) : t.body.balanceEstimated(day(b.base.date))}
+                            {b.basis === "estimated" && b.recent ? ` · ${t.body.balanceRecent}` : ""}
+                          </div>
+                        ) : null}
                       </td>
-                      <td>{b.monthEnd ? <Badge tone="success">{t.stepStates.done}</Badge> : link(`/statistics/finances/accounts/${b.accountId}`, t.body.declare)}</td>
+                      <td>
+                        <Badge tone={b.reliability === "exact" || b.reliability === "complete" ? "success" : b.reliability === "partial" ? "warning" : "outline"}>{t.body.reliability[b.reliability]}</Badge>
+                        {b.basis !== "declared" ? <div style={{ marginTop: 4 }}>{link(`/statistics/finances/accounts/${b.accountId}?date=${v.preview?.period.to ?? `${v.month}-28`}`, t.body.declareMonthEnd(day(v.preview?.period.to ?? `${v.month}-28`)))}</div> : null}
+                      </td>
                     </tr>
                   ))}
               </tbody>
             </table>
           </div>
+          <span className="ex-help">{t.body.balanceHelp}</span>
           {warningsList(step.warnings)}
         </>
       );
@@ -601,6 +605,7 @@ function StepBody({
       return (
         <>
           {env.envelopes.some((e) => e.carryPending) ? <Alert severity="warning">{t.body.carryPending}</Alert> : null}
+          {env.savingsPending ? <Alert severity="warning">{t.body.savingsPending(env.unclosedBefore.map((x) => formatMonth(x, locale)).join(", "))}</Alert> : null}
           <div className="ov-tablewrap">
             <table className="ex-table cm-table" data-testid="closing-envelopes">
               <thead>

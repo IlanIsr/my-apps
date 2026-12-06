@@ -13,6 +13,8 @@ import { Badge } from "../../../_ui/feedback";
 import { usePrivacy } from "../../../_ui/privacy";
 import type { ClosingListItem } from "@/server/closing";
 
+import { useDueJobs } from "./jobs";
+
 export const KIND_TONE: Record<ClosingKind | "not-closable", "neutral" | "info" | "success" | "warning" | "outline"> = {
   open: "neutral",
   progress: "info",
@@ -31,8 +33,10 @@ export function StateBadge({ kind }: { kind: ClosingKind | "not-closable" }) {
   );
 }
 
-export function ClosingsList({ months, today }: { months: ClosingListItem[]; today: string }) {
+export function ClosingsList({ months, today, pendingJobs = 0 }: { months: ClosingListItem[]; today: string; pendingJobs?: number }) {
   const t = useClosingTexts();
+  // (no cron on preview deployments: due reports, emails and the closing check run when this screen opens)
+  useDueJobs(pendingJobs);
   const { locale } = usePrivacy();
   const day = (iso: string) => formatDay(iso.slice(0, 10), locale, { today });
   return (

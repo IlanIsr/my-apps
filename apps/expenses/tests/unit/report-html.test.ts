@@ -40,7 +40,8 @@ describe("report document", () => {
   it("figures, statuses and observations as the snapshot says; default category names in the report language", () => {
     const fr = render("fr");
     expect(fr).toContain("octobre 2026");
-    expect(fr).toContain("◐ Clôturé avec limites acquittées");
+    // status symbols are drawn (inline SVG): no glyph outside the bundled fonts
+    expect(fr).toMatch(/aria-label="◐"><circle[^]*?<\/svg> Clôturé avec limites acquittées/);
     expect(fr).toContain(formatMoney(1_234_567, "fr"));
     expect(fr).toContain("Dépenses nettes en hausse de");
     expect(fr).toContain("au-dessus du budget");
@@ -49,15 +50,42 @@ describe("report document", () => {
     expect(fr).toContain("2 limites acquittées explicitement à la clôture — détail en page 6.");
     // revised version: second badge and the reason as written
     const v2 = render("fr", { meta: { ...meta, revision: 2, reason: "achat <oublié>" } });
-    expect(v2).toContain("↻ Rapport révisé · v2");
+    expect(v2).toMatch(/aria-label="↻">[^]*?<\/svg> Rapport révisé · v2/);
     expect(v2).toContain("achat &lt;oublié&gt;");
+  });
+
+  it("every symbol outside the bundled fonts is drawn, never left to a fallback font (the PDF must not depend on the printing machine)", () => {
+    for (const l of ["fr", "en", "he"] as const) {
+      const text = render(l, { meta: { ...meta, revision: 2 } })
+        .replace(/<style>[^]*?<\/style>/g, "")
+        .replace(/<[^>]+>/g, "");
+      expect(text).not.toMatch(/[≈●◐↻▲→]/);
+    }
+  });
+
+  it("month-end balances (D-025): declared for the last day vs estimated from an earlier declaration, with reliability; stale debts stay shown as uncertain", () => {
+    const fr = render("fr");
+    expect(fr).toContain("Solde fin de mois");
+    expect(fr).toContain("estimé depuis le solde du 27 oct.");
+    expect(fr).toContain("partiel");
+    expect(fr).toContain("déclaré pour le 31 oct.");
+    expect(fr).toContain("dont 1 compte estimé");
+    expect(fr).toContain("à confirmer — dernière confirmation le 2 août");
+    expect(fr).toContain(formatMoney(50_000, "fr"));
+    expect(render("en")).toContain("estimated from the balance of");
+    expect(render("he")).toContain("משוערת מהיתרה של");
+    // a schema-1 snapshot (before D-025) renders as it did: the latest declaration and its date
+    const v1 = sampleSnapshot();
+    const old = render("fr", { snapshot: { ...v1, schema: "expenses.closing/1", accounts: v1.accounts.map(({ name, type, liquid, declared }) => ({ name, type, liquid, declared })) } });
+    expect(old).not.toContain("Solde fin de mois");
+    expect(old).toContain("Solde déclaré");
   });
 
   it("unknown stays unknown (never 0), estimates carry ≈, user text is escaped and kept, amounts stay LTR in Hebrew", () => {
     const fr = render("fr");
     expect(fr).toMatch(/Compte joint<\/bdi><\/td><td>Compte joint<\/td><td class="rp-n"><span class="rp-unk">Non déclaré<\/span>/);
     expect(fr).toContain("rp-est");
-    expect(fr).toContain("≈ ");
+    expect(fr).toContain('aria-label="≈"');
     expect(fr).toContain("&lt;b&gt;pas du HTML&lt;/b&gt;");
     expect(fr).not.toContain("<b>pas du HTML</b>");
     expect(fr).toContain('<div class="rp-notes" dir="auto">');

@@ -11,7 +11,7 @@ import { z } from "zod";
 
 import { budgetVersions, budgets, categories, envelopeClosings, transactions } from "@/db/fin";
 import { type BudgetDef, type Pace, PACES, budgetLines, budgetState, budgetTotals, projectBudget, usableHistoryMonths, IRREGULAR_MONTHS } from "@/domain/budgets";
-import { type EffectiveFrom, effectiveMonthFor, planVersionChange } from "@/domain/config-history";
+import { type EffectiveFrom, effectiveMonthFor, planActiveIn, planVersionChange } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, compareDates, dayOfMonth, daysInMonth, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 
 import { effectiveFrom } from "./accounts";
@@ -25,7 +25,7 @@ function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
   return r.data;
 }
 
-export async function loadBudgets(db: Executor, ctx: Ctx): Promise<(BudgetDef & { archived: boolean; versionRows: (typeof budgetVersions.$inferSelect)[] })[]> {
+export async function loadBudgets(db: Executor, ctx: Ctx): Promise<(BudgetDef & { archived: boolean; archivedAt: Date | null; versionRows: (typeof budgetVersions.$inferSelect)[] })[]> {
   const [rows, versions] = await Promise.all([
     db.select().from(budgets).where(eq(budgets.ownerId, ctx.ownerId)),
     db.select().from(budgetVersions).where(eq(budgetVersions.ownerId, ctx.ownerId)).orderBy(asc(budgetVersions.effectiveMonth)),
@@ -36,6 +36,7 @@ export async function loadBudgets(db: Executor, ctx: Ctx): Promise<(BudgetDef & 
       id: b.id,
       categoryId: b.categoryId,
       archived: !!b.archivedAt,
+      archivedAt: b.archivedAt,
       versionRows: vs,
       versions: vs.map((v) => ({ effectiveMonth: v.effectiveMonth, amount: v.amount, pace: v.pace })),
     };
@@ -136,7 +137,9 @@ export interface BudgetMonthLine {
 
 export async function budgetMonth(db: Executor, ctx: Ctx, month: IsoMonth, today: IsoDate) {
   const [defs, cats, rules] = await Promise.all([loadBudgets(db, ctx), db.select({ id: categories.id, parentId: categories.parentId }).from(categories).where(eq(categories.ownerId, ctx.ownerId)), loadRules(db, ctx)]);
-  const live = defs.filter((d) => !d.archived);
+  // an archived budget keeps every month before its archive (D-025)
+  const liveIn = (m: IsoMonth) => defs.filter((d) => planActiveIn(d.archivedAt, m));
+  const live = liveIn(month);
   const from = shiftMonth(month, -IRREGULAR_LOOKBACK);
   const spending = await spendingByMonth(db, ctx, from, month);
   const lines = budgetLines(live, cats, month, spending.get(month) ?? new Map());
@@ -181,7 +184,7 @@ export async function budgetMonth(db: Executor, ctx: Ctx, month: IsoMonth, today
       childrenOverParent: l.childrenOverParent,
       history: [1, 2, 3].map((k) => {
         const m = shiftMonth(month, -k);
-        const past = budgetLines(live, cats, m, spending.get(m) ?? new Map()).find((x) => x.budgetId === l.budgetId);
+        const past = budgetLines(liveIn(m), cats, m, spending.get(m) ?? new Map()).find((x) => x.budgetId === l.budgetId);
         return { month: m, amount: past?.amount ?? null, ratio: past && past.amount > 0 ? past.spent / past.amount : null };
       }),
     };

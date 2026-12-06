@@ -441,5 +441,49 @@ suite("real Postgres (Neon test branch)", () => {
     expect(printed).toHaveLength(3);
     expect(await one<{ n: number }>(pool, "select count(*)::int n from fin.report_versions where owner_id = $1 and status = 'ready'", [o])).toEqual({ n: 3 });
   });
-});
 
+  it("D-025 closing check on the production driver: parallel checks restore an unchanged dependent month once; a change racing the check is never lost", async () => {
+    const closing = await import("@/server/closing");
+    const { declareBalance } = await import("@/server/balances");
+    const { runJobs } = await import("@/server/jobs");
+    const o = owner();
+    const db = drizzle(pool, { schema: fin }) as unknown as FinDb;
+    const ctx = { ownerId: o, origin: "user" as const };
+    const today = "2026-11-18";
+    const [cat] = await db.insert(fin.categories).values({ ownerId: o, kind: "expense", name: "C" }).returning();
+    const { createAccount } = await import("@/server/accounts");
+    const acc = await createAccount(db, ctx, { name: "Cash", type: "cash" }, today);
+    const add = (date: string, amount: string) => createEntry(db, ctx, { draft: { ...emptyDraft("expense", date, "cash"), amount, categoryId: cat!.id }, merchantName: null }, today);
+    await add("2026-09-01", "100");
+    await add("2026-10-03", "100");
+    await declareBalance(db, ctx, { accountId: acc.id, date: "2026-09-30", amount: 10000 }, today);
+    await declareBalance(db, ctx, { accountId: acc.id, date: "2026-10-31", amount: 9000 }, today);
+    const close = async (m: string) => {
+      await closing.startClosing(db, ctx, m, today);
+      for (const step of ["budgets", "envelopes", "allocations", "savings", "summary"] as const) await closing.markReviewed(db, ctx, { month: m, step, reviewed: true }, today);
+      let v = await closing.closingView(db, ctx, m, today);
+      for (const st of v.steps) for (const w of st.warnings) await closing.acknowledgeWarning(db, ctx, { month: m, key: w.key, fingerprint: w.fingerprint }, today);
+      v = await closing.closingView(db, ctx, m, today);
+      return closing.confirmClosing(db, ctx, { month: m, dataRev: v.row!.dataRev }, today);
+    };
+    await close("2026-09");
+    await close("2026-10");
+    await db.delete(fin.jobs).where(eq(fin.jobs.ownerId, o));
+    // a September-only change: October is marked dependent and the check is queued
+    await declareBalance(db, ctx, { accountId: acc.id, date: "2026-09-15", amount: 11000 }, today);
+    expect(await one<{ status: string; invalidation: string }>(pool, "select status, invalidation from fin.month_closings where owner_id = $1 and month = '2026-10'", [o])).toEqual({ status: "revalidate", invalidation: "dependent" });
+    // three checks at once (direct calls and the job): October restored once, audited once
+    const deps = { renderer: { render: async () => ({ pdf: new Uint8Array([37]), pages: 6 }) }, mailer: { send: async () => ({ id: "x" }) }, appUrl: "https://app.test" };
+    await Promise.all([closing.checkDependentClosings(db, { ...ctx, origin: "closing" }, today), closing.checkDependentClosings(db, { ...ctx, origin: "closing" }, today), runJobs(db, deps, { ownerId: o, kinds: ["closing_check"] })]);
+    expect(await one<{ status: string }>(pool, "select status from fin.month_closings where owner_id = $1 and month = '2026-10'", [o])).toEqual({ status: "closed" });
+    expect(await one<{ n: number }>(pool, "select count(*)::int n from fin.audit_log where owner_id = $1 and action = 'dependency-unchanged'", [o])).toEqual({ n: 1 });
+    // a change of October's own data while a check runs: either the check sees it (October stays to revalidate) or the change comes after — never a restored stale month
+    await declareBalance(db, ctx, { accountId: acc.id, date: "2026-09-16", amount: 11100 }, today);
+    const [, w] = await Promise.allSettled([closing.checkDependentClosings(db, { ...ctx, origin: "closing" }, today), add("2026-10-20", "5")]);
+    expect(w.status).toBe("fulfilled");
+    const row = await one<{ status: string; invalidation: string }>(pool, "select status, invalidation from fin.month_closings where owner_id = $1 and month = '2026-10'", [o]);
+    expect(row).toEqual({ status: "revalidate", invalidation: "direct" });
+    // the job was queued again by the changes, whatever ran meanwhile
+    expect(await one<{ status: string }>(pool, "select status from fin.jobs where owner_id = $1 and kind = 'closing_check'", [o])).toEqual({ status: "queued" });
+  });
+});
