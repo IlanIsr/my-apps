@@ -141,15 +141,17 @@ export function Alert({
   title,
   children,
   actions,
+  "data-testid": testId,
 }: {
   severity: keyof typeof SEVERITY_ICON;
   title?: ReactNode;
   children?: ReactNode;
   actions?: ReactNode;
+  "data-testid"?: string;
 }) {
   const Icon = SEVERITY_ICON[severity];
   return (
-    <div className={`ex-alert ex-alert--${severity}`} role={severity === "danger" ? "alert" : "status"}>
+    <div className={`ex-alert ex-alert--${severity}`} role={severity === "danger" ? "alert" : "status"} data-testid={testId}>
       <Icon className="ex-ic" aria-hidden />
       <div className="ex-alert__body">
         {title ? <div className="ex-alert__title">{title}</div> : null}

@@ -140,7 +140,7 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 /* UI-013 — mobile bottom bar: four equal positions (Statistics, Transactions, Commerce, Add; mirrored in RTL).
    Add is an action, not a destination: a round accent icon on the same line as the other icons, never raised. */
 .ex-app .ex-tabbar--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.ex-app .ex-tabbar__add { height: auto; min-width: 0; border-radius: 0; color: var(--ink); cursor: pointer; font: 500 11px/14px var(--font-sans); }
+.ex-app .ex-tabbar__add { width: 100%; justify-self: stretch; height: auto; min-width: 0; border-radius: 0; color: var(--ink); cursor: pointer; font: 500 11px/14px var(--font-sans); }
 .ex-app .ex-tabbar__addicon { width: 30px; height: 30px; margin-block: -4px; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); display: grid; place-items: center; }
 .ex-app .ex-tabbar__addicon .ex-ic { width: 20px; height: 20px; stroke-width: 2.25; }
 .ex-app .ex-tabbar__add[data-focus-visible="true"] .ex-tabbar__addicon { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 2px; }

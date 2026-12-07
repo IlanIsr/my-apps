@@ -23,6 +23,7 @@ import { Dropdown } from "@repo/ui/dropdown";
 
 import { OVERLAY_SELECTOR, resolveShortcut, TYPING_SELECTOR } from "@/domain/shortcuts";
 
+import { titleRef } from "./controls";
 import { usePrivacy } from "./privacy";
 
 export interface ShellTexts {
@@ -83,13 +84,13 @@ function PrivacyControls({ t, compact }: { t: ShellTexts; compact?: boolean }) {
         aria-pressed={masked}
         aria-label={masked ? t.privacy.show : t.privacy.hide}
         // (an icon-only action: the native tooltip names it on hover)
-        {...{ title: masked ? t.privacy.show : t.privacy.hide }}
+        ref={titleRef(masked ? t.privacy.show : t.privacy.hide)}
       >
         <Icon className="ex-ic" aria-hidden />
       </Button>
       {level === "strict" ? <span className="ex-priv-level">{t.privacy.strictBadge}</span> : null}
       <Dropdown>
-        <Dropdown.Trigger className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" aria-label={t.privacy.level} {...{ title: t.privacy.level }}>
+        <Dropdown.Trigger className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" aria-label={t.privacy.level} ref={titleRef(t.privacy.level)}>
           <ChevronDown className="ex-ic ex-ic--sm" aria-hidden />
         </Dropdown.Trigger>
         <Dropdown.Popover>
@@ -215,9 +216,22 @@ export function Shell({
       }, 0);
     root.addEventListener("focusin", on);
     root.addEventListener("focusout", off);
+    // P7-03: the height the on-screen keyboard covers (visual viewport vs layout viewport), so the
+    // sticky save bar sits just above the keyboard instead of under it
+    const vv = window.visualViewport;
+    const inset = () => {
+      if (!vv) return;
+      const covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      root.style.setProperty("--kb-inset", `${covered}px`);
+    };
+    inset();
+    vv?.addEventListener("resize", inset);
+    vv?.addEventListener("scroll", inset);
     return () => {
       root.removeEventListener("focusin", on);
       root.removeEventListener("focusout", off);
+      vv?.removeEventListener("resize", inset);
+      vv?.removeEventListener("scroll", inset);
     };
   }, []);
 

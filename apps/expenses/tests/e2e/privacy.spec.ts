@@ -114,6 +114,27 @@ for (const level of ["standard", "strict"] as const) {
   });
 }
 
+for (const level of ["standard", "strict"] as const) {
+  test(`${level}: Phase 11 screens, the detail panel and the export confirmation never reveal an amount`, async ({ page, isMobile }) => {
+    test.skip(!!isMobile, "desktop journey");
+    await setPrivacy(level);
+    for (const path of ["/settings/history", "/settings/admin", "/transactions/imports", "/statistics/closings", "/statistics/finances/accounts", "/commerce/products", "/review"]) {
+      await page.goto(path);
+      await assertMasked(page, level);
+    }
+    // a dialog / side panel: the operation's detail
+    await page.goto("/transactions");
+    await page.locator("[data-tx]").filter({ hasText: "PV Marché" }).first().click();
+    await expect(page.getByText("Montants et dates")).toBeVisible();
+    await assertMasked(page, level);
+    // the export confirmation (the file itself carries amounts by nature: explicit action)
+    await page.goto("/settings/data");
+    await page.getByRole("button", { name: /Télécharger|Exporter/ }).first().click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await assertMasked(page, level);
+  });
+}
+
 test("visible: the same screens do show the amounts (the checks above are not vacuous)", async ({ page, isMobile }) => {
   test.skip(!!isMobile, "desktop journey");
   await setPrivacy("visible");

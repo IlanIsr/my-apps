@@ -83,6 +83,7 @@ export function HistoryView({ data, today, c, nav, kinds, fig }: { data: Data; t
                   </span>
                 </div>
                 {r.changes.length ? (
+                  <div className="ov-tablewrap">
                   <table className="ex-table" style={{ fontSize: 13 }}>
                     <thead>
                       <tr>
@@ -95,12 +96,13 @@ export function HistoryView({ data, today, c, nav, kinds, fig }: { data: Data; t
                       {r.changes.map((ch) => (
                         <tr key={ch.field}>
                           <td className="ex-subtle">{t.fields[ch.field] ?? ch.field}</td>
-                          <td>{value(ch.before, ch.money)}</td>
-                          <td>{value(ch.after, ch.money)}</td>
+                          <td style={{ overflowWrap: "anywhere" }}>{value(ch.before, ch.money)}</td>
+                          <td style={{ overflowWrap: "anywhere" }}>{value(ch.after, ch.money)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 ) : null}
                 <div className="ex-row" style={{ gap: 6, flexWrap: "wrap", fontSize: 12 }}>
                   {r.reason ? (

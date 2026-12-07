@@ -307,20 +307,19 @@ The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own v
 
 **Findings corrected (D-027):** FIN-001 closing status wording (statement applicability, reconciliation and validation apart), FIN-002 potential savings amount vs rate, FIN-003 unknown negative periods (and the engine's stale balance after an uncomputable month); with them PDF-001 / PDF-002 / PDF-004. Version 1 of the acceptance month stays archived as it was.
 
-## Phase 11 — state at the usage-limit stop (2026-12-07)
+## Phase 11 — integration, UI quality, final audit (2026-12-07, awaiting approval)
 
-**Done (committed):** D-027 (FIN-001/002/003, PDF-001/002/004); shared @repo/ui primitives (D-028: SwitchField, CheckboxField, Segmented, ChoiceCards, SelectField, ModalActions, ScrollRow) and every app's wrappers on them; UI-001/002/003/005/006/007/009/010/011/012/013/014, UI-004 (legacy → V1 banner outside production), I18N-001 (plural helper, all dictionaries), loading skeletons, PDF-003 high-volume test, modification history (service + /settings/history), data centre (/settings/admin), analysis / product / price exports, pending statement lines resolved one by one (service, action, texts; rollback fixed for same-import resolutions).
+**Done:** D-027 (FIN-001/002/003, PDF-001/002/004); shared @repo/ui primitives (D-028) and every app's wrappers on them; UI-001…UI-014 (UI-008 withdrawn); I18N-001; PDF-003 high-volume test; D-029: pending statement lines (list + side-by-side resolution), modification history, data centre, analysis / product / price exports, saved product and receipt views, category merge moving every reference, receipt entered from an operation, origin banner, merchant filters and sorts, product « my purchases », shopping item → product, next card debit, error / not-found states per module, mobile save bar following the keyboard (`visualViewport`).
 
-**Next (in this order):**
-1. Pending line UI: `/transactions/imports/lines/[id]` side-by-side page (`pendingLineView` / `resolvePendingLineAction` exist) and the « pending lines » list on `/transactions/imports` (`pendingLineList`).
-2. Refactor `statistics/_components/load.ts` labelsOf onto the server label map (duplicate of `exports-more.ts`).
-3. `error.tsx` boundaries per V1 module; remaining traceability audit (40 ⬜ / 33 🟡 rows), responsive / accessibility / contrast audit, prototype fidelity.
-4. Click-based navigation Playwright journeys (UI-004/009), journeys for history, data centre, exports, pending lines; full Playwright run on the final commit (the last full run was stopped after fixing the Select `id` regression — imports and settings journeys re-verified).
-5. Real Neon tests, build, Preview validation, before/after screenshots, final Phase 11 report.
+**Traceability audit:** the 73 rows that were 🟡 / ⬜ were reviewed one by one (legend in TRACEABILITY.md): ✅ verified by tests, 🔒 manual acceptance (visual approval, real devices, screen readers, camera / photo), ❓ SET-06 (budgets of a merged category), ⛔ excluded; nothing left ⬜ / 🟡 / deferred. Counts in the final report.
+
+**Audits:** contrast (unit `contrast.test.ts`, both themes), names and labels + dialog focus (E2E `a11y.spec.ts`), widths 320–1440 px (E2E `responsive.spec.ts`), click-only navigation desktop / phone / RTL (E2E `navigation.spec.ts`), privacy on the Phase 11 screens (E2E `privacy.spec.ts`).
 
 ## Open items for the user
 
-- The manual checks above; then the go-ahead for Phase 11.
+- Approve Phase 11 (final report, manual checklist).
+- Decide SET-06: budgets of a merged category (sum into the target, or keep the target's only).
+- Phase 12 only after explicit approval.
 
 ## Commands
 

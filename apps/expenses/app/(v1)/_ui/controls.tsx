@@ -45,11 +45,21 @@ export function Button({
 }) {
   const cls = ["ex-btn", `ex-btn--${variant}`, size ? `ex-btn--${size}` : "", iconOnly ? "ex-btn--icon" : "", className].join(" ");
   return (
-    <HeroButton className={cls} onPress={onClick} isDisabled={disabled} type={type} aria-label={iconOnly ? label : undefined}>
+    <HeroButton className={cls} onPress={onClick} isDisabled={disabled} type={type} aria-label={iconOnly ? label : undefined} ref={iconOnly && label ? titleRef(label) : undefined}>
       {icon}
       {iconOnly ? null : (children ?? label)}
     </HeroButton>
   );
+}
+
+/**
+ * Native tooltip of an icon-only action (its accessible name). React Aria's
+ * Button does not forward `title`, so it is set on the DOM element.
+ */
+export function titleRef(title: string) {
+  return (el: HTMLElement | null) => {
+    if (el && el.getAttribute("title") !== title) el.setAttribute("title", title);
+  };
 }
 
 /** The id of the enclosing Field's control: its label (and help / error) point at it. */

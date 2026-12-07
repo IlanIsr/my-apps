@@ -23,7 +23,11 @@ export interface FinanceTexts {
     archived: string;
     cards: string;
     cardsCount: (n: number) => string;
-    cardCols: { card: string; account: string; debit: string };
+    cardCols: { card: string; account: string; debit: string; next: string };
+    /** ST-FI-03: the next debit of a card. */
+    noNext: string;
+    confirmed: string;
+    pending: string;
     deferred: (day: number) => string;
     immediate: string;
     noCard: string;

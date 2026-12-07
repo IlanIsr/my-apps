@@ -148,7 +148,7 @@ export function ShoppingView({
                     .map((i) => {
                       const q = quoteOf(i.id);
                       return (
-                        <div className="ov-li" key={i.id} style={{ cursor: "default", margin: 0, width: "100%" }} data-testid="shopping-item">
+                        <div className="ov-li" key={i.id} style={{ cursor: "default", margin: 0, width: "100%", flexWrap: "wrap", rowGap: 4, minWidth: 0 }} data-testid="shopping-item">
                           <Checkbox checked={i.checked} onChange={(v) => void run(updateShoppingItemAction(i.id, { checked: v }))}>
                             <span style={{ textDecoration: i.checked ? "line-through" : undefined }}>{i.name}</span>
                           </Checkbox>

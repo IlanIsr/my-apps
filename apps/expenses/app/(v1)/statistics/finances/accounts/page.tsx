@@ -6,7 +6,7 @@ import { formatDay } from "@/domain/format";
 import { versionAt } from "@/domain/config-history";
 import { v1Dictionary } from "@/i18n/v1";
 import { v1Session } from "@/lib/v1/session";
-import { listAccountsWithCards } from "@/server/accounts";
+import { cardNextDebits, listAccountsWithCards } from "@/server/accounts";
 import { accountBalances } from "@/server/balances";
 
 import { Alert, Badge } from "../../../_ui/feedback";
@@ -22,6 +22,9 @@ export default async function AccountsPage() {
   const t = all.finance;
   const fig = all.common.figures;
   const [balances, tree] = await Promise.all([accountBalances(s.db, s.ctx, s.today), listAccountsWithCards(s.db, s.ctx)]);
+  // ST-FI-03: each card's next debit (estimated until the bank confirms it)
+  const next = await cardNextDebits(s.db, s.ctx, tree.flatMap((a) => a.cards.map((c) => c.card.id)), s.today);
+  const nextOf = (cardId: string) => next.get(cardId) ?? null;
   const day = (d: string) => formatDay(d, s.locale, { today: s.today });
   const shown = balances.filter((b) => !b.archived || b.declared);
   const liquid = balances.filter((b) => b.liquid && !b.archived && b.declared);
@@ -103,6 +106,7 @@ export default async function AccountsPage() {
                   <th>{t.accounts.cardCols.card}</th>
                   <th>{t.accounts.cardCols.account}</th>
                   <th>{t.accounts.cardCols.debit}</th>
+                  <th className="ex-num">{t.accounts.cardCols.next}</th>
                 </tr>
               </thead>
               <tbody>
@@ -115,6 +119,20 @@ export default async function AccountsPage() {
                       </td>
                       <td>{c.account.name}</td>
                       <td>{v?.debitType === "deferred" && v.debitDay ? t.accounts.deferred(v.debitDay) : t.accounts.immediate}</td>
+                      <td className="ex-num">
+                        {(() => {
+                          const n = nextOf(c.card.id);
+                          if (!n) return <span className="ex-subtle">{t.accounts.noNext}</span>;
+                          return (
+                            <>
+                              <Amount value={n.amount} t={fig} estimated={!n.confirmed} />
+                              <div className="ex-subtle" style={{ fontSize: 12 }}>
+                                {formatDay(n.date, s.locale, { today: s.today })} · <Badge tone={n.confirmed ? "success" : "warning"}>{n.confirmed ? t.accounts.confirmed : t.accounts.pending}</Badge>
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </td>
                     </tr>
                   );
                 })}

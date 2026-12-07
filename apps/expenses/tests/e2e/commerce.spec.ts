@@ -90,6 +90,10 @@ test.describe("desktop", () => {
     expect(tx.map((t) => [num(t.amount), t.receipt_kind, t.funding])).toEqual([[1280, "personal", "personal"]]);
     const obs = await sql`select effective_price from fin.price_observations where owner_id = ${owner()} and receipt_id = ${r!.id}`;
     expect(obs.map((o) => num(o.effective_price))).toEqual([640]);
+    // CM-11: the product page sums up my own purchases (personal receipts, twelve months)
+    await page.goto(`/commerce/products/${s.milk}`);
+    await expect(page.getByTestId("product-mine")).toContainText("Mes achats (12 derniers mois)");
+    await expect(page.getByTestId("product-mine")).toContainText(/\d+ achats?/);
 
     // a draft without store: saved, but no transaction and no price
     await page.goto("/commerce/receipts/new");
@@ -160,6 +164,10 @@ test.describe("desktop", () => {
     await expect(page.getByTestId("shopping-item").filter({ hasText: "P6 Pain" }).getByText("jamais vu dans ces magasins")).toBeVisible();
     const items = await sql`select quantity_milli from fin.shopping_items where owner_id = ${owner()}`;
     expect(items.map((i) => num(i.quantity_milli))).toEqual([1000, 1000]);
+    // CM-30: a list item opens its product
+    await page.getByTestId("shopping-item").filter({ hasText: "P6 Lait 1 L" }).getByRole("link", { name: /Voir le produit/ }).click();
+    await expect(page).toHaveURL(/\/commerce\/products\/[0-9a-f-]{36}/);
+    await expect(page.getByTestId("product-mine")).toBeVisible();
   });
 
   test("duplicates: the merge is previewed and confirmed; history follows the kept product", async ({ page }) => {

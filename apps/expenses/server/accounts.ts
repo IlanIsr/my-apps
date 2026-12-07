@@ -6,10 +6,10 @@
 import { DEBIT_DAY_MAX, DEBIT_DAY_MIN } from "@/domain/cards";
 import "server-only";
 
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { accounts, cardConfigVersions, cards, paymentMethods, statementRequirements, transactions, userPreferences } from "@/db/fin";
+import { accounts, cardConfigVersions, cards, paymentMethods, statementRequirements, transactionSettlements, transactions, userPreferences } from "@/db/fin";
 import { nameKey } from "@/domain/references";
 import { type EffectiveFrom, effectiveMonthFor, planVersionChange, versionAt } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, financialToday, monthOf } from "@/domain/dates";
@@ -346,4 +346,37 @@ export async function setPaymentMethodArchived(db: FinDb, ctx: Ctx, id: string, 
 
 export async function listPaymentMethods(db: Executor, ctx: Ctx): Promise<PaymentMethodRow[]> {
   return db.select().from(paymentMethods).where(eq(paymentMethods.ownerId, ctx.ownerId)).orderBy(asc(paymentMethods.name));
+}
+
+export interface CardNextDebit {
+  date: IsoDate;
+  /** Sum of the purchases' debits on that date (agorot). */
+  amount: number;
+  /** Every one of them confirmed by the bank; otherwise the amount is an estimate. */
+  confirmed: boolean;
+}
+
+/**
+ * ST-FI-03: each card's next debit — the purchases' settlements on the
+ * earliest date from `today` on (the card bill itself excluded, it would
+ * count them twice). Read-only, never stored. Cards without one are absent.
+ */
+export async function cardNextDebits(db: Executor, ctx: Ctx, cardIds: string[], today: IsoDate): Promise<Map<string, CardNextDebit>> {
+  const out = new Map<string, CardNextDebit>();
+  if (!cardIds.length) return out;
+  const rows = await db
+    .select({ cardId: transactions.cardId, date: transactionSettlements.date, status: transactionSettlements.status, amount: sql<string>`sum(${transactionSettlements.amount})` })
+    .from(transactionSettlements)
+    .innerJoin(transactions, and(eq(transactions.ownerId, transactionSettlements.ownerId), eq(transactions.id, transactionSettlements.transactionId)))
+    .where(and(eq(transactionSettlements.ownerId, ctx.ownerId), inArray(transactions.cardId, cardIds), gte(transactionSettlements.date, today), sql`${transactions.kind} <> 'card_settlement'`))
+    .groupBy(transactions.cardId, transactionSettlements.date, transactionSettlements.status)
+    .orderBy(transactionSettlements.date);
+  for (const r of rows) {
+    if (!r.cardId || !r.date) continue;
+    const cur = out.get(r.cardId);
+    if (cur && cur.date !== r.date) continue; // a later date
+    const amount = Number(r.amount);
+    out.set(r.cardId, cur ? { date: cur.date, amount: cur.amount + amount, confirmed: cur.confirmed && r.status === "confirmed" } : { date: r.date as IsoDate, amount, confirmed: r.status === "confirmed" });
+  }
+  return out;
 }

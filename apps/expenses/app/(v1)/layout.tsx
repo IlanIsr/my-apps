@@ -18,6 +18,7 @@ import { v1Session } from "@/lib/v1/session";
 
 import { PRIVACY_ATTR, startPrivacy } from "@/domain/preferences";
 import { V1Providers } from "./_ui/Providers";
+import { SectionsProvider } from "./_ui/Section";
 import { Shell } from "./_ui/Shell";
 import { QuickAdd } from "./transactions/_components/QuickAdd";
 
@@ -46,7 +47,8 @@ export default async function V1RootLayout({ children }: { children: React.React
         <AuthProvider>
           <V1Providers locale={locale} initialLevel={initial} eyeLevel={prefs.privacy.eyeLevel} decimals={prefs.display.decimals}>
             <Shell t={t.shell} reviewCount={0} quickAdd shortcuts={prefs.shortcuts.enabled}>
-              {children}
+              {/* collapsible sections everywhere (À vérifier, Transactions, Commerce…) get their names and remembered state */}
+              <SectionsProvider value={{ collapsed: prefs.sections.collapsed, mode: prefs.sections.mode, labels: t.common.sections }}>{children}</SectionsProvider>
             </Shell>
             <QuickAdd t={t.quickAdd} c={t.common} />
           </V1Providers>

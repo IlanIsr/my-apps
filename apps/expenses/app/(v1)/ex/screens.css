@@ -726,7 +726,7 @@ html[data-density="compact"] .ex-root .ex-table th { padding-top: 6px; padding-b
 .ex-root .st-trow--sub { padding-inline-start: 28px; }
 .ex-root .st-foot { bottom: calc(var(--m-tabbar-h, 74px) + env(safe-area-inset-bottom, 0px) + 8px); margin-inline: 0; padding: 8px 10px; gap: 6px; }
 .ex-root.is-typing .m-tabbar { display: none; }
-.ex-root.is-typing .st-foot { bottom: calc(env(safe-area-inset-bottom, 0px) + 6px); }
+.ex-root.is-typing .st-foot { bottom: calc(var(--kb-inset, 0px) + env(safe-area-inset-bottom, 0px) + 6px); }
 .ex-root.is-typing .ov-main { padding-bottom: 16px; }
 .ex-root .st-foot > .ex-subtle { flex-basis: 100%; order: -1; }
 .ex-root .st-foot > .ex-btn { flex: 1 1 0; min-height: 44px; }

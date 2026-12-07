@@ -51,8 +51,13 @@ const CSV = "תאריך עסקה,שם בית העסק,קטגוריה,סכום ח
 
 async function startImport(page: Page) {
   await page.goto("/transactions/imports/new");
-  await page.locator('input[type="file"]').setInputFiles({ name: "p7-visa.csv", mimeType: "text/csv", buffer: Buffer.from(CSV, "utf8") });
+  await page.waitForLoadState("networkidle");
+  // set the file once the page is interactive (a file set before hydration is lost)
   await pick(page, page, "Compte ou carte du relevé", /P7 Visa/);
+  await expect(async () => {
+    await page.locator('input[type="file"]').setInputFiles({ name: "p7-visa.csv", mimeType: "text/csv", buffer: Buffer.from(CSV, "utf8") });
+    await expect(page.getByRole("button", { name: "Lire le fichier" })).toBeEnabled({ timeout: 2000 });
+  }).toPass({ timeout: 20000 });
   await page.getByRole("button", { name: "Lire le fichier" }).click();
   await expect(page.getByText("3. Période couverte")).toBeVisible();
   for (const next of ["4. Ligne d’en-tête", "5. Colonnes", "6. Aperçu des lignes"]) {
@@ -141,6 +146,44 @@ test.describe("desktop", () => {
     expect(yuda).toHaveLength(0);
     const typed = await sql`select s.via_card_bill_id from fin.transaction_settlements s join fin.transactions t on t.id = s.transaction_id join fin.merchants m on m.id = t.merchant_id where t.owner_id = ${owner()} and m.name = 'P7 Cafe Noir'`;
     expect(typed.map((x) => x.via_card_bill_id)).toEqual([null]);
+  });
+});
+
+test.describe("pending lines (Phase 11, FW-09)", () => {
+  test.skip(({ isMobile }) => !!isMobile, "desktop journey");
+
+  test("a line left « later » is reconciled on its own, side by side, without re-importing — reached by clicks", async ({ page }) => {
+    const { cardId } = await seed();
+    await startImport(page);
+    const lines = page.getByTestId("import-line");
+    for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Continuer" }).click();
+    const yuda = lines.filter({ hasText: "P7 SUPER YUDA" });
+    await yuda.getByRole("button", { name: /P7 SUPER YUDA/ }).click();
+    await yuda.getByTestId("decide-later").click();
+    await page.getByRole("button", { name: "Continuer" }).click();
+    await page.getByRole("button", { name: "Continuer" }).click();
+    await page.getByText("J’ai vérifié les lignes et leur impact ; appliquer cet import.").click();
+    await page.getByRole("button", { name: "Appliquer l’import" }).click();
+    await expect(page.getByTestId("detail-line").first()).toBeVisible();
+    // by clicks: Transactions › Imports, the pending lines, the line
+    await page.getByRole("link", { name: "Transactions", exact: true }).first().click();
+    await page.getByRole("link", { name: "Imports", exact: true }).first().click();
+    const row = page.getByTestId("pending-line-row").filter({ hasText: "P7 SUPER YUDA" });
+    await expect(row).toBeVisible();
+    await row.click(); // the line link is stretched over the row
+    await expect(page).toHaveURL(/\/transactions\/imports\/lines\//);
+    await expect(page.getByTestId("pending-line")).toContainText("P7 SUPER YUDA");
+    // create it as a purchase, as the import would have
+    await page.getByRole("button", { name: /Catégorie$/ }).click();
+    await page.getByRole("option").first().click();
+    await page.getByRole("button", { name: "Créer et rapprocher" }).click();
+    // back on the imports page once resolved (not the line page any more)
+    await expect(page).toHaveURL(/\/transactions\/imports(#pending)?$/, { timeout: 30_000 });
+    await expect(page.getByTestId("pending-line-row").filter({ hasText: "P7 SUPER YUDA" })).toHaveCount(0);
+    const [l] = await sql`select l.outcome from fin.statement_lines l join fin.import_batches b on b.id = l.batch_id where b.owner_id = ${owner()} and b.card_id = ${cardId} and l.description = 'P7 SUPER YUDA' and l.state = 'applied' order by l.created_at desc limit 1`;
+    expect(l!.outcome).toBe("created");
+    const pending = await sql`select count(*)::int n from fin.statement_lines where owner_id = ${owner()} and state = 'applied' and outcome = 'later'`;
+    expect(pending[0]!.n).toBe(0);
   });
 });
 
