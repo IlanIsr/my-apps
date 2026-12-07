@@ -7,7 +7,7 @@
  * price is never 0: the basket says what it cannot price and why.
  */
 
-import { ListChecks, Settings, Trash2 } from "lucide-react";
+import { ListChecks, Package, Settings, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -152,6 +152,11 @@ export function ShoppingView({
                           <Checkbox checked={i.checked} onChange={(v) => void run(updateShoppingItemAction(i.id, { checked: v }))}>
                             <span style={{ textDecoration: i.checked ? "line-through" : undefined }}>{i.name}</span>
                           </Checkbox>
+                          {i.productId ? (
+                            <Link href={`/commerce/products/${i.productId}`} className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" aria-label={`${s.openProduct} · ${i.name}`} title={s.openProduct}>
+                              <Package className="ex-ic ex-ic--sm" aria-hidden />
+                            </Link>
+                          ) : null}
                           <span style={{ flex: 1 }} />
                           {!i.checked ? (
                             q && q.cost !== null ? (

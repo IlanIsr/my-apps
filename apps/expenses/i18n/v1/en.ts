@@ -45,6 +45,9 @@ export const en = {
     add: "Add",
     loading: "Loading…",
     scroll: { previous: "Scroll back", next: "Scroll forward" },
+    error: { title: "This page could not be shown", body: "An error occurred while preparing it. Your data was not changed. Try again; if it persists, note the reference below.", retry: "Try again", home: "Back to statistics", code: "Reference:" },
+    notFound: { title: "Page not found", body: "This item does not exist, was deleted or is not yours.", home: "Back to statistics" },
+    origin: { text: "Opened from {where}. The filters come from that page and stay editable.", back: "Back" },
     mainNav: "Main navigation",
     notYet: { title: "This section is coming", body: "It will be built in a later step. Settings are available from the icon at the top." },
     privacy: {

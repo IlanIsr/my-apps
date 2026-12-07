@@ -295,7 +295,11 @@ export const heTransactions = {
     selection: { mode: "בחירה", done: "סיום", selected: "{n} נבחרו", selectAll: "בחירת הכול ({n})", clear: "ביטול הבחירה", category: "שינוי קטגוריה", nature: "קבועה / משתנה", note: "הוספת הערה", delete: "מחיקה" },
     bulk,
     detail: {
-      statement: "דף חשבון",
+      receipt: "קבלה",
+    openReceipt: "פתיחת הקבלה",
+    attachReceipt: "הזנת הקבלה של פעולה זו",
+    reconcile: "התאמה לדף חשבון",
+    statement: "דף חשבון",
       statementLine: "{file} · שורה {row}",
       title: "פעולה",
       loading: "טוען…",

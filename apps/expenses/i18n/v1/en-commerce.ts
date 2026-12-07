@@ -6,6 +6,7 @@ export const enCommerce: CommerceTexts = {
   tabs: { label: "Commerce", stores: "Stores", products: "Products", shopping: "Shopping list" },
   crumbs: { commerce: "Commerce", stores: "Stores", receipts: "Receipts", products: "Products", shopping: "Shopping list" },
   stores: {
+    filters: { kind: "Type", allKinds: "All types", kinds: { supermarket: "Supermarket", pharmacy: "Pharmacy", fuel: "Fuel", cafe: "Café", restaurant: "Restaurant", online_delivery: "Online delivery", market: "Market", department_store: "Department store", other: "Other" }, place: "Place", places: { all: "All", physical: "Physical", online: "Online" }, sort: "Sort", sorts: { spending: "Spending", name: "Name", last: "Last purchase", frequency: "Frequency" } },
     views: { merchants: "Merchants and stores", receipts: (n) => `Receipts · ${n}` },
     addReceipt: "Add a receipt",
     search: "Merchant, alias, store…",
@@ -170,6 +171,7 @@ export const enCommerce: CommerceTexts = {
     saveChanges: "Save changes",
     savedDraft: "Draft saved · no transaction and no price until it is finalised",
     saved: "Receipt saved",
+    linkTarget: "This receipt will be linked to the existing operation:",
     duplicate: {
       title: "This expense may already exist",
       text: "A transaction of the same amount, a few days apart, has no receipt yet. Attach the receipt to it, or confirm it is another purchase.",
@@ -328,6 +330,7 @@ export const enCommerce: CommerceTexts = {
     },
   },
   product: {
+    mine: { title: "My purchases (last 12 months)", purchases: "{n, plural, one {# purchase} other {# purchases}}", quantity: "Quantity", spent: "Spent", show: "Show my purchases", none: "No personal purchase in 12 months." },
     kpis: {
       latestPaid: "Latest price paid",
       lastRegular: "Latest regular price",
@@ -357,6 +360,7 @@ export const enCommerce: CommerceTexts = {
     barcodes: "Barcodes",
   },
   shopping: {
+    openProduct: "Open the product",
     title: "Shopping list",
     add: "Add",
     addPlaceholder: "Product or equivalent group…",

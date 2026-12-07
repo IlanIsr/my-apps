@@ -176,25 +176,34 @@ async function shrink(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.85);
 }
 
-export function ReceiptEditor({ opts, initial, c, fig }: { opts: EditorOptions; initial: EditorInitial | null; c: CommonTexts; fig: FigureTexts }) {
+/** `linkTo` (TX-09): entering the receipt of an existing operation — date, total and payment prefilled, saved linked to it. */
+export interface ReceiptLinkTarget {
+  id: string;
+  date: string;
+  amount: number;
+  payment: string;
+  storeId: string | null;
+}
+
+export function ReceiptEditor({ opts, initial, c, fig, linkTo = null }: { opts: EditorOptions; initial: EditorInitial | null; c: CommonTexts; fig: FigureTexts; linkTo?: ReceiptLinkTarget | null }) {
   const t = useCommerceTexts();
   const e = t.editor;
   const router = useRouter();
   const toast = useToast();
   const clientKey = useRef(crypto.randomUUID());
   const [kind, setKind] = useState<ReceiptKind>(initial?.kind ?? "personal");
-  const [storeId, setStoreId] = useState<string | null>(initial?.storeId ?? null);
+  const [storeId, setStoreId] = useState<string | null>(initial?.storeId ?? linkTo?.storeId ?? null);
   const [storeText, setStoreText] = useState(() => {
-    const s = opts.stores.find((x) => x.id === initial?.storeId);
+    const s = opts.stores.find((x) => x.id === (initial?.storeId ?? linkTo?.storeId));
     return s ? `${s.merchant} · ${s.name}` : "";
   });
-  const [date, setDate] = useState(initial?.date ?? opts.today);
-  const [payment, setPayment] = useState(initial?.payment ?? opts.defaultPayment);
+  const [date, setDate] = useState(initial?.date ?? linkTo?.date ?? opts.today);
+  const [payment, setPayment] = useState(initial?.payment ?? linkTo?.payment ?? opts.defaultPayment);
   const [payer, setPayer] = useState(initial?.payer ?? "");
   const [defaultCategoryId, setDefaultCategoryId] = useState<string | null>(initial?.defaultCategoryId ?? opts.defaultCategoryId);
   const [envelopeId, setEnvelopeId] = useState<string | null>(null);
   const [note, setNote] = useState(initial?.note ?? "");
-  const [declared, setDeclared] = useState(money(initial?.declaredTotal ?? null));
+  const [declared, setDeclared] = useState(money(initial?.declaredTotal ?? linkTo?.amount ?? null));
   const [globalDiscount, setGlobalDiscount] = useState(initial?.globalDiscount ? money(initial.globalDiscount) : "");
   const [source, setSource] = useState(initial?.source ?? "manual");
   const [rows, setRows] = useState<Row[]>(() =>
@@ -330,7 +339,9 @@ export function ReceiptEditor({ opts, initial, c, fig }: { opts: EditorOptions; 
     setNotice(e.photoRead(read.length));
   }
 
-  async function save(finalize: boolean, transaction: { mode: "auto" } | { mode: "new" } | { mode: "link"; transactionId: string } = { mode: "auto" }) {
+  async function save(finalize: boolean, chosen: { mode: "auto" } | { mode: "new" } | { mode: "link"; transactionId: string } = { mode: "auto" }) {
+    // entered for an existing operation: linked to it unless another choice was made
+    const transaction = linkTo && chosen.mode === "auto" ? ({ mode: "link", transactionId: linkTo.id } as const) : chosen;
     setTried(true);
     setServerError(null);
     if (rowsInvalid || gd === null) return;
@@ -784,6 +795,11 @@ export function ReceiptEditor({ opts, initial, c, fig }: { opts: EditorOptions; 
       ) : null}
       {serverError ? <Alert severity="danger">{serverError}</Alert> : null}
 
+      {linkTo ? (
+        <Alert severity="info" data-testid="receipt-link-target">
+          {e.linkTarget} <Amount value={linkTo.amount} t={fig} /> · {linkTo.date}
+        </Alert>
+      ) : null}
       {duplicates ? (
         <section className="ex-card" data-testid="receipt-duplicates">
           <div className="ex-card__head">

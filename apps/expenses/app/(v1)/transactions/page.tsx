@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
 
+import { OriginBanner } from "../_ui/OriginBanner";
 import { accounts, cards, categories, merchants, paymentMethods, stores, transactions } from "@/db/fin";
 import { isIsoDate } from "@/domain/dates";
 import { EMPTY_FILTERS, type RegisterFilters } from "@/domain/register";
@@ -94,6 +95,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   return (
     <div className="ov-page" style={{ paddingTop: 14 }}>
       <h1 className="sr-only">{t.register.title}</h1>
+      {/* TX-15: filtered from another module → where from, and back */}
+      <OriginBanner filtered={["from", "to", "category", "merchant", "store", "payment", "account", "card", "kinds", "nature", "open", "tx"].some((k) => typeof sp[k as keyof typeof sp] === "string")} />
       <RegisterView initial={initial} initialState={state} options={options} focusSearch={sp.focus === "search"} openId={sp.open && UUID.test(sp.open) ? sp.open : null} t={t.register} q={t.quickAdd} c={t.common} />
     </div>
   );

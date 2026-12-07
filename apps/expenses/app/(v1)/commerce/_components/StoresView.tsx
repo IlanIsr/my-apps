@@ -28,6 +28,8 @@ export interface Figures {
 export interface MerchantSummary extends Figures {
   id: string;
   name: string;
+  /** Merchant type (CM-03 filter). */
+  kind: string;
   online: boolean;
   aliases: string[];
   stores: ({ id: string; name: string; kind: string; address: string | null } & Figures)[];
@@ -80,12 +82,26 @@ function MerchantList({ merchants, fig, today }: { merchants: MerchantSummary[];
   const t = useCommerceTexts().stores;
   const { locale } = usePrivacy();
   const [q, setQ] = useState("");
+  // CM-03: type, physical / online, sort
+  const [kind, setKind] = useState("all");
+  const [place, setPlace] = useState<"all" | "physical" | "online">("all");
+  const [sort, setSort] = useState<"spending" | "name" | "last" | "frequency">("spending");
+  const kinds = useMemo(() => [...new Set(merchants.map((m) => m.kind))].sort(), [merchants]);
   const shown = useMemo(() => {
     const k = q.trim().toLowerCase();
+    const by = {
+      spending: (a: MerchantSummary, b: MerchantSummary) => b.total - a.total,
+      name: () => 0,
+      last: (a: MerchantSummary, b: MerchantSummary) => (b.last ?? "").localeCompare(a.last ?? ""),
+      // (most frequent first: the smallest interval; unknown last)
+      frequency: (a: MerchantSummary, b: MerchantSummary) => (a.frequency ?? Infinity) - (b.frequency ?? Infinity),
+    }[sort];
     return merchants
       .filter((m) => !k || [m.name, ...m.aliases, ...m.stores.map((s) => s.name)].join(" ").toLowerCase().includes(k))
-      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
-  }, [merchants, q]);
+      .filter((m) => kind === "all" || m.kind === kind)
+      .filter((m) => place === "all" || (place === "online") === m.online)
+      .sort((a, b) => by(a, b) || a.name.localeCompare(b.name, locale));
+  }, [merchants, q, kind, place, sort, locale]);
   const day = (d: string | null) => (d ? formatDay(d, locale, { today }) : "—");
   if (!merchants.length)
     return (
@@ -122,6 +138,9 @@ function MerchantList({ merchants, fig, today }: { merchants: MerchantSummary[];
           <Search className="ex-ic ex-ic--sm" aria-hidden />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} />
         </label>
+        <Select aria-label={t.filters.kind} size="sm" value={kind} onChange={setKind} options={[{ key: "all", label: t.filters.allKinds }, ...kinds.map((x) => ({ key: x, label: t.filters.kinds[x] ?? x }))]} />
+        <Segmented aria-label={t.filters.place} size="sm" value={place} onChange={setPlace} options={(["all", "physical", "online"] as const).map((v) => ({ value: v, label: t.filters.places[v] }))} />
+        <Select aria-label={t.filters.sort} size="sm" value={sort} onChange={(v) => setSort(v as typeof sort)} options={(["spending", "name", "last", "frequency"] as const).map((v) => ({ key: v, label: t.filters.sorts[v] }))} />
         <span className="ex-subtle" style={{ fontSize: 13 }}>
           {t.summary(shown.length, shown.reduce((s, m) => s + m.stores.length, 0))}
         </span>

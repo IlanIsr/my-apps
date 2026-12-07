@@ -31,6 +31,11 @@ import type { RegisterOptionsData } from "./RegisterView";
 export interface DetailTexts {
   /** Reconciled with a statement line. */
   statement: string;
+  /** TX-08 / TX-09. */
+  receipt: string;
+  openReceipt: string;
+  attachReceipt: string;
+  reconcile: string;
   /** « {file} · ligne {row} » (a template: texts cross the server → client boundary, T-016). */
   statementLine: string;
   title: string;
@@ -230,6 +235,20 @@ export function DetailPanel({
             : null}
           {s.counterAccountId ? row("→", account(s.counterAccountId)) : null}
           {data.commitment ? row(t.commitment, data.commitment.name) : null}
+          {/* TX-08 / TX-09: the receipt, or entering it for this operation; the reconciliation entry point */}
+          {data.receipt ? row(t.receipt, <Link href={`/commerce/receipts/${data.receipt.id}`}>{t.openReceipt}</Link>) : null}
+        </div>
+        <div className="ex-row" style={{ gap: 8, flexWrap: "wrap", marginTop: 6 }}>
+          {data.canAttachReceipt ? (
+            <Link className="ex-btn ex-btn--ghost ex-btn--sm" href={`/commerce/receipts/new?for=${data.id}`} data-testid="attach-receipt">
+              {t.attachReceipt}
+            </Link>
+          ) : null}
+          {!data.statements?.length && s.method !== "cash" && s.method !== "other" ? (
+            <Link className="ex-btn ex-btn--ghost ex-btn--sm" href="/transactions/imports#pending">
+              {t.reconcile}
+            </Link>
+          ) : null}
         </div>
       </section>
 

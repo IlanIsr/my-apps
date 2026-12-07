@@ -34,6 +34,11 @@ export interface ShellTexts {
   mainNav: string;
   /** Status text while a page is being prepared (loading states). */
   loading: string;
+  /** TX-15: a filtered page opened from another module says where from, and goes back there. */
+  origin: { text: string; back: string };
+  /** Error and not-found states of a module (Phase 11). */
+  error: { title: string; body: string; retry: string; home: string; code: string };
+  notFound: { title: string; body: string; home: string };
   /** Scroll buttons of a row wider than the screen (sub-navigation, closing steps). */
   scroll: { previous: string; next: string };
   notYet: { title: string; body: string };
@@ -58,6 +63,9 @@ const ShellTextsContext = createContext<ShellTexts | null>(null);
 export function useShellTexts(): ShellTexts | null {
   return useContext(ShellTextsContext);
 }
+
+/** Session key of the previous page (TX-15). */
+export const ORIGIN_KEY = "expenses:origin";
 
 /** Window event the quick-add form listens to (shortcut n, buttons, detail panel). */
 export const QUICK_ADD_EVENT = "expenses:quick-add";
@@ -127,6 +135,21 @@ export function Shell({
   const { toggle } = usePrivacy();
   const rootRef = useRef<HTMLDivElement>(null);
   const active = TABS.find((tab) => pathname.startsWith(tab.href))?.key;
+  // TX-15: remember the page the user comes from (same session), so a filtered destination can explain its context and go back
+  const here = useRef<string | null>(null);
+  useEffect(() => {
+    const now = `${window.location.pathname}${window.location.search}`;
+    const prev = here.current;
+    here.current = now;
+    if (prev && prev.split("?")[0] !== window.location.pathname) {
+      try {
+        sessionStorage.setItem(ORIGIN_KEY, prev);
+      } catch {
+        // storage unavailable: no origin banner
+      }
+    }
+  }, [pathname]);
+
   // the À vérifier count is computed apart (it reads the whole month's data): after each navigation, never blocking the page
   const [reviewCount, setReviewCount] = useState(initialCount);
   useEffect(() => {

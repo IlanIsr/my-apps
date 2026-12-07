@@ -295,7 +295,11 @@ export const frTransactions = {
     selection: { mode: "Sélectionner", done: "Terminer", selected: "{n, plural, one {# sélectionnée} other {# sélectionnées}}", selectAll: "Tout sélectionner ({n})", clear: "Désélectionner", category: "Changer la catégorie", nature: "Fixe / variable", note: "Ajouter une note", delete: "Supprimer" },
     bulk,
     detail: {
-      statement: "Relevé",
+      receipt: "Ticket",
+    openReceipt: "Voir le ticket",
+    attachReceipt: "Saisir le ticket de cette opération",
+    reconcile: "Rapprocher avec un relevé",
+    statement: "Relevé",
       statementLine: "{file} · ligne {row}",
       title: "Opération",
       loading: "Chargement…",

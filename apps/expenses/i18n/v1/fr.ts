@@ -45,6 +45,9 @@ export const fr = {
     add: "Ajouter",
     loading: "Chargement…",
     scroll: { previous: "Défiler vers le début", next: "Défiler vers la suite" },
+    error: { title: "Cette page n’a pas pu s’afficher", body: "Une erreur est survenue en la préparant. Vos données n’ont pas été modifiées. Réessayez ; si l’erreur persiste, notez la référence ci-dessous.", retry: "Réessayer", home: "Retour aux statistiques", code: "Référence :" },
+    notFound: { title: "Page introuvable", body: "Cet élément n’existe pas, a été supprimé ou ne vous appartient pas.", home: "Retour aux statistiques" },
+    origin: { text: "Ouvert depuis {where}. Les filtres viennent de cette page et restent modifiables.", back: "Retour" },
     mainNav: "Navigation principale",
     notYet: { title: "Cette section arrive bientôt", body: "Elle sera construite dans une prochaine étape. Les paramètres sont disponibles via l’icône en haut à droite." },
     privacy: {

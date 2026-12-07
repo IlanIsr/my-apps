@@ -6,6 +6,7 @@ export const frCommerce: CommerceTexts = {
   tabs: { label: "Commerce", stores: "Magasins", products: "Produits", shopping: "Liste de courses" },
   crumbs: { commerce: "Commerce", stores: "Magasins", receipts: "Tickets", products: "Produits", shopping: "Liste de courses" },
   stores: {
+    filters: { kind: "Type", allKinds: "Tous les types", kinds: { supermarket: "Supermarché", pharmacy: "Pharmacie", fuel: "Carburant", cafe: "Café", restaurant: "Restaurant", online_delivery: "Livraison en ligne", market: "Marché", department_store: "Grand magasin", other: "Autre" }, place: "Lieu", places: { all: "Tous", physical: "Physiques", online: "En ligne" }, sort: "Tri", sorts: { spending: "Dépenses", name: "Nom", last: "Dernier achat", frequency: "Fréquence" } },
     views: { merchants: "Commerçants et magasins", receipts: (n) => `Tickets · ${n}` },
     addReceipt: "Ajouter un ticket",
     search: "Commerçant, alias, magasin…",
@@ -170,6 +171,7 @@ export const frCommerce: CommerceTexts = {
     saveChanges: "Enregistrer les modifications",
     savedDraft: "Brouillon enregistré · aucune transaction, aucun prix tant qu’il n’est pas finalisé",
     saved: "Ticket enregistré",
+    linkTarget: "Ce ticket sera associé à l’opération existante :",
     duplicate: {
       title: "Cette dépense existe peut-être déjà",
       text: "Une transaction du même montant, à quelques jours près, n’a pas encore de ticket. Associez le ticket à celle-ci, ou confirmez qu’il s’agit d’un autre achat.",
@@ -328,6 +330,7 @@ export const frCommerce: CommerceTexts = {
     },
   },
   product: {
+    mine: { title: "Mes achats (12 derniers mois)", purchases: "{n, plural, one {# achat} other {# achats}}", quantity: "Quantité", spent: "Dépensé", show: "Voir mes achats", none: "Aucun achat personnel sur 12 mois." },
     kpis: {
       latestPaid: "Dernier prix payé",
       lastRegular: "Dernier prix habituel",
@@ -357,6 +360,7 @@ export const frCommerce: CommerceTexts = {
     barcodes: "Codes-barres",
   },
   shopping: {
+    openProduct: "Voir le produit",
     title: "Liste de courses",
     add: "Ajouter",
     addPlaceholder: "Produit ou groupe équivalent…",

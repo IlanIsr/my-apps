@@ -195,6 +195,9 @@ export async function transactionDetailAction(id: string) {
         settlements: v.settlements.map((s) => ({ id: s.id, date: s.date, amount: s.amount, status: s.status, accountId: s.accountId, viaCardBill: !!s.viaCardBillId })),
         links: v.links.map((l) => ({ type: l.type, outgoing: l.fromId === id, other: linked.find((x) => x.id === (l.fromId === id ? l.toId : l.fromId)) ?? null })),
         commitment: c ?? null,
+        /** TX-08 / TX-09: the receipt behind it, or whether one can be entered for it (a personal expense without receipt). */
+        receipt: v.transaction.receiptId ? { id: v.transaction.receiptId } : null,
+        canAttachReceipt: !v.transaction.receiptId && v.transaction.kind === "expense" && v.transaction.funding === "personal",
         history: (await transactionHistory(db, ctx, id)).map((h) => ({ at: h.at.toISOString(), action: h.action, origin: h.origin, reason: h.reason })),
       };
     },

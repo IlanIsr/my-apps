@@ -295,7 +295,11 @@ export const enTransactions = {
     selection: { mode: "Select", done: "Done", selected: "{n} selected", selectAll: "Select all ({n})", clear: "Clear selection", category: "Change the category", nature: "Fixed / variable", note: "Add a note", delete: "Delete" },
     bulk,
     detail: {
-      statement: "Statement",
+      receipt: "Receipt",
+    openReceipt: "Open the receipt",
+    attachReceipt: "Enter this operation’s receipt",
+    reconcile: "Reconcile with a statement",
+    statement: "Statement",
       statementLine: "{file} · row {row}",
       title: "Operation",
       loading: "Loading…",

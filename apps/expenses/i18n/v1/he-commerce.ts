@@ -6,6 +6,7 @@ export const heCommerce: CommerceTexts = {
   tabs: { label: "מסחר", stores: "חנויות", products: "מוצרים", shopping: "רשימת קניות" },
   crumbs: { commerce: "מסחר", stores: "חנויות", receipts: "קבלות", products: "מוצרים", shopping: "רשימת קניות" },
   stores: {
+    filters: { kind: "סוג", allKinds: "כל הסוגים", kinds: { supermarket: "סופרמרקט", pharmacy: "בית מרקחת", fuel: "דלק", cafe: "בית קפה", restaurant: "מסעדה", online_delivery: "משלוח מקוון", market: "שוק", department_store: "כלבו", other: "אחר" }, place: "מיקום", places: { all: "הכול", physical: "פיזיים", online: "מקוונים" }, sort: "מיון", sorts: { spending: "הוצאות", name: "שם", last: "רכישה אחרונה", frequency: "תדירות" } },
     views: { merchants: "בתי עסק וחנויות", receipts: (n) => `קבלות · ${n}` },
     addReceipt: "הוספת קבלה",
     search: "בית עסק, כינוי, חנות…",
@@ -170,6 +171,7 @@ export const heCommerce: CommerceTexts = {
     saveChanges: "שמירת השינויים",
     savedDraft: "הטיוטה נשמרה · אין עסקה ואין מחירים עד הסיום",
     saved: "הקבלה נשמרה",
+    linkTarget: "קבלה זו תשויך לפעולה הקיימת:",
     duplicate: {
       title: "ייתכן שההוצאה כבר קיימת",
       text: "עסקה באותו סכום, בהפרש של ימים ספורים, עדיין ללא קבלה. שייכו אליה את הקבלה, או אשרו שמדובר בקנייה אחרת.",
@@ -328,6 +330,7 @@ export const heCommerce: CommerceTexts = {
     },
   },
   product: {
+    mine: { title: "הרכישות שלי (12 החודשים האחרונים)", purchases: "{n, plural, one {רכישה אחת} other {# רכישות}}", quantity: "כמות", spent: "הוצאה", show: "הצגת הרכישות שלי", none: "אין רכישה אישית ב־12 חודשים." },
     kpis: {
       latestPaid: "המחיר האחרון ששולם",
       lastRegular: "המחיר הרגיל האחרון",
@@ -357,6 +360,7 @@ export const heCommerce: CommerceTexts = {
     barcodes: "ברקודים",
   },
   shopping: {
+    openProduct: "פתיחת המוצר",
     title: "רשימת קניות",
     add: "הוספה",
     addPlaceholder: "מוצר או קבוצה שקולה…",

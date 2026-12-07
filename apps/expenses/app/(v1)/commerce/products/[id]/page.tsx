@@ -49,6 +49,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
         listedPrice: o.listedPrice,
         regularPrice: o.regularPrice,
         effectivePrice: o.effectivePrice,
+        paid: o.paid,
         promo: o.promo?.note ?? null,
       }))}
       storeName={storeName}

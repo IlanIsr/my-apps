@@ -8,6 +8,8 @@ export interface CommerceTexts {
   tabs: { label: string; stores: string; products: string; shopping: string };
   crumbs: { commerce: string; stores: string; receipts: string; products: string; shopping: string };
   stores: {
+    /** CM-03: merchant filters and sorts. */
+    filters: { kind: string; allKinds: string; kinds: Record<string, string>; place: string; places: Record<"all" | "physical" | "online", string>; sort: string; sorts: Record<"spending" | "name" | "last" | "frequency", string> };
     views: { merchants: string; receipts: (n: number) => string };
     addReceipt: string;
     search: string;
@@ -144,6 +146,8 @@ export interface CommerceTexts {
     saveChanges: string;
     savedDraft: string;
     saved: string;
+    /** TX-09: the receipt of an existing operation. */
+    linkTarget: string;
     duplicate: {
       title: string;
       text: string;
@@ -279,6 +283,8 @@ export interface CommerceTexts {
     };
   };
   product: {
+    /** CM-11: my own purchases of the product (personal receipts, twelve months). */
+    mine: { title: string; purchases: string; quantity: string; spent: string; show: string; none: string };
     kpis: { latestPaid: string; lastRegular: string; bestRecent: string; historicalMin: string; average: string; observations: string };
     per: Record<"unit" | "kg" | "l", string>;
     perShort: Record<"unit" | "kg" | "l", string>;
@@ -301,6 +307,8 @@ export interface CommerceTexts {
     barcodes: string;
   };
   shopping: {
+    /** CM-30: a list item opens its product. */
+    openProduct: string;
     title: string;
     add: string;
     addPlaceholder: string;

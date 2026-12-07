@@ -12,7 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { formatDay, formatMonth } from "@/domain/format";
+import { formatDay, formatMonth, plural } from "@/domain/format";
 import type { PriceMetrics } from "@/domain/prices";
 import type { Aisle } from "@/domain/products";
 
@@ -36,6 +36,8 @@ export interface ObservationRow {
   listedPrice: number;
   regularPrice: number | null;
   effectivePrice: number;
+  /** What the line cost (CM-11: personal purchases). */
+  paid: number;
   promo: string | null;
 }
 
@@ -93,6 +95,11 @@ export function ProductView({
       </>
     );
   const shown = observations.filter((o) => prov === "all" || o.kind === prov);
+  // CM-11 / CM-30: my own purchases of the product over the last twelve months (personal receipts only)
+  const since = `${String(Number(today.slice(0, 4)) - 1)}${today.slice(4)}`;
+  const mine = observations.filter((o) => o.kind === "personal" && o.date > since);
+  const mineQty = mine.reduce((s, o) => s + o.quantityMilli, 0);
+  const minePaid = mine.reduce((s, o) => s + o.paid, 0);
   const max = Math.max(1, ...metrics.evolution.map((e) => e.unitPrice));
   return (
     <div className="ov-page cm-page">
@@ -144,6 +151,27 @@ export function ProductView({
         </div>
       ) : (
         <>
+          <section className="ex-card" data-testid="product-mine" style={{ marginBottom: 12 }}>
+            <div className="ex-card__body ex-row" style={{ gap: 14, flexWrap: "wrap", alignItems: "center" }}>
+              <b>{p.mine.title}</b>
+              {mine.length ? (
+                <>
+                  <span>{plural(p.mine.purchases, { n: mine.length }, locale)}</span>
+                  <span>
+                    {p.mine.quantity} : {product.unit === "kg" ? `${(mineQty / 1000).toLocaleString(locale)} kg` : (mineQty / 1000).toLocaleString(locale)}
+                  </span>
+                  <span>
+                    {p.mine.spent} : <Amount value={minePaid} t={fig} />
+                  </span>
+                  <Button variant="ghost" size="sm" onClick={() => setProv("personal")}>
+                    {p.mine.show}
+                  </Button>
+                </>
+              ) : (
+                <span className="ex-subtle">{p.mine.none}</span>
+              )}
+            </div>
+          </section>
           <div className="cm-kpis">
             <Kpi label={p.kpis.latestPaid} value={price(metrics.latestPaid?.unitPrice ?? null, "latestPaid")} meta={metrics.latestPaid ? `${storeName[metrics.latestPaid.storeId] ?? "—"} · ${day(metrics.latestPaid.date)}` : undefined} />
             <Kpi label={p.kpis.lastRegular} value={price(metrics.lastRegular?.unitPrice ?? null, "lastRegular")} meta={metrics.lastRegular ? day(metrics.lastRegular.date) : undefined} />
