@@ -184,6 +184,9 @@ const PENDING = ["queued", "sending"] as const;
  * address).
  */
 export async function requestDelivery(tx: Executor, ctx: Ctx, reportId: string, kind: DeliveryKind, retryOf: string | null = null) {
+  // one delivery request at a time per owner (re-entrant: the action path already holds it). Without it, a request that
+  // read the deliveries just after a concurrent one committed saw that send « pending » and recorded a spurious blocked row.
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`delivery:${ctx.ownerId}`}))`);
   const [report] = await tx.select().from(reportVersions).where(and(eq(reportVersions.ownerId, ctx.ownerId), eq(reportVersions.id, reportId)));
   if (!report) throw new ServiceError("not-found", "report");
   const prefs = await getPreferences(tx, ctx);
@@ -192,8 +195,12 @@ export async function requestDelivery(tx: Executor, ctx: Ctx, reportId: string, 
   const mode = prefs.reports.mode === "attachment" && prefs.reports.attachOptIn ? ("attachment" as const) : ("link" as const);
   let key: string;
   let attempt = 1;
-  if (kind === "auto" || kind === "revised") key = `${kind}:${reportId}`;
-  else if (kind === "retry") {
+  if (kind === "auto" || kind === "revised") {
+    key = `${kind}:${reportId}`;
+    // the automatic send of a version is requested once: asking again (repeated or concurrent) returns that delivery
+    const same = existing.find((d) => d.idempotencyKey === key);
+    if (same) return same;
+  } else if (kind === "retry") {
     const prev = existing.find((d) => d.id === retryOf);
     if (!prev || (prev.status !== "failed" && prev.status !== "unknown")) throw new ServiceError("forbidden-state", "retry-after-failure");
     attempt = prev.attempt + 1;

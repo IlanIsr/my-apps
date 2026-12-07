@@ -194,6 +194,23 @@ describe("email delivery", () => {
     expect([...mailer.sent.values()][1]!.subject).toBe("Rapport révisé — octobre 2026 (version 2)");
   });
 
+  it("Neon concurrency finding: asking again for the automatic send while it is still queued returns it — never a spurious blocked row", async () => {
+    const mailer = fakeMailer();
+    const s = await closedMonth();
+    await updatePreferences(db, s.ctx, { reports: { autoSend: true } });
+    await verify(s.ctx, mailer);
+    const first = await requestDelivery(db, s.ctx, s.reportId, "auto");
+    expect(first.status).toBe("queued");
+    // the order the real-database test hit by chance: a second request reading after the first committed
+    const second = await requestDelivery(db, s.ctx, s.reportId, "auto");
+    const third = await requestDelivery(db, s.ctx, s.reportId, "auto");
+    expect([second.id, third.id]).toEqual([first.id, first.id]);
+    expect((await deliveries(s.ctx)).map((d) => [d.kind, d.status])).toEqual([["auto", "queued"]]);
+    // a manual resend while one is pending is still recorded as blocked (that rule is unchanged)
+    const manual = await requestDeliveryAction(db, s.ctx, { reportId: s.reportId, kind: "manual" });
+    expect(manual).toMatchObject({ status: "blocked", errorCode: "pending" });
+  });
+
   it("the provider accepted, then the process failed before recording it: run again with the same key, no second email", async () => {
     const mailer = fakeMailer((_, n) => (n === 1 ? "crash-after-accept" : "ok"));
     const s = await closedMonth();
