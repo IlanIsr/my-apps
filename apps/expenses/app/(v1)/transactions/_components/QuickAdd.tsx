@@ -313,25 +313,25 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
   }
 
   // ── pieces ──
+  // UI-029 / UI-030: one shared choice control (selected = mark + accent, kept on hover); the custom date beside it when room allows
   const dateField = d && opts && (
     <Field label={t.fields.date}>
-      <div className="ex-row" style={{ gap: 6, flexWrap: "wrap" }}>
-        {(["today", "yesterday", "other"] as const).map((m) => (
-          <Button
-            key={m}
-            variant="ghost"
-            size="sm"
-            className={`ex-chip ${dateMode === m ? "ex-chip--active" : ""}`}
-            onClick={() => {
-              setDateMode(m);
-              if (m !== "other") set({ date: m === "today" ? opts.today : addDays(opts.today, -1) });
-            }}
-          >
-            {m === "today" ? t.fields.today : m === "yesterday" ? t.fields.yesterday : t.fields.otherDate}
-          </Button>
-        ))}
+      <div className="en-date">
+        <Chips
+          aria-label={t.fields.date}
+          value={dateMode}
+          onChange={(m) => {
+            setDateMode(m);
+            if (m !== "other") set({ date: m === "today" ? opts.today : addDays(opts.today, -1) });
+          }}
+          options={[
+            { value: "today", label: t.fields.today },
+            { value: "yesterday", label: t.fields.yesterday },
+            { value: "other", label: t.fields.otherDate },
+          ]}
+        />
         {dateMode === "other" ? (
-          <div style={{ width: 170 }}>
+          <div className="en-date__input">
             <TextInput type="date" value={d.date} onChange={(v) => v && set({ date: v })} aria-label={t.fields.date} invalid={!!err("date")} />
           </div>
         ) : null}
@@ -666,7 +666,6 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
 
   function toolPanels() {
     if (!d || !opts) return null;
-    const gross = built ? built.transaction.amount - built.transaction.cashRounding : null;
     return (
       <>
         {d.liters ? (

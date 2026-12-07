@@ -63,7 +63,7 @@ export function titleRef(title: string) {
 }
 
 /** The id of the enclosing Field's control: its label (and help / error) point at it. */
-const FieldContext = createContext<{ id: string; describedBy?: string } | null>(null);
+const FieldContext = createContext<{ id: string; describedBy?: string; invalid?: boolean } | null>(null);
 
 export function Field({
   label,
@@ -89,7 +89,8 @@ export function Field({
         {label}
         {optional ? <span className="ex-label__opt"> {optional}</span> : null}
       </label>
-      <FieldContext.Provider value={{ id, describedBy: note }}>{children}</FieldContext.Provider>
+      {/* UI-024: a field with an error marks its control invalid (same look for input, select and text area) */}
+      <FieldContext.Provider value={{ id, describedBy: note, invalid: !!error }}>{children}</FieldContext.Provider>
       {help && !error ? (
         <span className="ex-help" id={`${id}-help`}>
           {help}
@@ -134,15 +135,16 @@ export function TextInput({
   "aria-label"?: string;
 }) {
   const field = useContext(FieldContext);
+  const isInvalid = invalid ?? field?.invalid;
   return (
     <Input
       id={id ?? field?.id}
       aria-describedby={field?.describedBy}
-      className={`ex-input ${invalid ? "ex-input--invalid" : ""} ${className}`}
+      className={`ex-input ${isInvalid ? "ex-input--invalid" : ""} ${className}`}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
-      aria-invalid={invalid || undefined}
+      aria-invalid={isInvalid || undefined}
       maxLength={maxLength}
       inputMode={inputMode}
       autoFocus={autoFocus}
@@ -177,12 +179,15 @@ export function Select({
   size?: "sm" | "md";
   placeholder?: string;
 }) {
+  const field = useContext(FieldContext);
   return (
     <SelectField
       value={value}
       onChange={onChange}
       options={options}
       aria-label={ariaLabel}
+      aria-describedby={field?.describedBy}
+      isInvalid={field?.invalid}
       placeholder={placeholder}
       size={size}
       className={className}

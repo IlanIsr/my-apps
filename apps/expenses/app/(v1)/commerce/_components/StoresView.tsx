@@ -8,6 +8,8 @@
 import { SavedViews } from "../../_ui/SavedViews";
 import { ChevronRight, Globe, Receipt, ScanSearch, Search, Store } from "lucide-react";
 import Link from "next/link";
+
+import { SegmentedLinks } from "@repo/ui/segmented";
 import { useMemo, useState } from "react";
 
 import { formatDay } from "@/domain/format";
@@ -62,14 +64,15 @@ export function StoresView({ view, merchants, receipts, fig, today, receiptViews
   return (
     <div className="ov-page cm-page">
       <div className="ov-controls" style={{ marginBottom: 12 }}>
-        <nav className="ex-seg" aria-label={t.tabs.stores}>
-          <Link href="/commerce/stores" aria-pressed={view === "merchants"} className={view === "merchants" ? "is-selected" : ""} data-selected={view === "merchants" || undefined}>
-            {t.stores.views.merchants}
-          </Link>
-          <Link href="/commerce/stores?view=receipts" aria-pressed={view === "receipts"} className={view === "receipts" ? "is-selected" : ""} data-selected={view === "receipts" || undefined}>
-            {t.stores.views.receipts(receipts.length)}
-          </Link>
-        </nav>
+        {/* UI-015: sub-pages drawn like the shared segmented control (check mark, accent border), with link semantics */}
+        <SegmentedLinks
+          aria-label={t.tabs.stores}
+          linkComponent={Link}
+          links={[
+            { href: "/commerce/stores", label: t.stores.views.merchants, current: view === "merchants" },
+            { href: "/commerce/stores?view=receipts", label: t.stores.views.receipts(receipts.length), current: view === "receipts" },
+          ]}
+        />
         <span style={{ flex: 1 }} />
         <Link href="/commerce/receipts/new" className="ex-btn ex-btn--primary ex-btn--sm">
           <Receipt className="ex-ic ex-ic--sm" aria-hidden />

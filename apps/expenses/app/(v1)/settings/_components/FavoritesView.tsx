@@ -14,11 +14,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { type EntryKind, ENTRY_KINDS, type FavoriteTemplate, draftFromFavorite } from "@/domain/entry";
+import { parseShekels } from "@/domain/money";
 
 import { createFavoriteAction, deleteFavoriteAction, duplicateFavoriteAction, reorderFavoritesAction, updateFavoriteAction } from "../../transactions/actions";
 import { openQuickAdd, type QuickAddTexts } from "../../transactions/_components/QuickAdd";
-import { Button, Checkbox, Field, Select, TextInput } from "../../_ui/controls";
+import { Button, Checkbox, Chips, Field, Select, TextInput } from "../../_ui/controls";
 import { Badge, ConfirmDialog } from "../../_ui/feedback";
+import { Amount, type FigureTexts } from "../../_ui/privacy";
 import { Section } from "../../_ui/Section";
 import { useToast } from "../../_ui/Toast";
 import type { CommonTexts } from "./common";
@@ -38,7 +40,32 @@ export interface FavoritesTexts {
   moveDown: string;
   copy: string;
   amountEmpty: string;
-  preview: { title: string; amount: string; date: string; today: string; merchant: string; category: string; payment: string; history: string; never: string; toEnter: string; toChoose: string; fromFavorite: string; byDefault: string; note: string };
+  preview: {
+    title: string;
+    amount: string;
+    date: string;
+    today: string;
+    merchant: string;
+    category: string;
+    payment: string;
+    history: string;
+    never: string;
+    toEnter: string;
+    toChoose: string;
+    fromFavorite: string;
+    byDefault: string;
+    note: string;
+    /** UI-028: the other retained fields, and the recalculated debit date (UI-031). */
+    store: string;
+    counterparty: string;
+    accounts: string;
+    nature: string;
+    recurring: string;
+    yes: string;
+    noteField: string;
+    debit: string;
+    debitRecalculated: string;
+  };
   dialog: { newTitle: string; editTitle: string; amount: string; amountHelp: string; category: string; merchant: string; payment: string; defaultPayment: string; none: string; recurring: string; note: string };
   deleteDialog: { title: string; body: string; confirm: string };
   created: string;
@@ -57,7 +84,7 @@ interface Opts {
 type Fav = { id: string; name: string; template: FavoriteTemplate };
 const ic = "ex-ic ex-ic--sm";
 
-export function FavoritesView({ favorites, opts, t, q, c, nav, kinds }: { favorites: Fav[]; opts: Opts; t: FavoritesTexts; q: QuickAddTexts; c: CommonTexts; nav: SettingsNavTexts; kinds: Record<ChangeKind, ChangeKindTexts> }) {
+export function FavoritesView({ favorites, opts, t, q, c, nav, kinds }: { favorites: Fav[]; opts: Opts & { stores?: { id: string; name: string }[]; accounts?: { id: string; name: string }[] }; t: FavoritesTexts; q: QuickAddTexts; c: CommonTexts & { figures: FigureTexts }; nav: SettingsNavTexts; kinds: Record<ChangeKind, ChangeKindTexts> }) {
   const router = useRouter();
   const toast = useToast();
   const [sel, setSel] = useState<string | null>(favorites[0]?.id ?? null);
@@ -72,8 +99,21 @@ export function FavoritesView({ favorites, opts, t, q, c, nav, kinds }: { favori
     router.refresh();
   };
 
-  const summary = (f: FavoriteTemplate) =>
-    [f.amount ? f.amount : t.amountEmpty, merchant(f.merchantId), cat(f.categoryId), pay(f.payment)].filter(Boolean).join(" · ");
+  // UI-027: a retained amount through the shared money format (and privacy), never the raw typed text
+  const kept = (a: string | null) => (a ? parseShekels(a) : null);
+  const money = (a: string | null) => {
+    const v = kept(a);
+    return v === null ? null : <Amount value={v} t={c.figures} />;
+  };
+  const summary = (f: FavoriteTemplate) => (
+    <>
+      {money(f.amount) ?? t.amountEmpty}
+      {[merchant(f.merchantId), cat(f.categoryId), pay(f.payment)].filter(Boolean).map((x) => ` · ${x}`)}
+    </>
+  );
+  const store = (id: string | null) => opts.stores?.find((x) => x.id === id)?.name ?? null;
+  const account = (id: string | null) => opts.accounts?.find((x) => x.id === id)?.name ?? null;
+
 
   const blank: FavoriteTemplate = { kind: "expense", amount: null, categoryId: null, merchantId: null, storeId: null, payment: null, accountId: null, toAccountId: null, counterparty: null, fixedVariable: null, recurring: false, note: null };
   const shown = favorites.find((f) => f.id === sel) ?? favorites[0];
@@ -174,20 +214,25 @@ export function FavoritesView({ favorites, opts, t, q, c, nav, kinds }: { favori
         {shown ? (
           <Section id="set:fv-prev" title={t.preview.title} icon={Star} summary={shown.name}>
             <div className="ex-stack">
-              <div className="ex-row" style={{ gap: 6, flexWrap: "wrap" }}>
-                {favorites.map((f) => (
-                  <Button key={f.id} variant="ghost" size="sm" className={`ex-chip ${f.id === shown.id ? "ex-chip--active" : ""}`} onClick={() => setSel(f.id)}>
-                    {f.name}
-                  </Button>
-                ))}
-              </div>
-              <div className="st-preview">
+              {/* UI-015: the favourite shown is one choice among several — the shared chips (mark + accent) */}
+              <Chips aria-label={t.preview.title} value={shown.id} onChange={setSel} options={favorites.map((f) => ({ value: f.id, label: f.name }))} />
+              {/* UI-028: every retained field, told apart from the dynamic defaults; nothing suggests a field not kept is copied */}
+              <div className="st-preview" data-testid="favorite-preview">
                 {previewRow(t.type, q.kinds[shown.template.kind].label, "fav")}
-                {previewRow(t.preview.amount, shown.template.amount ?? <span className="ex-subtle">{t.preview.toEnter}</span>, shown.template.amount ? "fav" : null)}
+                {previewRow(t.preview.amount, money(shown.template.amount) ?? <span className="ex-subtle">{t.preview.toEnter}</span>, kept(shown.template.amount) !== null ? "fav" : null)}
                 {previewRow(t.preview.date, t.preview.today, "def")}
                 {previewRow(t.preview.merchant, merchant(shown.template.merchantId) ?? <span className="ex-subtle">{t.preview.toEnter}</span>, shown.template.merchantId ? "fav" : null)}
+                {shown.template.storeId ? previewRow(t.preview.store, store(shown.template.storeId) ?? "—", "fav") : null}
                 {previewRow(t.preview.category, cat(shown.template.categoryId) ?? <span className="ex-subtle">{t.preview.toChoose}</span>, shown.template.categoryId ? "fav" : null)}
+                {shown.template.counterparty ? previewRow(t.preview.counterparty, <bdi dir="auto">{shown.template.counterparty}</bdi>, "fav") : null}
+                {shown.template.accountId || shown.template.toAccountId
+                  ? previewRow(t.preview.accounts, [account(shown.template.accountId), account(shown.template.toAccountId)].filter(Boolean).join(" → ") || "—", "fav")
+                  : null}
                 {previewRow(t.preview.payment, pay(shown.template.payment ?? opts.defaultPayment) ?? "—", shown.template.payment ? "fav" : "def")}
+                {previewRow(t.preview.debit, <span className="ex-subtle">{t.preview.debitRecalculated}</span>, "def")}
+                {shown.template.fixedVariable ? previewRow(t.preview.nature, shown.template.fixedVariable === "fixed" ? q.advanced.fixed : q.advanced.variable, "fav") : null}
+                {shown.template.recurring ? previewRow(t.preview.recurring, t.preview.yes, "fav") : null}
+                {shown.template.note ? previewRow(t.preview.noteField, <bdi dir="auto">{shown.template.note}</bdi>, "fav") : null}
                 {previewRow(t.preview.history, <span className="ex-subtle">{t.preview.never}</span>, null)}
               </div>
               <div className="ex-row">

@@ -96,6 +96,11 @@ export function Harness() {
       <section data-testid="select-sm" style={{ maxWidth: 160 }}>
         <SelectField aria-label="Long" size="sm" value={long.value} onChange={long.set} triggerClassName="ex-trigger ex-trigger--sm" options={[{ key: "l1", label: "Un libellé de magasin vraiment très long pour tester la troncature" }, { key: "l2", label: "Court" }]} />
       </section>
+      <section data-testid="select-invalid" style={{ maxWidth: 260, display: "grid", gap: 8 }}>
+        {/* UI-024: an invalid select looks like an invalid input */}
+        <input className="ex-input ex-input--invalid" aria-invalid="true" aria-label="Montant invalide" defaultValue="abc" />
+        <SelectField aria-label="Catégorie invalide" value={null} onChange={() => undefined} placeholder="Choisir une catégorie" isInvalid triggerClassName="ex-trigger" options={[{ key: "a", label: "A" }]} />
+      </section>
       <section data-testid="select-placeholder" style={{ maxWidth: 260 }}>
         <SelectField aria-label="Magasin" value={null} onChange={() => undefined} placeholder="Choisir un magasin" triggerClassName="ex-trigger" options={[{ key: "a", label: "A" }]} />
       </section>

@@ -231,3 +231,7 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .en-fuel > svg { align-self: center; }
 .ex-app .en-fuel__result { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 14px; padding-inline-start: 30px; }
 .ex-app .en-amount--computed { display: flex; align-items: center; min-height: 56px; padding: 0 2px; font: 600 26px/34px var(--font-sans); font-feature-settings: "tnum" 1; }
+
+/* UI-030 — date of the operation: the choice chips, then the custom date beside them when there is room (wraps intentionally below). */
+.ex-app .en-date { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ex-app .en-date__input { flex: 0 1 180px; min-width: 150px; }

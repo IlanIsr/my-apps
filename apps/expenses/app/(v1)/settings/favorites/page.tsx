@@ -28,11 +28,14 @@ export default async function FavoritesSettingsPage() {
         defaultPayment: s.prefs.transactionDefaults.payment,
         categories,
         merchants: merchants.filter((m) => !m.merchant.archivedAt).map((m) => ({ id: m.merchant.id, name: m.merchant.name })),
+        stores: merchants.flatMap((m) => m.stores.map((x) => ({ id: x.store.id, name: `${m.merchant.name} · ${x.store.name}` }))),
+        accounts: tree.map((a) => ({ id: a.account.id, name: a.account.name })),
         payments,
       }}
       t={s.t.favorites}
       q={s.t.quickAdd}
       {...s.chrome}
+      c={{ ...s.chrome.c, figures: s.t.common.figures }}
     />
   );
 }

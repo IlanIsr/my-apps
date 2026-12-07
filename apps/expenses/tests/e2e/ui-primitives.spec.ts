@@ -131,6 +131,26 @@ test("select: value and placeholder centred at every size, one chevron, long lab
   const longValue = page.getByTestId("select-sm").locator(".ex-trigger").locator("span").filter({ hasText: "Un libellé" }).first();
   expect(await longValue.evaluate((e) => getComputedStyle(e).textOverflow)).toBe("ellipsis");
   expect(await longValue.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  // UI-021: the truncated value stops before the chevron (no overlap), the chevron stays inside the trigger
+  const chevron = page.getByTestId("select-sm").locator(".select__indicator");
+  const [v, ch, box] = [await longValue.boundingBox(), await chevron.boundingBox(), await page.getByTestId("select-sm").locator(".ex-trigger").boundingBox()];
+  expect(v!.x + v!.width).toBeLessThanOrEqual(ch!.x + 0.5);
+  expect(ch!.x + ch!.width).toBeLessThanOrEqual(box!.x + box!.width + 0.5);
+  // the open list shows the full label (wrapped, never cut)
+  await page.getByTestId("select-sm").locator(".ex-trigger").click();
+  const opt = page.getByRole("option", { name: "Un libellé de magasin vraiment très long pour tester la troncature" });
+  await expect(opt).toBeVisible();
+  expect(await opt.evaluate((e) => [...e.querySelectorAll("span")].every((x) => x.scrollWidth <= x.clientWidth + 1))).toBe(true);
+  const listBox = await page.getByRole("listbox").boundingBox();
+  expect(listBox!.x).toBeGreaterThanOrEqual(0);
+  expect(listBox!.x + listBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await page.keyboard.press("Escape");
+  // UI-024: an invalid select has the invalid input's border, and says so to assistive technology
+  const bad = page.getByTestId("select-invalid");
+  const inputBorder = await bad.locator("input").evaluate((e) => getComputedStyle(e).borderTopColor);
+  const selectTrigger = bad.locator(".ex-trigger");
+  expect(await selectTrigger.evaluate((e) => getComputedStyle(e).borderTopColor)).toBe(inputBorder);
+  await expect(selectTrigger).toHaveAttribute("aria-invalid", "true");
   await trigger.click();
   await page.getByRole("option", { name: "English" }).click();
   await expect(out(page, "select-out")).toHaveAttribute("data-value", "en");
@@ -147,6 +167,10 @@ test("RTL and dark theme: the same controls mirror and stay legible", async ({ p
   const second = await group.getByRole("radio", { name: "Revenu" }).boundingBox();
   expect(first!.x).toBeGreaterThan(second!.x);
   expect(await offCentre(page.getByTestId("select").locator(".ex-trigger"))).toBeLessThanOrEqual(1.5);
+  // UI-021 in RTL: the chevron at the start (left), the truncated value ends after it
+  const value = page.getByTestId("select-sm").locator(".ex-trigger span").filter({ hasText: "Un libellé" }).first();
+  const [rv, rch] = [await value.boundingBox(), await page.getByTestId("select-sm").locator(".select__indicator").boundingBox()];
+  expect(rv!.x).toBeGreaterThanOrEqual(rch!.x + rch!.width - 0.5);
   const sw = page.getByRole("switch", { name: "Envoi automatique" });
   await page.getByTestId("switch").locator('[data-slot="switch-control"]').click();
   await expect(sw).toBeChecked();

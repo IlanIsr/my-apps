@@ -10,6 +10,17 @@
  * drawn by the app). Sizes `sm` / `md` / `lg`; optional leading icon;
  * placeholder when nothing is chosen; RTL and themes from React Aria and the
  * HeroUI variables.
+ *
+ * UI-021: HeroUI positions its chevron absolutely and reserves room for it
+ * with the trigger's end padding — an app that sets its own padding (any
+ * design field does) let a long, truncated value run under the chevron. The
+ * chevron is part of the flex row here, so the value always stops before it
+ * whatever the app's padding. In the list, long options wrap (full label);
+ * the list never exceeds the viewport width.
+ *
+ * UI-024: `isInvalid` marks the trigger (`aria-invalid`, `data-invalid`) and
+ * draws the danger border with priority over an app's own field border; the
+ * error text is tied to it with `aria-describedby`.
  */
 
 import type { ReactNode } from "react";
@@ -29,6 +40,8 @@ export interface SelectFieldProps {
   options: readonly SelectOption[];
   "aria-label"?: string;
   "aria-labelledby"?: string;
+  /** The ids of the help / error text describing the field. */
+  "aria-describedby"?: string;
   id?: string;
   placeholder?: string;
   size?: "sm" | "md" | "lg";
@@ -52,6 +65,7 @@ export function SelectField({
   options,
   "aria-label": ariaLabel,
   "aria-labelledby": labelledBy,
+  "aria-describedby": describedBy,
   id,
   placeholder,
   size = "md",
@@ -69,6 +83,7 @@ export function SelectField({
       }
       aria-label={ariaLabel}
       aria-labelledby={labelledBy}
+      aria-describedby={describedBy}
       id={id}
       placeholder={placeholder}
       isDisabled={isDisabled}
@@ -76,7 +91,9 @@ export function SelectField({
       className={`select-field min-w-0 ${className}`}
     >
       <Select.Trigger
-        className={`${SIZE[size]} ${triggerClassName} flex w-full items-center gap-2`}
+        data-invalid={isInvalid || undefined}
+        aria-invalid={isInvalid || undefined}
+        className={`${SIZE[size]} ${triggerClassName} flex w-full items-center gap-2 pe-2 ${isInvalid ? "!border-[var(--danger)] !shadow-[0_0_0_1px_var(--danger)]" : ""}`}
       >
         {startContent ? (
           <span className="inline-flex shrink-0 items-center text-[var(--muted)]">
@@ -84,9 +101,10 @@ export function SelectField({
           </span>
         ) : null}
         <Select.Value className="min-w-0 flex-1 truncate text-start leading-5" />
-        <Select.Indicator className="shrink-0" />
+        {/* in the flex row (not absolute): the value always stops before it */}
+        <Select.Indicator className="static my-0 shrink-0" />
       </Select.Trigger>
-      <Select.Popover>
+      <Select.Popover className="max-w-[calc(100vw-24px)]">
         <ListBox>
           {options.map((o) => (
             <ListBox.Item
@@ -96,7 +114,9 @@ export function SelectField({
               isDisabled={o.isDisabled}
               className="pe-10"
             >
-              {o.label}
+              <span className="min-w-0 flex-1 text-start break-words whitespace-normal">
+                {o.label}
+              </span>
               <ListBox.ItemIndicator />
             </ListBox.Item>
           ))}

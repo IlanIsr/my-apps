@@ -17,13 +17,13 @@
  * `aria-checked` on each option (radio semantics).
  */
 
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 import { ToggleButton } from "@heroui/react/toggle-button";
 import { ToggleButtonGroup } from "@heroui/react/toggle-button-group";
 
 /** The check mark of a selected option: selection is never shown by colour alone. */
-function SelectionMark() {
+export function SelectionMark() {
   return (
     <svg
       viewBox="0 0 16 16"
@@ -67,10 +67,14 @@ export interface SegmentedProps<T extends string> {
   className?: string;
 }
 
-const SELECTED =
+/**
+ * Selected look, shared with `SegmentedLinks` (UI-015). It holds while the
+ * option is hovered (UI-029): hover only changes unselected options.
+ */
+export const SEGMENT_SELECTED =
   "data-[selected=true]:border-[var(--accent)] data-[selected=true]:bg-[color-mix(in_oklab,var(--accent)_12%,var(--segment,var(--background)))] data-[selected=true]:font-semibold data-[selected=true]:text-[var(--accent)]";
-const OPTION =
-  "inline-flex cursor-[var(--cursor-interactive,pointer)] items-center justify-center gap-1.5 whitespace-nowrap border text-[var(--muted)] outline-none transition-colors motion-reduce:transition-none data-[hovered=true]:text-[var(--foreground)] data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-offset-2 data-[focus-visible=true]:outline-[var(--focus,var(--accent))] data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50";
+export const SEGMENT_OPTION =
+  "inline-flex cursor-[var(--cursor-interactive,pointer)] items-center justify-center gap-1.5 whitespace-nowrap border text-[var(--muted)] outline-none transition-colors motion-reduce:transition-none data-[hovered=true]:not-data-[selected=true]:text-[var(--foreground)] data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-offset-2 data-[focus-visible=true]:outline-[var(--focus,var(--accent))] data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50";
 
 export function Segmented<T extends string>({
   value,
@@ -112,7 +116,7 @@ export function Segmented<T extends string>({
           id={o.value}
           aria-label={o.textValue}
           isDisabled={o.isDisabled}
-          className={`${OPTION} ${SELECTED} ${height} ${
+          className={`${SEGMENT_OPTION} ${SEGMENT_SELECTED} ${height} ${
             chips
               ? "rounded-full border-[var(--field-border)] bg-[var(--segment,var(--background))] font-medium"
               : `rounded-[calc(var(--field-radius,8px)-2px)] border-transparent bg-transparent font-medium ${fullWidth ? "flex-1" : "flex-auto"}`
@@ -127,5 +131,64 @@ export function Segmented<T extends string>({
         </ToggleButton>
       ))}
     </ToggleButtonGroup>
+  );
+}
+
+/**
+ * Sub-navigation between sibling pages drawn like `Segmented` (UI-015): the
+ * same bar and the same selected look — check mark, heavier weight, accent
+ * border and subtle accent background, kept on hover — but navigation
+ * semantics: real links, the current one marked `aria-current="page"` (not a
+ * pressed toggle). Wraps when too narrow (each option filling its row). The
+ * app passes its router's link component.
+ */
+type LinkProps = {
+  href: string;
+  className?: string;
+  "aria-current"?: "page";
+  "data-selected"?: boolean;
+  "data-hovered"?: boolean;
+  children?: ReactNode;
+};
+
+export interface SegmentedLink {
+  href: string;
+  label: ReactNode;
+  /** The page shown now. */
+  current: boolean;
+}
+
+export function SegmentedLinks({
+  links,
+  "aria-label": ariaLabel,
+  linkComponent: Link,
+  size = "md",
+  className = "",
+}: {
+  links: readonly SegmentedLink[];
+  "aria-label": string;
+  linkComponent: ComponentType<LinkProps>;
+  size?: "sm" | "md";
+  className?: string;
+}) {
+  const height = size === "sm" ? "min-h-7 px-2.5 text-xs" : "min-h-8 px-3 text-sm";
+  return (
+    <nav
+      aria-label={ariaLabel}
+      className={`segmented segmented-links inline-flex max-w-full flex-wrap items-stretch gap-0.5 rounded-[var(--field-radius,8px)] border border-[var(--field-border)] bg-[var(--default)] p-0.5 ${className}`}
+    >
+      {links.map((l) => (
+        <Link
+          key={l.href}
+          href={l.href}
+          aria-current={l.current ? "page" : undefined}
+          data-selected={l.current || undefined}
+          className={`${SEGMENT_OPTION} ${SEGMENT_SELECTED} ${height} flex-auto rounded-[calc(var(--field-radius,8px)-2px)] border-transparent bg-transparent font-medium no-underline hover:not-data-[selected=true]:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus,var(--accent))]`}
+        >
+          {l.current ? <SelectionMark /> : null}
+          <span className="min-w-0 truncate">{l.label}</span>
+        </Link>
+      ))}
+    </nav>
   );
 }

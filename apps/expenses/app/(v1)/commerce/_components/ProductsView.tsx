@@ -9,6 +9,8 @@
 import { SavedViews } from "../../_ui/SavedViews";
 import { Layers, Package, Plus, Search } from "lucide-react";
 import Link from "next/link";
+
+import { SegmentedLinks } from "@repo/ui/segmented";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -92,17 +94,16 @@ export function ProductsView({
   return (
     <div className="ov-page cm-page">
       <div className="ov-controls" style={{ marginBottom: 12 }}>
-        <nav className="ex-seg" aria-label={useCommerceTexts().tabs.products}>
-          <Link href="/commerce/products" data-selected={view === "catalog" || undefined}>
-            {t.views.catalog(products.length)}
-          </Link>
-          <Link href="/commerce/products?view=groups" data-selected={view === "groups" || undefined}>
-            {t.views.groups(groups.length)}
-          </Link>
-          <Link href="/commerce/products?view=duplicates" data-selected={view === "duplicates" || undefined}>
-            {t.views.duplicates(duplicates.length)}
-          </Link>
-        </nav>
+        {/* UI-015: sub-pages drawn like the shared segmented control (check mark, accent border), with link semantics */}
+        <SegmentedLinks
+          aria-label={useCommerceTexts().tabs.products}
+          linkComponent={Link}
+          links={[
+            { href: "/commerce/products", label: t.views.catalog(products.length), current: view === "catalog" },
+            { href: "/commerce/products?view=groups", label: t.views.groups(groups.length), current: view === "groups" },
+            { href: "/commerce/products?view=duplicates", label: t.views.duplicates(duplicates.length), current: view === "duplicates" },
+          ]}
+        />
         <span style={{ flex: 1 }} />
         <Button size="sm" variant="primary" icon={<Plus className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => setCreating(true)}>
           {t.newProduct}
