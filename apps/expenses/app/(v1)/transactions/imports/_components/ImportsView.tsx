@@ -5,7 +5,7 @@
  * statement coverage of the last months, by required account or card.
  */
 
-import { FileUp, History } from "lucide-react";
+import { ClipboardCheck, FileUp, History } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -17,7 +17,7 @@ import { PageHeader } from "../../../_ui/PageHeader";
 import { Button, TextInput } from "../../../_ui/controls";
 import { Badge, EmptyState } from "../../../_ui/feedback";
 import { useImportTexts } from "../../../_ui/import-texts";
-import { usePrivacy } from "../../../_ui/privacy";
+import { Amount, type FigureTexts, usePrivacy } from "../../../_ui/privacy";
 import { confirmRequirementStartAction, declarePastRequirementAction, endRequirementAction, requireStatementsAction } from "../actions";
 
 export interface HistoryRow {
@@ -121,7 +121,15 @@ function Requirement({ s, today, day }: { s: SourceRow; today: string; day: (d: 
   );
 }
 
-export function ImportsView({ history, coverage, sources, pending, today }: { history: HistoryRow[]; coverage: Coverage[]; sources: SourceRow[]; pending: Record<string, number>; today: string }) {
+export interface PendingLineRow {
+  id: string;
+  date: string;
+  amount: number;
+  description: string;
+  sourceKey: string;
+}
+
+export function ImportsView({ history, coverage, sources, pending, pendingLines = [], fig, today }: { history: HistoryRow[]; coverage: Coverage[]; sources: SourceRow[]; pending: Record<string, number>; pendingLines?: PendingLineRow[]; fig: FigureTexts; today: string }) {
   const t = useImportTexts();
   const { locale } = usePrivacy();
   const day = (d: string) => formatDay(d, locale, { today, year: true });
@@ -205,6 +213,53 @@ export function ImportsView({ history, coverage, sources, pending, today }: { hi
             ))}
           </div>
         </div>
+      </section>
+
+      {/* FW-09: lines left « later », each reconciled on its own (no re-import) */}
+      <section className="ex-card" id="pending" style={{ marginBottom: 14 }} data-testid="pending-lines">
+        <div className="ex-card__head">
+          <span className="ex-card__title">
+            <ClipboardCheck className="ex-ic ex-ic--sm" aria-hidden /> {t.pendingLines.title}
+          </span>
+          {pendingLines.length ? <Badge tone="warning">{pendingLines.length}</Badge> : null}
+        </div>
+        {pendingLines.length === 0 ? (
+          <div className="ex-card__body ex-subtle">{t.pendingLines.none}</div>
+        ) : (
+          <div className="ex-card__body" style={{ padding: 0, overflowX: "auto" }}>
+            <p className="ex-help" style={{ padding: "8px 16px 0" }}>
+              {t.pendingLines.help}
+            </p>
+            <table className="ex-table cm-table">
+              <thead>
+                <tr>
+                  <th>{t.history.cols.date}</th>
+                  <th>{t.pendingLines.label}</th>
+                  <th>{t.history.cols.source}</th>
+                  <th className="ex-num">{t.pendingLines.amount}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingLines.map((l) => (
+                  <tr key={l.id} className="cm-tr" data-testid="pending-line-row">
+                    <td>
+                      <Link href={`/transactions/imports/lines/${l.id}`} aria-label={`${t.pendingLines.open} · ${l.description}`}>
+                        {day(l.date)}
+                      </Link>
+                    </td>
+                    <td>
+                      <bdi dir="auto">{l.description}</bdi>
+                    </td>
+                    <td>{labelOf(l.sourceKey)}</td>
+                    <td className="ex-num">
+                      <Amount value={l.amount} t={fig} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="ex-card">

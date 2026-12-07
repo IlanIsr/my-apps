@@ -217,6 +217,8 @@ export const heImports: ImportTexts = {
     none: "אין שורות ממתינות.",
     crumb: "ייבוא",
     pageTitle: "התאמת שורת דף חשבון",
+    label: "תיאור",
+    amount: "סכום",
     line: "שורת דף החשבון",
     source: "דף חשבון",
     charge: "תאריך חיוב",

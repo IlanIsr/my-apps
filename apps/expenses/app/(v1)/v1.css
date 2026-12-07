@@ -198,3 +198,17 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .dh-item:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 2px; }
 .ex-app .dh-item__main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; font-size: 13px; }
 .ex-app .dh-item__main b { font-size: 14px; font-weight: 600; }
+
+/* FW-09 — a pending statement line side by side with its possible operations. */
+.ex-app .pl-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: var(--space-3); align-items: start; }
+@media (max-width: 899px) { .ex-app .pl-grid { grid-template-columns: minmax(0, 1fr); } }
+.ex-app .pl-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 13px; }
+.ex-app .pl-kv dt { color: var(--ink-muted); }
+.ex-app .pl-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ex-app .pl-amount { font-size: 18px; font-weight: 600; }
+.ex-app .pl-raw { margin: 6px 0 0; padding-inline-start: 22px; font-size: 12px; color: var(--ink-muted); }
+.ex-app .pl-cand { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ex-app .pl-cand__main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ex-app .pl-crit { display: flex; flex-wrap: wrap; gap: 4px; }
+.ex-app .pl-cand__amt { font-weight: 600; white-space: nowrap; }
+@media (max-width: 599px) { .ex-app .pl-cand { grid-template-columns: minmax(0, 1fr) auto; } .ex-app .pl-cand > .ex-btn, .ex-app .pl-cand > button { grid-column: 1 / -1; } }

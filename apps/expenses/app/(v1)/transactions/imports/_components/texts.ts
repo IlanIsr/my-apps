@@ -133,6 +133,8 @@ export interface ImportTexts {
     none: string;
     crumb: string;
     pageTitle: string;
+    label: string;
+    amount: string;
     line: string;
     source: string;
     charge: string;

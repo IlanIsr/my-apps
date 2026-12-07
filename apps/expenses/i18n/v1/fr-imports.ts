@@ -217,6 +217,8 @@ export const frImports: ImportTexts = {
     none: "Aucune ligne en attente.",
     crumb: "Imports",
     pageTitle: "Rapprocher une ligne de relevé",
+    label: "Libellé",
+    amount: "Montant",
     line: "Ligne du relevé",
     source: "Relevé",
     charge: "Date de débit",

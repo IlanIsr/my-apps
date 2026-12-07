@@ -18,27 +18,9 @@ import { v1Dictionary } from "@/i18n/v1";
 import { listAnalyses } from "./analyses";
 import { type Ctx, type Executor, ServiceError } from "./core";
 import { observations } from "./prices";
-import { groupLabels, runAnalysis } from "./stats";
+import { groupKeyLabels, runAnalysis } from "./stats";
 
 const catName = (c: { name: string | null; defaultKey: string | null }, names: Record<string, string>) => c.name ?? (c.defaultKey ? (names[c.defaultKey] ?? c.defaultKey) : "");
-
-/** Names of the analysis group keys that are records (categories, merchants, stores, accounts, cards, methods); other keys stay as keys. */
-async function recordLabels(db: Executor, ctx: Ctx, locale: Locale): Promise<Record<string, string>> {
-  const names = v1Dictionary(locale).categories.names as Record<string, string>;
-  const l = await groupLabels(db, ctx);
-  const out: Record<string, string> = {};
-  const byId = new Map(l.categories.map((c) => [c.id, c]));
-  for (const c of l.categories) {
-    const p = c.parentId ? byId.get(c.parentId) : undefined;
-    out[`cat:${c.id}`] = p ? `${catName(p, names)} › ${catName(c, names)}` : catName(c, names);
-  }
-  for (const m of l.merchants) out[`merchant:${m.id}`] = m.name;
-  for (const s of l.stores) out[`store:${s.id}`] = `${l.merchants.find((m) => m.id === s.merchantId)?.name ?? ""} · ${s.name}`;
-  for (const a of l.accounts) out[`account:${a.id}`] = a.name;
-  for (const c of l.cards) out[`card:${c.id}`] = out[`pay:card:${c.id}`] = c.last4 ? `${c.name} ••${c.last4}` : c.name;
-  for (const m of l.methods) out[`pay:pm:${m.id}`] = m.name;
-  return out;
-}
 
 /** A saved analysis as it shows today (its relative range resolved), one row per group. */
 export async function analysisExport(db: Executor, ctx: Ctx, id: string, today: IsoDate, locale: Locale) {
@@ -48,7 +30,7 @@ export async function analysisExport(db: Executor, ctx: Ctx, id: string, today: 
   const from = r.from ?? today;
   const to = r.to ?? today;
   const result = await runAnalysis(db, ctx, { from, to, perspective: a.config.perspective, dimension: a.config.dimension, measure: a.config.measure, filters: a.config.filters });
-  const labels = await recordLabels(db, ctx, locale);
+  const labels = await groupKeyLabels(db, ctx, locale);
   const header = ["analysis", "from", "to", "perspective", "dimension", "measure", "group_key", "group", "sum_ils", "sum_agorot", "transactions", "value"];
   const rows = result.groups.map((g) => [safeText(a.name), from, to, a.config.perspective, result.dimension, a.config.measure, g.key, safeText(labels[g.key] ?? ""), shekels(g.sum), g.sum, g.count, g.value]);
   return { name: a.name, from, to, rows: rows.length, csv: toCsv(header, rows) };

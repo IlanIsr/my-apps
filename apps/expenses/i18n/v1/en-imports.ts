@@ -217,6 +217,8 @@ export const enImports: ImportTexts = {
     none: "No pending line.",
     crumb: "Imports",
     pageTitle: "Reconcile a statement line",
+    label: "Description",
+    amount: "Amount",
     line: "Statement line",
     source: "Statement",
     charge: "Debit date",

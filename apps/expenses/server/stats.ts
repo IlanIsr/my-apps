@@ -8,6 +8,8 @@
  */
 import "server-only";
 
+import type { Locale } from "@/domain/format";
+import { v1Dictionary } from "@/i18n/v1";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { accounts, cards, categories, merchants, monthClosings, paymentMethods, personalReceiptItemsView, products, stores, transactions } from "@/db/fin";
@@ -575,6 +577,34 @@ export async function groupLabels(db: Executor, ctx: Ctx) {
   return { categories: cats, merchants: ms, stores: ss, accounts: as, cards: cs, methods: pms };
 }
 export type GroupLabels = Awaited<ReturnType<typeof groupLabels>>;
+
+/**
+ * Display names of every group key a screen or an export may show
+ * (`cat:<id>` « Parent › Child », `merchant:`, `store:` « Merchant · Store »,
+ * `account:`, `card:` / `pay:card:` with the last digits, `pay:pm:`),
+ * default categories in the given language. One definition for the
+ * Statistics screens and the analysis export.
+ */
+export async function groupKeyLabels(db: Executor, ctx: Ctx, locale: Locale): Promise<Record<string, string>> {
+  const names = v1Dictionary(locale).categories.names as Record<string, string>;
+  const name = (c: { name: string | null; defaultKey: string | null }) => c.name ?? (c.defaultKey ? (names[c.defaultKey] ?? c.defaultKey) : "—");
+  const l = await groupLabels(db, ctx);
+  const out: Record<string, string> = {};
+  const byId = new Map(l.categories.map((c) => [c.id, c]));
+  for (const c of l.categories) {
+    const p = c.parentId ? byId.get(c.parentId) : undefined;
+    out[`cat:${c.id}`] = p ? `${name(p)} › ${name(c)}` : name(c);
+  }
+  for (const m of l.merchants) out[`merchant:${m.id}`] = m.name;
+  for (const st of l.stores) {
+    const m = l.merchants.find((x) => x.id === st.merchantId);
+    out[`store:${st.id}`] = m ? `${m.name} · ${st.name}` : st.name;
+  }
+  for (const a of l.accounts) out[`account:${a.id}`] = a.name;
+  for (const c of l.cards) out[`card:${c.id}`] = out[`pay:card:${c.id}`] = c.last4 ? `${c.name} ••${c.last4}` : c.name;
+  for (const m of l.methods) out[`pay:pm:${m.id}`] = m.name;
+  return out;
+}
 
 // ───────────────────────────── products ─────────────────────────────
 
