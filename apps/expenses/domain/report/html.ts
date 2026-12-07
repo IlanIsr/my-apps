@@ -276,6 +276,8 @@ export function renderReport(input: ReportInput): string {
   const user = (x: string) => `<bdi dir="auto">${esc(x)}</bdi>`;
   const gen = time(meta.generatedAt);
   // (Hebrew « ב־ » attaches to the next word)
+  /** « label : value » — French puts a (narrow no-break) space before the colon, English and Hebrew do not. */
+  const colon = locale === "fr" ? "\u202f:" : ":";
   const join = (a: string, b: string) => (a.endsWith("־") ? `${a}${b}` : `${a} ${b}`);
   const closed = time(meta.confirmedAt);
   const revised = meta.revision > 1;
@@ -497,7 +499,7 @@ export function renderReport(input: ReportInput): string {
     sec(t.sections.projections, projSec) +
     sec(
       t.sections.quality,
-      `<p>${esc(t.indicators.statements)} : ${esc(stLine)} · ${esc(t.indicators.reconciliation)} : ${esc(recLine)}</p>` +
+      `<p>${esc(t.indicators.statements)}${colon} ${esc(stLine)} · ${esc(t.indicators.reconciliation)}${colon} ${esc(recLine)}</p>` +
         `<h3>${esc(t.limitationsTitle)}</h3>` +
         (s.limitations.length ? `<ul class="rp-list">${s.limitations.map((l) => `<li>${esc(limitationText(l))}</li>`).join("")}</ul>` : `<p>${esc(t.noLimitations)}</p>`) +
         (s.adjustments.length

@@ -81,6 +81,13 @@ describe("report document", () => {
     expect(old).toContain("Solde déclaré");
   });
 
+  it("« label: value » punctuation follows the language (I18N): a narrow no-break space before the colon in French only", () => {
+    expect(render("en")).toMatch(/Statements: /);
+    expect(render("en")).not.toMatch(/Statements : /);
+    expect(render("fr")).toMatch(/Relevés\u202f: /);
+    expect(render("he")).not.toMatch(/ : /);
+  });
+
   it("unknown stays unknown (never 0), estimates carry ≈, user text is escaped and kept, amounts stay LTR in Hebrew", () => {
     const fr = render("fr");
     expect(fr).toMatch(/Compte joint<\/bdi><\/td><td>Compte joint<\/td><td class="rp-n"><span class="rp-unk">Non déclaré<\/span>/);
