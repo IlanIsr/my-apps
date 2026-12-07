@@ -285,3 +285,12 @@ export function buildRegister(
     hasMore: offset + limit < ordered.length,
   };
 }
+
+/**
+ * QA11-02 — the debit date a line shows: by debit date a line is one
+ * settlement (an instalment) and shows its own date; by purchase date the
+ * purchase shows its next expected debit.
+ */
+export function lineDebitDate(line: Pick<RegisterLine, "date">, nextDebit: IsoDate | null, perspective: "transaction" | "settlement"): IsoDate | null {
+  return perspective === "settlement" ? line.date : nextDebit;
+}

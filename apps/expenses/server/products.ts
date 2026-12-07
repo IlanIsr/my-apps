@@ -340,6 +340,11 @@ export async function mergeProducts(db: FinDb, ctx: Ctx, keepId: string, dropId:
       const [a, b] = other < keepId ? [other, keepId] : [keepId, other];
       await tx.insert(dismissedDuplicates).values({ ownerId: ctx.ownerId, entity: "product", aId: a, bId: b }).onConflictDoNothing();
     }
+    // products merged earlier into the dropped one now point to the kept one (merge chains of length 1)
+    await tx
+      .update(products)
+      .set({ mergedIntoId: keepId })
+      .where(and(eq(products.ownerId, ctx.ownerId), eq(products.mergedIntoId, dropId)));
     await tx
       .update(products)
       .set({ mergedIntoId: keepId, archivedAt: new Date(), groupId: null })

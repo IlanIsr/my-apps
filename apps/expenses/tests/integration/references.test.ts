@@ -488,3 +488,21 @@ describe("audit", () => {
     expect(logs.map((l) => l.action)).toEqual(["create", "update"]);
   });
 });
+
+describe("QA11-03 successive merges of merchants and stores", () => {
+  it("a merchant or store that received merges can itself be merged: the earlier ones re-point to the final target", async () => {
+    const ctx: Ctx = { ownerId: newOwner("sm"), origin: "user" };
+    const [a, b, c] = await Promise.all(["Succ A", "Succ B", "Succ C"].map((name) => createMerchant(db, ctx, { name })));
+    await mergeMerchants(db, ctx, a!.id, b!.id, await previewMerchantMerge(db, ctx, a!.id, b!.id));
+    await mergeMerchants(db, ctx, b!.id, c!.id, await previewMerchantMerge(db, ctx, b!.id, c!.id));
+    const ms = await t.db.select().from(merchants).where(eq(merchants.ownerId, ctx.ownerId));
+    expect(Object.fromEntries(ms.map((m) => [m.name, m.mergedIntoId]))).toEqual({ "Succ A": c!.id, "Succ B": c!.id, "Succ C": null });
+
+    const m = await createMerchant(db, ctx, { name: "Succ Store Co" });
+    const [s1, s2, s3] = await Promise.all(["S1", "S2", "S3"].map((name) => createStore(db, ctx, { merchantId: m.id, name, address: ADDR })));
+    await mergeStores(db, ctx, s1!.id, s2!.id, await previewStoreChange(db, ctx, s1!.id));
+    await mergeStores(db, ctx, s2!.id, s3!.id, await previewStoreChange(db, ctx, s2!.id));
+    const ss = await t.db.select().from(stores).where(and(eq(stores.ownerId, ctx.ownerId), eq(stores.merchantId, m.id)));
+    expect(Object.fromEntries(ss.map((s) => [s.name, s.mergedIntoId]))).toEqual({ S1: s3!.id, S2: s3!.id, S3: null });
+  });
+});

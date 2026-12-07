@@ -218,6 +218,32 @@ export function parseQuantityMilli(input: string): number | null {
   return Number.isSafeInteger(n) ? n : null;
 }
 
+export interface FuelAmount {
+  litersMilli: number;
+  pricePerLiter: Agorot;
+  /** Quantity × unit price, rounded to the agora (half away from zero). */
+  gross: Agorot;
+  /** What is paid: the gross amount, or rounded to 10 agorot in cash. */
+  paid: Agorot;
+  /** paid − gross (cash only). */
+  rounding: Agorot;
+}
+
+/**
+ * FIN-005 — the amount of a purchase entered by the litre, from the quantity
+ * and the unit price only (point or comma decimals): never from any other
+ * field of the form, so it is shown as soon as both are valid. Null when
+ * either is missing or invalid — never a stale amount.
+ */
+export function fuelAmount(liters: { quantity: string; pricePerLiter: string }, cash: boolean): FuelAmount | null {
+  const litersMilli = parseQuantityMilli(liters.quantity);
+  const pricePerLiter = positive(liters.pricePerLiter);
+  if (!litersMilli || !pricePerLiter) return null;
+  const gross = mulDiv(litersMilli, pricePerLiter, 1000);
+  const paid = cash ? cashRound(gross) : gross;
+  return { litersMilli, pricePerLiter, gross, paid, rounding: paid - gross };
+}
+
 const positive = (s: string): Agorot | null => {
   const v = parseShekels(s);
   return v !== null && v > 0 ? v : null;
@@ -288,10 +314,9 @@ export function buildEntry(d: EntryDraft, ctx: EntryContext): EntryResult {
   let components: TransactionDraft["components"] = null;
   let direction: TransactionDraft["direction"] = null;
   if (d.liters && (k === "expense" || k === "thirdparty")) {
-    litersMilli = parseQuantityMilli(d.liters.quantity);
-    pricePerLiter = positive(d.liters.pricePerLiter);
-    if (!litersMilli || !pricePerLiter) errs.add("liters");
-    else gross = mulDiv(litersMilli, pricePerLiter, 1000);
+    const fuel = fuelAmount(d.liters, false);
+    if (!fuel) errs.add("liters");
+    else ({ litersMilli, pricePerLiter, gross } = fuel);
   } else if (k === "loan_pay") {
     const c = d.components;
     const p = c ? nonNegative(c.principal) : null;

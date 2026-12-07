@@ -33,6 +33,7 @@ import {
   draftFromFavorite,
   emptyDraft,
   entryDirection,
+  fuelAmount,
 } from "@/domain/entry";
 import { parseShekels } from "@/domain/money";
 import { RECURRING_KINDS } from "@/domain/occurrences";
@@ -42,7 +43,7 @@ import { QUICK_ADD_EVENT } from "../../_ui/Shell";
 import { Button, Checkbox, Chips, Combo, Field, Segmented, Select, TextInput } from "../../_ui/controls";
 import { Alert, Badge } from "../../_ui/feedback";
 import { CategoryIcon } from "../../_ui/icons";
-import { Amount, usePrivacy } from "../../_ui/privacy";
+import { Amount, Sensitive, usePrivacy } from "../../_ui/privacy";
 import { useToast } from "../../_ui/Toast";
 import { type EntryOptions, createEntryAction, entryOptionsAction, updateEntryAction } from "../actions";
 
@@ -262,6 +263,8 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
   const merchant = opts?.merchants.find((m) => m.id === d?.merchantId) ?? null;
   const card = opts && d?.payment.startsWith("card:") ? opts.cards.find((x) => `card:${x.id}` === d.payment) : null;
   const built = result?.ok ? result.value : null;
+  // FIN-005: the litre amount depends only on quantity × unit price (and cash rounding), never on the rest of the form
+  const fuel = d?.liters && (k === "expense" || k === "thirdparty") ? fuelAmount(d.liters, k === "expense" && d.payment === "cash") : null;
   const cats = (kind: "expense" | "income") => opts?.categories.filter((x) => x.kind === kind) ?? [];
   const payments = opts
     ? [
@@ -667,20 +670,26 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
     return (
       <>
         {d.liters ? (
-          <div className="en-tool">
-            <Fuel className={ic} aria-hidden />
-            <div className="en-tool__grid">
+          <div className="en-tool en-tool--col" data-testid="fuel-tool">
+            <div className="en-fuel">
+              <Fuel className={ic} aria-hidden />
               <Field label={t.liters.quantity} error={err("liters")}>
                 <TextInput value={d.liters.quantity} onChange={(v) => set({ liters: { ...d.liters!, quantity: v } })} inputMode="decimal" dir="ltr" placeholder="32,4" aria-label={t.liters.quantity} />
               </Field>
               <Field label={t.liters.price}>
                 <TextInput value={d.liters.pricePerLiter} onChange={(v) => set({ liters: { ...d.liters!, pricePerLiter: v } })} inputMode="decimal" dir="ltr" placeholder="7,05" aria-label={t.liters.price} />
               </Field>
-              <Field label={t.liters.computed}>
-                <div className="ex-input" style={{ display: "flex", alignItems: "center", background: "var(--surface-sunken)" }}>
-                  {gross !== null ? <Amount value={gross} t={c.figures} /> : "—"}
-                </div>
-              </Field>
+            </div>
+            {/* UI-043: a read-only result, not an input */}
+            <div className="en-fuel__result" role="status" aria-live="polite" data-testid="fuel-result">
+              <span className="ex-subtle">{t.liters.computed}</span>
+              {fuel ? (
+                <b>
+                  <Sensitive t={c.figures}>{`${(fuel.litersMilli / 1000).toLocaleString(locale === "he" ? "he-IL" : locale === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: 3 })} L`}</Sensitive> × <Amount value={fuel.pricePerLiter} t={c.figures} /> = <Amount value={fuel.gross} t={c.figures} />
+                </b>
+              ) : (
+                <span className="ex-subtle">{t.errors.liters}</span>
+              )}
             </div>
           </div>
         ) : null}
@@ -732,18 +741,21 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
             {err("split") ? <span className="ex-error">{err("split")}</span> : null}
           </div>
         ) : null}
-        {built && built.transaction.cashRounding !== 0 ? (
-          <div className="en-tool">
-            <Coins className={ic} aria-hidden />
-            <span style={{ fontSize: 13, flex: 1 }}>
-              {t.cashRounding.split("{paid}")[0]}
-              <Amount value={built.transaction.amount} t={c.figures} />
-              {t.cashRounding.split("{paid}")[1]?.split("{diff}")[0]}
-              <Amount value={built.transaction.cashRounding} t={c.figures} sign="always" />
-              {t.cashRounding.split("{diff}")[1]}
-            </span>
-          </div>
-        ) : null}
+        {(() => {
+          const r = d.liters ? (fuel ? { paid: fuel.paid, diff: fuel.rounding } : null) : built ? { paid: built.transaction.amount, diff: built.transaction.cashRounding } : null;
+          return r && r.diff !== 0 ? (
+            <div className="en-tool" data-testid="cash-rounding">
+              <Coins className={ic} aria-hidden />
+              <span style={{ fontSize: 13, flex: 1 }}>
+                {t.cashRounding.split("{paid}")[0]}
+                <Amount value={r.paid} t={c.figures} />
+                {t.cashRounding.split("{paid}")[1]?.split("{diff}")[0]}
+                <Amount value={r.diff} t={c.figures} sign="always" />
+                {t.cashRounding.split("{diff}")[1]}
+              </span>
+            </div>
+          ) : null;
+        })()}
       </>
     );
   }
@@ -969,26 +981,24 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
         </Dropdown>
       </div>
       {favName ? <Alert severity="info">{plural(t.favoriteBanner, { name: favName }, locale) + (d.amount ? "" : ` · ${t.favoriteBannerAmount}`)}</Alert> : null}
-      {k === "loan_pay" ? null : (
+      {k === "loan_pay" ? null : d.liters && (k === "expense" || k === "thirdparty") ? (
+        // FIN-005 / UI-043: in litres the amount is a computed result, shown read-only — never a stale typed amount
+        <div className="ex-field" data-testid="fuel-amount">
+          <div className="en-amount en-amount--computed" aria-live="polite">
+            {fuel ? <Amount value={fuel.paid} t={c.figures} /> : <span className="ex-subtle">—</span>}
+          </div>
+          <span className="ex-help">{t.fromLiters}</span>
+        </div>
+      ) : (
         <div className="ex-field">
           <div className={`ex-amount-input en-amount ${err("amount") ? "ex-input--invalid" : ""}`}>
-            <TextInput
-              value={d.liters && built ? (built.transaction.amount / 100).toFixed(2).replace(".", ",") : d.amount}
-              onChange={(v) => set({ amount: v })}
-              inputMode="decimal"
-              dir="ltr"
-              placeholder={amountLabel}
-              aria-label={amountLabel}
-              autoFocus
-            />
+            <TextInput value={d.amount} onChange={(v) => set({ amount: v })} inputMode="decimal" dir="ltr" placeholder={amountLabel} aria-label={amountLabel} autoFocus />
             <span className="ex-amount-input__cur">₪</span>
           </div>
           {err("amount") ? (
             <span className="ex-error" role="alert">
               {err("amount")}
             </span>
-          ) : d.liters ? (
-            <span className="ex-help">{t.fromLiters}</span>
           ) : null}
         </div>
       )}

@@ -368,6 +368,11 @@ export const en = {
     mergeDialog: {
       title: "Merge {name}",
       intro: "“{name}” will be archived with a pointer to the kept category. Amounts and dates don’t change.",
+      refused: {
+        stale: "The categories changed since the preview: it was recalculated. Check it, then confirm again.",
+        decision: "The merge was refused: a choice asked above is missing or not valid.",
+        rule: "The merge was refused by a data consistency rule ({rule}). Nothing was changed.",
+      },
       target: "Merge into",
       choose: "Choose the category to keep…",
       targetHelpTop: "Same type, top level. Subcategories follow; those with the same name are joined.",

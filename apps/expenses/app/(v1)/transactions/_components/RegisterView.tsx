@@ -19,7 +19,7 @@ import { Input } from "@repo/ui/input";
 
 import { addDays } from "@/domain/dates";
 import { formatDay, formatMonth, plural } from "@/domain/format";
-import { EMPTY_FILTERS, type GroupBy, type LineKind, type RegisterFilters, type RegisterLine, type SortKey, activeFilterCount } from "@/domain/register";
+import { EMPTY_FILTERS, type GroupBy, type LineKind, type RegisterFilters, type RegisterLine, type SortKey, activeFilterCount, lineDebitDate } from "@/domain/register";
 import { type ViewRange, resolveRange } from "@/domain/views";
 import { parseShekels } from "@/domain/money";
 
@@ -370,7 +370,13 @@ export function RegisterView({
             {l.status === "pending" ? (
               <Badge tone="warning">{t.row.pending}</Badge>
             ) : l.settlement === "expected" ? (
-              <span className="ex-amt--est">{fact?.nextDebit ? plural(t.row.debitOn, { date: formatDay(fact.nextDebit, locale, { today: options.today }) }, locale) : t.row.estimatedDebit}</span>
+              // QA11-02: by debit date each line is one debit and shows its own date; by purchase date, the purchase's next debit
+              <span className="ex-amt--est">
+                {(() => {
+                  const due = lineDebitDate(l, fact?.nextDebit ?? null, state.perspective);
+                  return due ? plural(t.row.debitOn, { date: formatDay(due, locale, { today: options.today }) }, locale) : t.row.estimatedDebit;
+                })()}
+              </span>
             ) : l.settlement === "unknown" ? (
               <span className="ex-amt--unknown">{t.row.unknownDebit}</span>
             ) : l.reconciliation === "reconciled" ? (

@@ -81,6 +81,8 @@ export interface CategoriesTexts {
   mergeDialog: {
     title: string;
     intro: string;
+    /** QA11-03: why a merge was refused, in words. */
+    refused: { stale: string; decision: string; rule: string };
     target: string;
     choose: string;
     targetHelpTop: string;
@@ -367,8 +369,16 @@ export function CategoriesView({
         description={src ? plural(mt.intro, { name: path(src) }, locale) : null}
         onConfirm={async () => {
           if (!merge || !pv) return;
+          setError(null);
           const r = await mergeCategoriesAction(merge.source.id, merge.targetId, { token: pv.token }, choices, merge.reason);
-          if (!r.ok) return setError(c.errors[r.error]);
+          if (!r.ok) {
+            // QA11-03: a meaningful reason; a stale preview is recomputed for a new look before confirming again
+            if (r.error === "stale") {
+              setError(mt.refused.stale);
+              return choose(choices);
+            }
+            return setError(r.error === "invalid" ? (r.detail ? plural(mt.refused.rule, { rule: r.detail }, locale) : mt.refused.decision) : c.errors[r.error]);
+          }
           toast(plural(mt.done, { n: pv.transactions }, locale));
           setMerge(null);
         }}

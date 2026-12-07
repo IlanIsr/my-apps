@@ -13,6 +13,7 @@ import { type Ctx, type FinDb, ServiceError } from "@/server/core";
 import { EntryRejected, createEntry, storedOf, updateEntry } from "@/server/entry";
 import { applyBulk, previewBulk } from "@/server/bulk";
 import { createFavorite, deleteFavorite, duplicateFavorite, listFavorites, reorderFavorites } from "@/server/favorites";
+import { lineDebitDate } from "@/domain/register";
 import { queryRegister } from "@/server/register";
 import { createView, deleteView, duplicateView, listViews, updateView } from "@/server/views";
 import { getTransaction } from "@/server/transactions";
@@ -168,9 +169,12 @@ describe("queryRegister", () => {
       ["2027-01", 1, 20000],
       ["2026-12", 1, 20000],
     ]);
+    // QA11-02: each debit line shows its own date, not the purchase's first debit
+    expect(byDebit.lines.map((l) => lineDebitDate(l, byDebit.facts[l.id]!.nextDebit, "settlement"))).toEqual(["2027-02-10", "2027-01-10", "2026-12-10"]);
     const byPurchase = await queryRegister(db, s.ctx, { filters: { categoryIds: [s.cat("home")] } }, label);
     expect(byPurchase.total).toMatchObject({ count: 1, out: 60000 });
     expect(byPurchase.lines[0]!.settlement).toBe("expected");
+    expect(lineDebitDate(byPurchase.lines[0]!, byPurchase.facts[byPurchase.lines[0]!.id]!.nextDebit, "transaction")).toBe("2026-12-10");
     expect(byPurchase.refs.categories[sub.id]!.label).toContain("Électroménager");
   });
 

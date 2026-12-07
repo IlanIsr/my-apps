@@ -650,6 +650,16 @@ async function applyPairConfig(tx: FinTx, ctx: Ctx, pair: MergePair, month: IsoM
   }
 }
 
+/** Categories already merged into `from` are re-pointed to `to` (merge chains of length 1, DB trigger `check_merge_target`). */
+async function repointMerged(tx: Executor, ctx: Ctx, from: string, to: string): Promise<string[]> {
+  const rows = await tx
+    .update(categories)
+    .set({ mergedIntoId: to })
+    .where(and(eq(categories.ownerId, ctx.ownerId), eq(categories.mergedIntoId, from)))
+    .returning({ id: categories.id });
+  return rows.map((r) => r.id);
+}
+
 /**
  * Merges a category into another (same kind, same level), with the budget
  * and envelope decisions of the preview. Refused as stale if the data shown
@@ -681,6 +691,7 @@ export async function mergeCategories(
     for (const child of plan.children) {
       if (child.into) {
         await moveAllocations(tx, ctx, child.id, child.into);
+        await repointMerged(tx, ctx, child.id, child.into);
         await tx
           .update(categories)
           .set({ mergedIntoId: child.into, archivedAt: now })
@@ -690,6 +701,8 @@ export async function mergeCategories(
       }
     }
     await moveAllocations(tx, ctx, sourceId, targetId);
+    // QA11-03: categories merged earlier into the source now point to the target (merge chains stay of length 1)
+    const repointed = await repointMerged(tx, ctx, sourceId, targetId);
     await tx
       .update(categories)
       .set({ mergedIntoId: targetId, archivedAt: now })
@@ -698,7 +711,7 @@ export async function mergeCategories(
     // the preview fingerprint is a concurrency check, not audit content (QA11-10)
     const audited: Partial<CategoryMergePreview> = { ...plan };
     delete audited.token;
-    await audit(tx, ctx, { entity: "category", entityId: sourceId, action: "merge", after: { ...audited, choices }, months: plan.months });
+    await audit(tx, ctx, { entity: "category", entityId: sourceId, action: "merge", after: { ...audited, choices, repointed }, months: plan.months });
     return plan;
   });
 }

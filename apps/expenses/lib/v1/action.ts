@@ -14,7 +14,8 @@ import { currentOwnerId } from "@/lib/owner";
 import { type Ctx, type FinDb, ServiceError, type ServiceErrorCode } from "@/server/core";
 
 export type ActionCode = ServiceErrorCode | "not-signed-in" | "db-not-configured" | "unknown";
-export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: ActionCode };
+/** `detail`: a machine key of the refused rule (e.g. `merge-target-merged`) when there is one — never user data. */
+export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: ActionCode; detail?: string };
 
 export interface ActionEnv {
   db: FinDb;
@@ -33,7 +34,7 @@ export async function runAction<T>(
     if (!readOnly) revalidatePath(revalidate, "layout");
     return { ok: true, data };
   } catch (e) {
-    if (e instanceof ServiceError) return { ok: false, error: e.code };
+    if (e instanceof ServiceError) return e.detail && /^[a-z0-9-]{2,60}$/.test(e.detail) ? { ok: false, error: e.code, detail: e.detail } : { ok: false, error: e.code };
     if (e instanceof DatabaseNotConfiguredError) return { ok: false, error: "db-not-configured" };
     console.error("[expenses] action failed:", e instanceof Error ? e.message : "unknown error");
     return { ok: false, error: "unknown" };

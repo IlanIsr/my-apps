@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { postingsOf, totals, validateOperation } from "@/domain/accounting";
 import { parseShekels } from "@/domain/money";
-import { type EntryContext, type EntryDraft, buildEntry, draftFromFavorite, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
+import { type EntryContext, type EntryDraft, buildEntry, fuelAmount, draftFromFavorite, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
 
 const ctx: EntryContext = {
   today: "2026-11-18",
@@ -110,6 +110,23 @@ describe("quick add: litres, detail lines, split", () => {
     const cash = ok(draft({ categoryId: "fuel", liters: { quantity: "32,4", pricePerLiter: "7,05" } })).transaction;
     expect(cash).toMatchObject({ amount: 22840, cashRounding: -2 });
     expect(errors(draft({ categoryId: "fuel", liters: { quantity: "0", pricePerLiter: "7" } }))).toEqual(["liters"]);
+  });
+
+  it("FIN-005: the fuel amount depends only on quantity and unit price — no category needed, point or comma, exact rounding, cash rounding apart", () => {
+    // 32.5 × 7.05 = 229.125 → 229.13 exactly rounded; paid in cash 229.10 (−0.03)
+    for (const l of [{ quantity: "32.5", pricePerLiter: "7.05" }, { quantity: "32,5", pricePerLiter: "7,05" }, { quantity: " 32,5 ", pricePerLiter: "7,05 ₪" }]) {
+      expect(fuelAmount(l, false)).toEqual({ litersMilli: 32500, pricePerLiter: 705, gross: 22913, paid: 22913, rounding: 0 });
+      expect(fuelAmount(l, true)).toEqual({ litersMilli: 32500, pricePerLiter: 705, gross: 22913, paid: 22910, rounding: -3 });
+    }
+    // missing or invalid input: no amount at all (never a stale one)
+    for (const l of [{ quantity: "", pricePerLiter: "7,05" }, { quantity: "32,5", pricePerLiter: "" }, { quantity: "abc", pricePerLiter: "7" }, { quantity: "32,5", pricePerLiter: "0" }, { quantity: "-3", pricePerLiter: "7" }]) expect(fuelAmount(l, false)).toBeNull();
+    // the category is still required to save, and the amount typed before litres is ignored
+    const noCategory = draft({ categoryId: null, payment: "card:debit", amount: "999", liters: { quantity: "32.5", pricePerLiter: "7.05" } });
+    expect(errors(noCategory)).toEqual(["category"]);
+    expect(ok({ ...noCategory, categoryId: "fuel" }).transaction).toMatchObject({ amount: 22913, cashRounding: 0 });
+    expect(ok(draft({ categoryId: "fuel", amount: "999", liters: { quantity: "32,5", pricePerLiter: "7,05" } })).transaction).toMatchObject({ amount: 22910, cashRounding: -3 });
+    // clearing the unit price never falls back to the typed amount
+    expect(errors(draft({ categoryId: "fuel", amount: "999", liters: { quantity: "32,5", pricePerLiter: "" } }))).toEqual(["liters"]);
   });
 
   it("detail lines are one expense: labelled allocation lines in the main category that add up to the amount", () => {

@@ -225,3 +225,9 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 /* HeroUI's checkbox root is a column: the design's `align-items: center` (meant for a row) would centre a stretched checkbox
    horizontally — keep its box and label at the start of the line (the content row still centres them vertically) */
 .ex-app .ex-check { align-items: flex-start; }
+
+/* FIN-005 / UI-043 — litres: quantity and unit price side by side, the computed amount a read-only result below. */
+.ex-app .en-fuel { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+.ex-app .en-fuel > svg { align-self: center; }
+.ex-app .en-fuel__result { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 14px; padding-inline-start: 30px; }
+.ex-app .en-amount--computed { display: flex; align-items: center; min-height: 56px; padding: 0 2px; font: 600 26px/34px var(--font-sans); font-feature-settings: "tnum" 1; }

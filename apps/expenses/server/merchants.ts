@@ -293,6 +293,11 @@ export async function mergeMerchants(
       .insert(merchantAliases)
       .values({ ownerId: ctx.ownerId, merchantId: targetId, alias: source.name, aliasKey: source.nameKey, source: "user" })
       .onConflictDoNothing();
+    // QA11-03: merchants merged earlier into the source now point to the target (merge chains of length 1)
+    await tx
+      .update(merchants)
+      .set({ mergedIntoId: targetId })
+      .where(and(eq(merchants.ownerId, ctx.ownerId), eq(merchants.mergedIntoId, sourceId)));
     await tx
       .update(merchants)
       .set({ mergedIntoId: targetId, archivedAt: new Date() })
@@ -457,6 +462,11 @@ export async function mergeStores(db: FinDb, ctx: Ctx, sourceId: string, targetI
       .update(receipts)
       .set({ storeId: targetId, merchantId: target.merchantId })
       .where(and(eq(receipts.ownerId, ctx.ownerId), eq(receipts.storeId, sourceId)));
+    // QA11-03: stores merged earlier into the source now point to the target (merge chains of length 1)
+    await tx
+      .update(stores)
+      .set({ mergedIntoId: targetId })
+      .where(and(eq(stores.ownerId, ctx.ownerId), eq(stores.mergedIntoId, sourceId)));
     await tx
       .update(stores)
       .set({ mergedIntoId: targetId, archivedAt: new Date() })

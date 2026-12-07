@@ -368,6 +368,11 @@ export const fr = {
     mergeDialog: {
       title: "Fusionner {name}",
       intro: "« {name} » sera archivée avec un renvoi vers la catégorie conservée. Les montants et les dates ne changent pas.",
+      refused: {
+        stale: "Les catégories ont changé depuis l’aperçu : il a été recalculé. Vérifiez-le, puis confirmez à nouveau.",
+        decision: "La fusion a été refusée : un choix demandé ci-dessus manque ou n’est pas valable.",
+        rule: "La fusion a été refusée par une règle de cohérence des données ({rule}). Rien n’a été modifié.",
+      },
       target: "Fusionner dans",
       choose: "Choisir la catégorie conservée…",
       targetHelpTop: "Même type, premier niveau. Les sous-catégories suivent ; celles de même nom sont réunies.",
