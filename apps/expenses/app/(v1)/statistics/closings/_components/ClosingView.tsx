@@ -369,7 +369,7 @@ function Wizard({
           { label: t.body.impactReport, note: t.body.reportAfter },
         ]}
         onConfirm={async () => {
-          const ok = await run(() => confirmClosingAction({ month: v.month, dataRev: v.row?.dataRev ?? 0 }), t.body.confirmed);
+          const ok = await run(() => confirmClosingAction({ month: v.month, dataRev: v.row?.dataRev ?? 0 }), (r) => (r.changed ? t.body.confirmed(r.revision) : t.body.confirmedUnchanged(r.revision)));
           if (ok) {
             setConfirming(false);
             onConfirmed();

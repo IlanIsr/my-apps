@@ -131,7 +131,7 @@ test.describe("desktop", () => {
     await expect(page.getByText("Ce mois a changé depuis sa clôture")).toBeVisible();
     await expect(page.getByTestId("revalidate-diff")).toContainText("Dépenses nettes");
     await page.getByRole("textbox", { name: /Motif/ }).fill("achat oublié");
-    await page.getByRole("button", { name: "Revalider" }).click();
+    await page.getByRole("button", { name: "Revalider", exact: true }).click();
     await expect.poll(async () => (await closingRow())?.status).toBe("in_progress");
     await prepareAndConfirm(page);
     await expect.poll(async () => (await closingRow())?.revision, { timeout: 120_000 }).toBe(2);

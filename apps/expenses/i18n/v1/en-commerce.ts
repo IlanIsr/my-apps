@@ -157,6 +157,14 @@ export const enCommerce: CommerceTexts = {
       third_party: ["Creates a purchase paid by someone else, no debit", "Counts in your consumption", "No effect on budgets, envelopes or accounts", "Adds products and prices"],
       external: ["No transaction is created", "Nothing in your expenses, budgets, accounts or personal statistics", "Adds products and prices, weighing as much as a personal receipt"],
     },
+      effectsLinked: {
+        personal: ["No new expense: the existing operation is kept", "The receipt itemises that operation (items and categories)", "The payment method is not debited a second time", "Adds to products and prices"],
+        third_party: ["No new purchase: the existing operation is kept", "The receipt itemises that operation (items and categories)", "No debit on your accounts", "Adds to products and prices"],
+      },
+      effectsUpdate: {
+        personal: ["Updates this receipt's expense without creating another", "Counts in budgets and envelopes", "The payment method is not debited a second time", "Adds to products and prices"],
+        third_party: ["Updates this receipt's purchase paid by someone else without creating another", "Counts in your consumption", "No effect on budgets, envelopes or accounts", "Adds to products and prices"],
+      },
     draftNote: "A draft keeps everything typed, with no transaction and no price.",
     errors: {
       store: "Choose the store.",

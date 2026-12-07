@@ -117,7 +117,9 @@ export interface ClosingTexts {
     confirm: (month: string) => string;
     confirmTitle: (month: string) => string;
     confirmDescription: string;
-    confirmed: string;
+    /** FIN-006: the outcome of a confirmation — a new version, or the version in force kept. */
+    confirmed: (n: number) => string;
+    confirmedUnchanged: (n: number) => string;
     reportAfter: string;
     emailOff: string;
     emailOn: (address: string | null, mode: string) => string;

@@ -157,6 +157,14 @@ export const frCommerce: CommerceTexts = {
       third_party: ["Crée un achat payé par un tiers, sans débit", "Compte dans votre consommation", "Aucun effet sur budgets, enveloppes ni comptes", "Enrichit les produits et les prix"],
       external: ["Aucune transaction ne sera créée", "Rien dans vos dépenses, budgets, comptes ou statistiques personnelles", "Enrichit les produits et les prix, avec le même poids qu’un ticket personnel"],
     },
+      effectsLinked: {
+        personal: ["Aucune nouvelle dépense : l’opération existante est conservée", "Le ticket détaille cette opération (articles et catégories)", "Le moyen de paiement n’est pas débité une seconde fois", "Enrichit les produits et les prix"],
+        third_party: ["Aucun nouvel achat : l’opération existante est conservée", "Le ticket détaille cette opération (articles et catégories)", "Aucun débit sur vos comptes", "Enrichit les produits et les prix"],
+      },
+      effectsUpdate: {
+        personal: ["Met à jour la dépense de ce ticket, sans en créer une autre", "Compte dans les budgets et enveloppes", "Le moyen de paiement n’est pas débité une seconde fois", "Enrichit les produits et les prix"],
+        third_party: ["Met à jour l’achat payé par un tiers de ce ticket, sans en créer un autre", "Compte dans votre consommation", "Aucun effet sur budgets, enveloppes ni comptes", "Enrichit les produits et les prix"],
+      },
     draftNote: "Un brouillon garde tout ce qui est saisi, sans créer de transaction ni de prix.",
     errors: {
       store: "Choisissez le magasin.",

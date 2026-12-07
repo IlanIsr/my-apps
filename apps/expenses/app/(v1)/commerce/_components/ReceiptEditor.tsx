@@ -776,7 +776,8 @@ export function ReceiptEditor({ opts, initial, c, fig, linkTo = null }: { opts: 
               </dl>
             )}
             <ul className="ex-stack" style={{ gap: 4, margin: 0, paddingInlineStart: 18, fontSize: 13 }}>
-              {e.effects[kind].map((x) => (
+              {/* FIN-004: the effect in context — a new receipt creates its expense; one attached to an existing operation (or a finalised one being edited) keeps that operation, never a second one */}
+              {(kind !== "external" && linkTo ? e.effectsLinked[kind] : kind !== "external" && initial?.status === "final" ? e.effectsUpdate[kind] : e.effects[kind]).map((x) => (
                 <li key={x}>{x}</li>
               ))}
             </ul>

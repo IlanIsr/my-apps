@@ -142,6 +142,10 @@ export interface CommerceTexts {
     };
     allocationEmpty: string;
     effects: Record<ReceiptKind, string[]>;
+    /** FIN-004: attached to an existing operation (no new expense). */
+    effectsLinked: Record<"personal" | "third_party", string[]>;
+    /** FIN-004: a finalised receipt being edited (its operation is updated, never duplicated). */
+    effectsUpdate: Record<"personal" | "third_party", string[]>;
     draftNote: string;
     errors: Record<FinalizeError, string>;
     saveDraft: string;

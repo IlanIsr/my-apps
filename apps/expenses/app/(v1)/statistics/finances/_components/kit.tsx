@@ -85,7 +85,7 @@ export function useRun(c: CommonTexts) {
   const toast = useToast();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const run = <T,>(fn: () => Promise<ActionResult<T>>, done: string, after?: (data: T) => void) =>
+  const run = <T,>(fn: () => Promise<ActionResult<T>>, done: string | ((data: T) => string), after?: (data: T) => void) =>
     new Promise<boolean>((resolve) =>
       start(async () => {
         setError(null);
@@ -95,7 +95,7 @@ export function useRun(c: CommonTexts) {
           resolve(false);
           return;
         }
-        toast(done);
+        toast(typeof done === "function" ? done(r.data) : done);
         router.refresh();
         after?.(r.data);
         resolve(true);
