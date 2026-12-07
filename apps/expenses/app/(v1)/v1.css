@@ -212,3 +212,7 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .pl-crit { display: flex; flex-wrap: wrap; gap: 4px; }
 .ex-app .pl-cand__amt { font-weight: 600; white-space: nowrap; }
 @media (max-width: 599px) { .ex-app .pl-cand { grid-template-columns: minmax(0, 1fr) auto; } .ex-app .pl-cand > .ex-btn, .ex-app .pl-cand > button { grid-column: 1 / -1; } }
+
+/* Imports › coverage: the « past period » row lines up with the source name on wide screens, full width on a phone */
+.ex-app .im-pastreq { padding-inline-start: 168px; }
+@media (max-width: 719px) { .ex-app .im-pastreq { padding-inline-start: 0; } }

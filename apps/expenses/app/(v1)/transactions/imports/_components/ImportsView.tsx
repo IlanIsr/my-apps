@@ -103,7 +103,7 @@ function Requirement({ s, today, day }: { s: SourceRow; today: string; day: (d: 
         </Button>
       ) : null}
       {s.periods.length ? (
-        <div className="ex-row" style={{ gap: 6, flexBasis: "100%", alignItems: "center", flexWrap: "wrap", paddingInlineStart: 168 }}>
+        <div className="ex-row im-pastreq" style={{ gap: 6, flexBasis: "100%", alignItems: "center", flexWrap: "wrap" }}>
           <span className="ex-subtle" style={{ fontSize: 12 }}>{t.coverage.pastPeriod}</span>
           <span style={{ width: 140 }}>
             <TextInput type="date" value={past.from} onChange={(v) => setPast({ ...past, from: v })} aria-label={`${t.coverage.pastFrom} · ${s.label}`} />

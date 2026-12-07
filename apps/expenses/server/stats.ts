@@ -255,8 +255,8 @@ export interface OverviewWidgets {
 }
 
 export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today: IsoDate, layout: DashboardLayout) {
-  const frame = await statsFrame(db, ctx, query, today);
-  const tree = await categoryTree(db, ctx);
+  // independent reads in parallel (Part D): the frame, the category tree, the income history
+  const [frame, tree, income] = await Promise.all([statsFrame(db, ctx, query, today), categoryTree(db, ctx), regularIncomeOf(db, ctx, today)]);
   const l = normalizeLayout(layout);
   // balances as of the period's end for a past period: never a later declaration (D-020)
   const asOf = frame.period.complete ? frame.period.through : today;
@@ -268,8 +268,7 @@ export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today:
     staleClosedMonths(db, ctx),
     pendingLines(db, ctx),
   ]);
-  // income history for the effort ratio: three complete months before today
-  const income = await regularIncomeOf(db, ctx, today);
+  // (income: the history for the effort ratio, three complete months before today — read above)
   const live = balances.filter((b) => (frame.period.complete ? objectActiveIn(b.archivedAt, monthOf(asOf)) : !b.archived));
   const cur = figures(frame.current.facts, frame.current.unknown);
   const cmpFig = frame.compare ? figures(frame.compare.facts, frame.compare.unknown) : null;

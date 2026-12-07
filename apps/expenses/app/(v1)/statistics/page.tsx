@@ -1,6 +1,7 @@
 import { v1Dictionary } from "@/i18n/v1";
 import { v1Session } from "@/lib/v1/session";
 import { resolveRange } from "@/domain/views";
+import { normalizeLayout } from "@/domain/stats/dashboard";
 import { listAnalyses } from "@/server/analyses";
 import { ensureDefaultCategories } from "@/server/categories";
 import { projection } from "@/server/projections";
@@ -18,19 +19,26 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
   const [s, sp] = await Promise.all([v1Session(), searchParams]);
   await ensureDefaultCategories(s.db, s.ctx);
   const query = queryOf(s, sp);
-  const [data, labels, analyses] = await Promise.all([overview(s.db, s.ctx, query, s.today, s.prefs.dashboard), labelsOf(s), listAnalyses(s.db, s.ctx)]);
-  const pinned = await Promise.all(
-    analyses
-      .filter((a) => data.layout.order.includes(`pin:${a.id}`) && !data.layout.hidden.includes(`pin:${a.id}`))
-      .map(async (a) => {
-        const r = resolveRange(a.config.range, s.today, { from: a.config.from, to: a.config.to });
-        const from = r.from ?? s.today;
-        const to = r.to ?? s.today;
-        return { id: a.id, name: a.name, config: a.config, from, to, result: await runAnalysis(s.db, s.ctx, { from, to, perspective: a.config.perspective, dimension: a.config.dimension, measure: a.config.measure, filters: a.config.filters }) };
-      }),
+  // Part D: the layout is known up front (pure), so the overview, the pinned analyses and the
+  // projection widget are computed in parallel instead of one after the other
+  const layout = normalizeLayout(s.prefs.dashboard);
+  const shown = (key: string) => layout.order.includes(key) && !layout.hidden.includes(key);
+  const analysesP = listAnalyses(s.db, s.ctx);
+  const pinnedP = analysesP.then((analyses) =>
+    Promise.all(
+      analyses
+        .filter((a) => shown(`pin:${a.id}`))
+        .map(async (a) => {
+          const r = resolveRange(a.config.range, s.today, { from: a.config.from, to: a.config.to });
+          const from = r.from ?? s.today;
+          const to = r.to ?? s.today;
+          return { id: a.id, name: a.name, config: a.config, from, to, result: await runAnalysis(s.db, s.ctx, { from, to, perspective: a.config.perspective, dimension: a.config.dimension, measure: a.config.measure, filters: a.config.filters }) };
+        }),
+    ),
   );
   // the projection widget: the same engine as Statistiques › Projections
-  const proj = data.layout.order.includes("projection") && !data.layout.hidden.includes("projection") ? (await projection(s.db, s.ctx, s.today)).result : null;
+  const projP = shown("projection") ? projection(s.db, s.ctx, s.today).then((p) => p.result) : Promise.resolve(null);
+  const [data, labels, analyses, pinned, proj] = await Promise.all([overview(s.db, s.ctx, query, s.today, s.prefs.dashboard), labelsOf(s), analysesP, pinnedP, projP]);
   return (
     <div className="ex-page">
       <OverviewView

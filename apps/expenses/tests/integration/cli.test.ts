@@ -79,7 +79,9 @@ describe("CLI", () => {
     expect((r.json[0]!.months as { month: string; state: string }[]).find((m) => m.month === "2026-10")).toMatchObject({ state: "closed" });
     // nothing printed is an amount (45 333 agorot = 453,33)
     const all = (await Promise.all([cli(["status", ...o]), cli(["quality", ...o]), cli(["reports", "list", ...o]), cli(["closing", "preview", "2026-10", ...o])])).flatMap((x) => x.lines).join("\n");
-    expect(all).not.toMatch(/453|45333|₪|480000/);
+    // (identifiers and hashes are random hex: they may contain these digits by chance)
+    const text = all.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<id>").replace(/\b[0-9a-f]{40,64}\b/gi, "<hash>");
+    expect(text).not.toMatch(/453|45333|₪|480000/);
   });
 
   it("a plan made before a change is refused (stale), as is a plan of another owner or environment", async () => {

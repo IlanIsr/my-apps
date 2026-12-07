@@ -191,7 +191,10 @@ test.describe("desktop", () => {
     await expect(page.getByText("L’envoi d’e-mails n’est pas encore configuré sur ce serveur.")).toBeVisible();
     const [r] = await sql`select address, verified_at from fin.email_recipients where owner_id = ${owner()}`;
     expect(r).toMatchObject({ address: "e2e-reports@example.test", verified_at: null });
-    await page.getByRole("radiogroup", { name: "Contenu de l’e-mail" }).getByRole("radio", { name: /^PDF en pièce jointe/ }).click();
+    // a click on the card, as a person does (the radio input itself is visually hidden)
+    const content = page.getByRole("radiogroup", { name: "Contenu de l’e-mail" });
+    await content.getByText(/^PDF en pièce jointe/).click();
+    await expect(content.getByRole("radio", { name: /^PDF en pièce jointe/ })).toBeChecked();
     await expect(page.getByRole("button", { name: "Enregistrer" })).toBeDisabled();
     await page.getByText("J’accepte de recevoir mes données financières en pièce jointe").click();
     await page.getByRole("button", { name: "Enregistrer" }).click();
