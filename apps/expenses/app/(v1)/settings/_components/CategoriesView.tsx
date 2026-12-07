@@ -26,7 +26,7 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 
-import { formatMonth } from "@/domain/format";
+import { formatMonth, plural } from "@/domain/format";
 
 import { archiveCategoryAction, mergeCategoriesAction, previewCategoryMergeAction, reorderCategoriesAction } from "../../actions";
 import { Button, Checkbox, Field, Segmented, Select, TextInput, Toggle } from "../../_ui/controls";
@@ -183,19 +183,19 @@ export function CategoriesView({
         <div className="st-trow__n">
           <div className="ex-row" style={{ gap: 6, flexWrap: "wrap" }}>
             <b style={{ fontWeight: x.parentId ? 400 : 500 }}>{label(x)}</b>
-            {x.archived ? <Badge tone="outline" icon={<Archive className="ex-ic ex-ic--sm" />}>{into ? t.mergedInto.replace("{name}", path(into)) : t.archivedBadge}</Badge> : null}
+            {x.archived ? <Badge tone="outline" icon={<Archive className="ex-ic ex-ic--sm" />}>{into ? plural(t.mergedInto, { name: path(into) }, locale) : t.archivedBadge}</Badge> : null}
             {x.fixedVariable ? <Badge tone="neutral">{x.fixedVariable === "fixed" ? t.fixed : t.variable}</Badge> : null}
             {x.recurringDefault ? <Badge tone="info" icon={<Repeat className="ex-ic ex-ic--sm" />}>{t.recurring}</Badge> : null}
           </div>
           <div className="st-meta">
             {x.transactions ? (
               <>
-                {t.transactions.replace("{n}", String(x.transactions))} · <Amount value={x.total} t={c.figures} whole />
+                {plural(t.transactions, { n: x.transactions }, locale)} · <Amount value={x.total} t={c.figures} whole />
               </>
             ) : (
               t.noTransactions
             )}
-            {!x.parentId ? ` · ${t.subCount.replace("{n}", String(subs))}` : null}
+            {!x.parentId ? ` · ${plural(t.subCount, { n: subs }, locale)}` : null}
           </div>
         </div>
         <div className="st-trow__tools">
@@ -275,7 +275,7 @@ export function CategoriesView({
         />
         <span style={{ flex: 1 }} />
         <Toggle checked={showArchived} onChange={setShowArchived}>
-          {t.showArchived.replace("{n}", String(archivedCount))}
+          {plural(t.showArchived, { n: archivedCount }, locale)}
         </Toggle>
       </div>
       <div className="ex-card st-tree" style={{ overflow: "hidden" }}>
@@ -297,7 +297,7 @@ export function CategoriesView({
       <ConfirmDialog
         isOpen={!!archiving}
         onClose={() => setArchiving(null)}
-        title={archiving ? t.archiveDialog.title.replace("{name}", path(archiving)) : ""}
+        title={archiving ? plural(t.archiveDialog.title, { name: path(archiving) }, locale) : ""}
         cancelLabel={c.cancel}
         confirmLabel={t.archiveDialog.confirm}
         impact={
@@ -309,7 +309,7 @@ export function CategoriesView({
                       <EyeOff className="ex-ic ex-ic--sm" aria-hidden /> {t.archiveDialog.entry}
                     </>
                   ),
-                  to: archiving.parentId ? t.archiveDialog.entryHidden : t.archiveDialog.entryHiddenSubs.replace("{n}", String(kids(archiving.id).filter((k) => !k.archived).length)),
+                  to: archiving.parentId ? t.archiveDialog.entryHidden : plural(t.archiveDialog.entryHiddenSubs, { n: kids(archiving.id).filter((k) => !k.archived).length }, locale),
                 },
                 {
                   label: (
@@ -317,7 +317,7 @@ export function CategoriesView({
                       <ReceiptText className="ex-ic ex-ic--sm" aria-hidden /> {t.archiveDialog.tx}
                     </>
                   ),
-                  to: t.archiveDialog.txKept.replace("{n}", String(archiving.transactions)),
+                  to: plural(t.archiveDialog.txKept, { n: archiving.transactions }, locale),
                 },
                 {
                   label: (
@@ -334,7 +334,7 @@ export function CategoriesView({
           if (!archiving) return;
           const r = await archiveCategoryAction(archiving.id, true);
           if (!r.ok) return toast(c.errors[r.error]);
-          toast(t.archiveDialog.done.replace("{name}", label(archiving)));
+          toast(plural(t.archiveDialog.done, { name: label(archiving) }, locale));
           setArchiving(null);
           setShowArchived(true);
         }}
@@ -343,18 +343,18 @@ export function CategoriesView({
       <ConfirmDialog
         isOpen={!!merge}
         onClose={() => setMerge(null)}
-        title={src ? mt.title.replace("{name}", path(src)) : ""}
+        title={src ? plural(mt.title, { name: path(src) }, locale) : ""}
         cancelLabel={c.cancel}
         confirmLabel={mt.confirm}
         danger
         confirmDisabled={!pv || !merge?.ok}
         error={error ?? (preview && !preview.ok ? c.errors[preview.error] : null)}
-        description={src ? mt.intro.replace("{name}", path(src)) : null}
+        description={src ? plural(mt.intro, { name: path(src) }, locale) : null}
         onConfirm={async () => {
           if (!merge || !pv) return;
           const r = await mergeCategoriesAction(merge.source.id, merge.targetId, pv, merge.reason);
           if (!r.ok) return setError(c.errors[r.error]);
-          toast(mt.done.replace("{n}", String(pv.transactions)));
+          toast(plural(mt.done, { n: pv.transactions }, locale));
           setMerge(null);
         }}
       >
@@ -394,7 +394,7 @@ export function CategoriesView({
                         <td>{mt.linesRow}</td>
                         <td className="ex-num">{pv.allocations}</td>
                         <td className="ex-subtle" style={{ fontSize: 12 }}>
-                          {pv.sharedTransactions ? mt.linesShared.replace("{n}", String(pv.sharedTransactions)) : ""}
+                          {pv.sharedTransactions ? plural(mt.linesShared, { n: pv.sharedTransactions }, locale) : ""}
                         </td>
                       </tr>
                       <tr>
@@ -434,7 +434,7 @@ export function CategoriesView({
                   <TextInput value={merge.reason} onChange={(v) => setMerge({ ...merge, reason: v })} placeholder={mt.reasonPlaceholder} maxLength={200} />
                 </Field>
                 <Checkbox checked={merge.ok} onChange={(v) => setMerge({ ...merge, ok: v })}>
-                  {mt.check.replace("{n}", String(pv.transactions))}
+                  {plural(mt.check, { n: pv.transactions }, locale)}
                 </Checkbox>
               </>
             ) : null}

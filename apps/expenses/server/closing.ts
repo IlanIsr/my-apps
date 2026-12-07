@@ -49,6 +49,7 @@ import { type Ctx, type Executor, type FinDb, type FinTx, ServiceError, audit, i
 import { closeEnvelopeMonthIn, envelopeMonthView } from "./envelopes";
 import { coverageInputs } from "./imports";
 import { billResiduals, monthEndBalances, monthStatementCoverage, statementSources, unreconciledOperations, unresolvedLines } from "./month-facts";
+import { deliveriesOf } from "./email";
 import { getPreferences } from "./preferences";
 import { projection } from "./projections";
 import { itemsOfMonth, qualityItems } from "./quality";
@@ -450,12 +451,17 @@ export async function closingView(db: Executor, ctx: Ctx, m: IsoMonth, today: Is
   const kind: ClosingKind = closingKind(facts.status, current?.quality ?? null);
   // D-027: how the version in force is worded, from its frozen coverage
   const currentAs: ClosedAs | null = current ? closedAs(current.quality, statementScope((current.snapshot as ClosingSnapshot).indicators.coverage)) : null;
+  // UI-014: the latest email of the version in force (same delivery records and states as the report page)
+  const inForce = current ? reports.filter((r) => r.revision === current.revision).map((r) => r.id) : [];
+  const [lastDelivery] = inForce.length ? await deliveriesOf(db, ctx, inForce) : [];
   return {
     month: m,
     today,
     row: row ? { status: row.status, revision: row.revision, dataRev: row.dataRev, startedAt: row.startedAt.toISOString(), closedAt: row.closedAt?.toISOString() ?? null, confirmedAt: row.confirmedAt?.toISOString() ?? null, invalidatedAt: row.invalidatedAt?.toISOString() ?? null, invalidation: row.invalidation, sources: row.invalidationSources, notes: row.notes, reason: row.reason, resolutions: row.resolutions } : null,
     kind,
     closedAs: currentAs,
+    lastDelivery: lastDelivery ? { reportId: lastDelivery.reportId, status: lastDelivery.status, address: lastDelivery.address, at: lastDelivery.sentAt ?? lastDelivery.createdAt } : null,
+    autoSend: facts.email?.auto ?? false,
     facts,
     steps,
     progress: closingProgress(steps),

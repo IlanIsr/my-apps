@@ -75,6 +75,7 @@ export const enClosing = {
     report: "Generate the monthly report",
     email: "Send the report by email",
   },
+  stepGroups: { preparation: "Preparation (steps 1–15)", confirmation: "Confirmation", after: "After the closing" },
   stepStates: { done: "Done", auto: "Nothing to do", block: "Blocking", warn: "To fix or acknowledge", ack: "Acknowledged", todo: "To review", opt: "Optional", after: "After confirmation", off: "Off", failed: "Failed" },
   blocks: {
     "missing-statement": "A required statement is missing for part of the month.",
@@ -172,6 +173,9 @@ export const enClosing = {
   },
   closed: {
     full: "The month is closed and fully reconciled.",
+    email: "Report email",
+    emailNone: "No email for this version",
+    emailHistory: "Deliveries and resend",
     noStatements: "The month is closed. No statement was required: nothing was imported or reconciled, and undeclared balances stay unknown.",
     unverified: "The month is closed, but whether some sources needed statements is undetermined.",
     limited: (n) => `Valid closing, with ${n} piece${s(n)} of missing information explicitly acknowledged. They appear in the report.`,

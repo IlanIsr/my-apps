@@ -7,6 +7,8 @@
  * and other kinds are left untouched, with their reason).
  */
 
+import { usePrivacy } from "../../_ui/privacy";
+import { plural } from "@/domain/format";
 import { useState, useTransition } from "react";
 
 import type { CommonTexts } from "./common";
@@ -49,6 +51,7 @@ export function BulkRecategorizeView({
   nav: SettingsNavTexts;
   kinds: Record<ChangeKind, ChangeKindTexts>;
 }) {
+  const { locale } = usePrivacy();
   const [f, setF] = useState({ categoryId: "", from: "", to: "", merchantId: "" });
   const [ids, setIds] = useState<string[] | null>(null);
   const [truncated, setTruncated] = useState(false);
@@ -74,7 +77,7 @@ export function BulkRecategorizeView({
           </Field>
         </div>
         <div className="st-foot" style={{ position: "static" }}>
-          <span style={{ flex: 1 }}>{ids ? (ids.length ? t.found.replace("{n}", String(ids.length)) : t.none) : null}</span>
+          <span style={{ flex: 1 }}>{ids ? (ids.length ? plural(t.found, { n: ids.length }, locale) : t.none) : null}</span>
           <Button
             variant="primary"
             disabled={!f.categoryId || pending}

@@ -10,7 +10,7 @@
 import { Lock, ReceiptText, TriangleAlert } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 
-import { formatMonth } from "@/domain/format";
+import { formatMonth, plural } from "@/domain/format";
 
 import type { BulkChange, BulkPreview, SkipReason } from "@/server/bulk";
 import type { CommonTexts } from "../../settings/_components/common";
@@ -109,7 +109,7 @@ export function BulkDialog({
     <ConfirmDialog
       isOpen
       onClose={onClose}
-      title={t.titles[kind].replace("{n}", String(ids.length))}
+      title={plural(t.titles[kind], { n: ids.length }, locale)}
       cancelLabel={c.cancel}
       confirmLabel={t.apply[kind]}
       danger={kind === "delete"}
@@ -119,7 +119,7 @@ export function BulkDialog({
         if (!change || !preview) return;
         const r = await bulkApplyAction(ids, change, { eligible: preview.eligible.length, total: preview.total });
         if (!r.ok) return setError(c.errors[r.error]);
-        toast(t.done.replace("{n}", String(r.data.eligible.length)));
+        toast(plural(t.done, { n: r.data.eligible.length }, locale));
         onDone();
       }}
     >
@@ -154,7 +154,7 @@ export function BulkDialog({
                 <ReceiptText className={ic} aria-hidden />
                 <span>{t.records}</span>
                 <b>
-                  {t.recordsValue.replace("{n}", String(preview.eligible.length))} · <Amount value={preview.total} t={c.figures} />
+                  {plural(t.recordsValue, { n: preview.eligible.length }, locale)} · <Amount value={preview.total} t={c.figures} />
                 </b>
               </div>
               {preview.byMonth.length ? (
@@ -207,7 +207,7 @@ export function BulkDialog({
             {kind !== "delete" ? <span className="ex-help">{t.amountsUnchanged}</span> : null}
             {kind === "delete" && preview.eligible.length ? (
               <Checkbox checked={ok} onChange={setOk}>
-                {t.deleteCheck.replace("{n}", String(preview.eligible.length))}
+                {plural(t.deleteCheck, { n: preview.eligible.length }, locale)}
               </Checkbox>
             ) : null}
           </>

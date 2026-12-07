@@ -18,7 +18,7 @@ import { Dropdown } from "@repo/ui/dropdown";
 import { Input } from "@repo/ui/input";
 
 import { addDays } from "@/domain/dates";
-import { formatDay, formatMonth } from "@/domain/format";
+import { formatDay, formatMonth, plural } from "@/domain/format";
 import { EMPTY_FILTERS, type GroupBy, type LineKind, type RegisterFilters, type RegisterLine, type SortKey, activeFilterCount } from "@/domain/register";
 import { type ViewRange, resolveRange } from "@/domain/views";
 import { parseShekels } from "@/domain/money";
@@ -260,7 +260,7 @@ export function RegisterView({
         return key === options.today ? `${t.groupLabels.today} · ${d}` : key === addDays(options.today, -1) ? `${t.groupLabels.yesterday} · ${d}` : d;
       }
       case "week":
-        return t.groupLabels.week.replace("{date}", formatDay(key, locale, { today: options.today }));
+        return plural(t.groupLabels.week, { date: formatDay(key, locale, { today: options.today }) }, locale);
       case "month":
         return formatMonth(key, locale);
       case "category":
@@ -291,7 +291,7 @@ export function RegisterView({
     const store = l.storeId ? result.refs.stores[l.storeId] : null;
     const cat =
       fact && fact.split > 1
-        ? t.row.categories.replace("{n}", String(fact.split))
+        ? plural(t.row.categories, { n: fact.split }, locale)
         : l.primaryCategoryId
           ? result.refs.categories[l.primaryCategoryId]?.label
           : l.kind === "expense"
@@ -315,7 +315,7 @@ export function RegisterView({
       >
         <span className="tx-cb" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
           <Checkbox checked={sel} onChange={(v) => setSelected((s) => toggleSet(s, [l.id], v))}>
-            <span className="sr-only">{t.row.select.replace("{name}", title)}</span>
+            <span className="sr-only">{plural(t.row.select, { name: title }, locale)}</span>
           </Checkbox>
         </span>
         <span className="ex-txn__icon">
@@ -358,7 +358,7 @@ export function RegisterView({
             {l.kind === "thirdparty" && fact?.counterparty ? (
               <>
                 <span className="ex-dot-sep" />
-                <span>{t.row.paidBy.replace("{name}", fact.counterparty)}</span>
+                <span>{plural(t.row.paidBy, { name: fact.counterparty }, locale)}</span>
               </>
             ) : null}
             {fact?.refunded ? <Badge tone="info">{t.row.refunded}</Badge> : null}
@@ -370,7 +370,7 @@ export function RegisterView({
             {l.status === "pending" ? (
               <Badge tone="warning">{t.row.pending}</Badge>
             ) : l.settlement === "expected" ? (
-              <span className="ex-amt--est">{fact?.nextDebit ? t.row.debitOn.replace("{date}", formatDay(fact.nextDebit, locale, { today: options.today })) : t.row.estimatedDebit}</span>
+              <span className="ex-amt--est">{fact?.nextDebit ? plural(t.row.debitOn, { date: formatDay(fact.nextDebit, locale, { today: options.today }) }, locale) : t.row.estimatedDebit}</span>
             ) : l.settlement === "unknown" ? (
               <span className="ex-amt--unknown">{t.row.unknownDebit}</span>
             ) : l.reconciliation === "reconciled" ? (
@@ -425,7 +425,7 @@ export function RegisterView({
       </div>
       <div className="ex-empty__title">{t.noMatch.title}</div>
       <div className="ex-empty__text">
-        {t.noMatch.body.replace("{n}", String(activeFilterCount(f)))}
+        {plural(t.noMatch.body, { n: activeFilterCount(f) }, locale)}
         {hidden ? ` · ${hidden}` : ""}
       </div>
       <div className="ex-empty__actions">
@@ -458,7 +458,7 @@ export function RegisterView({
               onClick={() => setCollapsed((s) => toggleSet(s, [g.key], !s.has(g.key)))}
             />
             <span>{groupLabel(g.key)}</span>
-            <span className="ex-group__meta">{t.operations.replace("{n}", String(whole?.count ?? g.lines.length))}</span>
+            <span className="ex-group__meta">{plural(t.operations, { n: whole?.count ?? g.lines.length }, locale)}</span>
             <span className="ex-group__total">{whole ? subtotals(whole) : null}</span>
           </div>
           {isCollapsed ? null : g.lines.map(row)}
@@ -593,7 +593,7 @@ export function RegisterView({
       </div>
       <div className="ex-row" style={{ justifyContent: "space-between", marginTop: 8, fontSize: 12, flexWrap: "wrap", gap: 6 }}>
         <span className="ex-subtle">
-          {t.shown.replace("{shown}", String(lines.length)).replace("{total}", String(result.total.count))} · {t.byPerspective[state.perspective]}
+          {plural(t.shown, { shown: lines.length, total: result.total.count }, locale)} · {t.byPerspective[state.perspective]}
         </span>
         {subtotals(result.total)}
       </div>
@@ -606,8 +606,8 @@ export function RegisterView({
       ) : null}
 
       {selected.size ? (
-        <div className="tx-bulk" role="toolbar" aria-label={t.selection.selected.replace("{n}", String(selected.size))}>
-          <b>{t.selection.selected.replace("{n}", String(selected.size))}</b>
+        <div className="tx-bulk" role="toolbar" aria-label={plural(t.selection.selected, { n: selected.size }, locale)}>
+          <b>{plural(t.selection.selected, { n: selected.size }, locale)}</b>
           <span className="ex-filterbar__sep" />
           <Button variant="secondary" size="sm" onClick={() => setBulk("category")}>
             {t.selection.category}
@@ -623,7 +623,7 @@ export function RegisterView({
           </Button>
           <span style={{ flex: 1 }} />
           <Button variant="ghost" size="sm" onClick={() => setSelected(new Set(allIds))}>
-            {t.selection.selectAll.replace("{n}", String(allIds.length))}
+            {plural(t.selection.selectAll, { n: allIds.length }, locale)}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
             {t.selection.clear}
@@ -687,7 +687,7 @@ export function RegisterView({
         ) : null}
       </ConfirmDialog>
       <span className="sr-only" aria-live="polite">
-        {loading ? "…" : t.shown.replace("{shown}", String(lines.length)).replace("{total}", String(result.total.count))}
+        {loading ? "…" : plural(t.shown, { shown: lines.length, total: result.total.count }, locale)}
       </span>
       <Link href="/settings/views" className="sr-only">
         {t.views.manage}

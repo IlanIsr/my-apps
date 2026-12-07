@@ -20,7 +20,7 @@ const kinds = {
 const keep = { amount: "Amount", category: "Category", merchant: "Merchant and store", payment: "Payment method", accounts: "Accounts", counterparty: "Person / payer", nature: "Nature and recurrence", envelope: "Envelope", note: "Note" };
 
 const bulk = {
-  titles: { category: "Change the category of {n} operation(s)", nature: "Fixed or variable · {n} operation(s)", note: "Add a note · {n} operation(s)", delete: "Delete {n} operation(s)?" },
+  titles: { category: "{n, plural, one {Change the category of # operation} other {Change the category of # operations}}", nature: "{n, plural, one {Fixed or variable · # operation} other {Fixed or variable · # operations}}", note: "{n, plural, one {Add a note · # operation} other {Add a note · # operations}}", delete: "{n, plural, one {Delete # operation?} other {Delete # operations?}}" },
   target: "New value",
   choose: "Choose the category…",
   natures: { fixed: "Fixed", variable: "Variable", none: "Not specified" },
@@ -45,9 +45,9 @@ const bulk = {
   closed: "Closed months to revalidate",
   closedNone: "none (closing arrives in a later step)",
   amountsUnchanged: "Amounts and dates don't change.",
-  deleteCheck: "I confirm deleting {n} operation(s)",
+  deleteCheck: "{n, plural, one {I confirm deleting # operation} other {I confirm deleting # operations}}",
   apply: { category: "Change the category", nature: "Apply", note: "Add the note", delete: "Delete" },
-  done: "{n} operation(s) changed",
+  done: "{n, plural, one {# operation changed} other {# operations changed}}",
 };
 
 export const enTransactions = {
@@ -266,8 +266,8 @@ export const enTransactions = {
       reconciliations: { all: "All", reconciled: "Reconciled", unreconciled: "Not" },
     },
     groupLabels: { week: "Week of {date}", today: "Today", yesterday: "Yesterday", unknownDate: "Unknown debit date", noCategory: "Uncategorised", noMerchant: "No merchant", all: "All operations" },
-    operations: "{n} operation(s)",
-    shown: "{shown} operations shown of {total}",
+    operations: "{n, plural, one {# operation} other {# operations}}",
+    shown: "{shown, plural, one {# operation shown} other {# operations shown}} of {total}",
     byPerspective: { transaction: "grouped by purchase date", settlement: "grouped by debit date · instalment purchases replaced by their instalments" },
     loadMore: "Show more",
     row: {
@@ -276,7 +276,7 @@ export const enTransactions = {
       collapse: "Collapse the group",
       expand: "Expand the group",
       uncategorised: "Uncategorised",
-      categories: "{n} categories",
+      categories: "{n, plural, one {# category} other {# categories}}",
       refunded: "Refunded",
       refundOf: "Refund",
       pending: "Expected",
@@ -290,7 +290,7 @@ export const enTransactions = {
       paidBy: "paid by {name}",
     },
     empty: { title: "No transactions yet", body: "Add an expense in a few seconds; statement imports arrive in a later step.", add: "Add an expense" },
-    noMatch: { title: "No transaction matches", body: "{n} active filter(s)", hiddenIncoming: "incoming hidden", hiddenNonBudgetary: "non-budgetary operations hidden" },
+    noMatch: { title: "No transaction matches", body: "{n, plural, one {# active filter} other {# active filters}}", hiddenIncoming: "incoming hidden", hiddenNonBudgetary: "non-budgetary operations hidden" },
     error: { title: "The register couldn't be loaded", body: "No data was changed. Your filters are kept.", retry: "Try again" },
     selection: { mode: "Select", done: "Done", selected: "{n} selected", selectAll: "Select all ({n})", clear: "Clear selection", category: "Change the category", nature: "Fixed / variable", note: "Add a note", delete: "Delete" },
     bulk,
@@ -378,7 +378,7 @@ export const enTransactions = {
     relative: "Relative",
     fixed: "Fixed",
     filters: "Filters",
-    filtersValue: "{n} filter(s)",
+    filtersValue: "{n, plural, one {# filter} other {# filters}}",
     noFilter: "no filter",
     open: "Open",
     copy: "Copy",
@@ -400,7 +400,7 @@ export const enTransactions = {
     merchant: "Merchant",
     anyMerchant: "All",
     select: "Preview",
-    found: "{n} operation(s) found",
+    found: "{n, plural, one {# operation found} other {# operations found}}",
     none: "No operation matches",
     limit: "More than 2,000 operations: only the first 2,000 are offered; narrow the period.",
   },

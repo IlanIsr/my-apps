@@ -119,7 +119,7 @@ export const enCommerce: CommerceTexts = {
       continuousTitle: "Scan the items",
       hint: "Hold the barcode inside the frame.",
       noCamera: "Camera unavailable: type the barcode instead.",
-      scanned: "{n} code(s) read",
+      scanned: "Codes scanned: {n}",
       already: "{code} already read",
       done: "Done",
     },

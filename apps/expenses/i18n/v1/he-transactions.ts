@@ -20,7 +20,7 @@ const kinds = {
 const keep = { amount: "סכום", category: "קטגוריה", merchant: "בית עסק וחנות", payment: "אמצעי תשלום", accounts: "חשבונות", counterparty: "אדם / משלם", nature: "אופי וחזרתיות", envelope: "מעטפה", note: "הערה" };
 
 const bulk = {
-  titles: { category: "שינוי הקטגוריה של {n} פעולות", nature: "קבועה או משתנה · {n} פעולות", note: "הוספת הערה · {n} פעולות", delete: "למחוק {n} פעולות?" },
+  titles: { category: "שינוי הקטגוריה של {n, plural, one {פעולה אחת} other {# פעולות}}", nature: "קבועה או משתנה · {n, plural, one {פעולה אחת} other {# פעולות}}", note: "הוספת הערה · {n, plural, one {פעולה אחת} other {# פעולות}}", delete: "למחוק {n, plural, one {פעולה אחת} other {# פעולות}}?" },
   target: "ערך חדש",
   choose: "בחרו קטגוריה…",
   natures: { fixed: "קבועה", variable: "משתנה", none: "לא מוגדר" },
@@ -45,9 +45,9 @@ const bulk = {
   closed: "חודשים סגורים לאימות מחדש",
   closedNone: "אין (סגירת חודש תגיע בשלב הבא)",
   amountsUnchanged: "הסכומים והתאריכים לא משתנים.",
-  deleteCheck: "אישור מחיקה של {n} פעולות",
+  deleteCheck: "אישור מחיקה של {n, plural, one {פעולה אחת} other {# פעולות}}",
   apply: { category: "שינוי הקטגוריה", nature: "החלה", note: "הוספת ההערה", delete: "מחיקה" },
-  done: "{n} פעולות שונו",
+  done: "{n, plural, one {פעולה אחת} other {# פעולות}} שונו",
 };
 
 export const heTransactions = {
@@ -266,8 +266,8 @@ export const heTransactions = {
       reconciliations: { all: "הכול", reconciled: "הותאמו", unreconciled: "לא" },
     },
     groupLabels: { week: "שבוע של {date}", today: "היום", yesterday: "אתמול", unknownDate: "תאריך חיוב לא ידוע", noCategory: "ללא קטגוריה", noMerchant: "ללא בית עסק", all: "כל הפעולות" },
-    operations: "{n} פעולות",
-    shown: "מוצגות {shown} פעולות מתוך {total}",
+    operations: "{n, plural, one {פעולה אחת} other {# פעולות}}",
+    shown: "{shown, plural, one {מוצגת פעולה אחת} other {מוצגות # פעולות}} מתוך {total}",
     byPerspective: { transaction: "מקובצות לפי תאריך רכישה", settlement: "מקובצות לפי תאריך חיוב · רכישות בתשלומים מוחלפות בתשלומים שלהן" },
     loadMore: "הצגת עוד",
     row: {
@@ -276,7 +276,7 @@ export const heTransactions = {
       collapse: "קיפול הקבוצה",
       expand: "פתיחת הקבוצה",
       uncategorised: "ללא קטגוריה",
-      categories: "{n} קטגוריות",
+      categories: "{n, plural, one {קטגוריה אחת} other {# קטגוריות}}",
       refunded: "קיבלה החזר",
       refundOf: "החזר",
       pending: "צפוי",
@@ -290,7 +290,7 @@ export const heTransactions = {
       paidBy: "שולם על ידי {name}",
     },
     empty: { title: "עדיין אין תנועות", body: "הוסיפו הוצאה בכמה שניות; ייבוא דפי חשבון יגיע בשלב הבא.", add: "הוספת הוצאה" },
-    noMatch: { title: "אין תנועה שמתאימה", body: "{n} מסננים פעילים", hiddenIncoming: "כניסות מוסתרות", hiddenNonBudgetary: "פעולות לא תקציביות מוסתרות" },
+    noMatch: { title: "אין תנועה שמתאימה", body: "{n, plural, one {מסנן אחד} other {# מסננים}} פעילים", hiddenIncoming: "כניסות מוסתרות", hiddenNonBudgetary: "פעולות לא תקציביות מוסתרות" },
     error: { title: "לא ניתן היה לטעון את היומן", body: "שום נתון לא שונה. המסננים שלכם נשמרו.", retry: "ניסיון חוזר" },
     selection: { mode: "בחירה", done: "סיום", selected: "{n} נבחרו", selectAll: "בחירת הכול ({n})", clear: "ביטול הבחירה", category: "שינוי קטגוריה", nature: "קבועה / משתנה", note: "הוספת הערה", delete: "מחיקה" },
     bulk,
@@ -378,7 +378,7 @@ export const heTransactions = {
     relative: "יחסית",
     fixed: "קבועה",
     filters: "מסננים",
-    filtersValue: "{n} מסננים",
+    filtersValue: "{n, plural, one {מסנן אחד} other {# מסננים}}",
     noFilter: "ללא מסנן",
     open: "פתיחה",
     copy: "עותק",
@@ -400,7 +400,7 @@ export const heTransactions = {
     merchant: "בית עסק",
     anyMerchant: "הכול",
     select: "תצוגה מקדימה",
-    found: "נמצאו {n} פעולות",
+    found: "נמצאו {n, plural, one {פעולה אחת} other {# פעולות}}",
     none: "אין פעולה שמתאימה",
     limit: "יותר מ־2,000 פעולות: מוצעות רק 2,000 הראשונות; צמצמו את התקופה.",
   },

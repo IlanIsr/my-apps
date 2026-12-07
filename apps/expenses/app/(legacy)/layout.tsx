@@ -82,7 +82,8 @@ export default function RootLayout({
         </Script>
         <AuthProvider>
           <Providers>
-            <AppShell>{children}</AppShell>
+            {/* outside production only: the banner to the new interface (V1) — production stays as it is until the cutover */}
+            <AppShell v1Preview={process.env.VERCEL_ENV !== "production"}>{children}</AppShell>
           </Providers>
         </AuthProvider>
       </body>

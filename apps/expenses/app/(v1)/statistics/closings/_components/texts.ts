@@ -52,6 +52,8 @@ export interface ClosingTexts {
   };
   steps: Record<StepKey, string>;
   stepStates: Record<StepState, string>;
+  /** UI-012: the three groups of the 18 steps. */
+  stepGroups: Record<"preparation" | "confirmation" | "after", string>;
   blocks: Record<BlockKind, string>;
   warnings: Record<WarningKind, (p: { names: string; count: number; percent: number | null }) => string>;
   body: {
@@ -127,6 +129,10 @@ export interface ClosingTexts {
     full: string;
     noStatements: string;
     unverified: string;
+    /** UI-014: the email summary on the closed month's page. */
+    email: string;
+    emailNone: string;
+    emailHistory: string;
     limited: (n: number) => string;
     summary: string;
     reports: string;

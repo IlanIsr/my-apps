@@ -35,7 +35,10 @@ import {
   startClosingAction,
   withdrawAcknowledgementAction,
 } from "../actions";
+import { ScrollRow } from "@repo/ui/scroll-row";
+
 import { PageHeader } from "../../../_ui/PageHeader";
+import { useShellTexts } from "../../../_ui/Shell";
 import { StateBadge } from "./ClosingsList";
 import { useDueJobs, useJobs } from "./jobs";
 import type { ClosingTexts } from "./texts";
@@ -55,6 +58,12 @@ const STATE_TONE: Record<StepState, "neutral" | "success" | "danger" | "warning"
   failed: "danger",
 };
 const DONE: readonly StepState[] = ["done", "auto", "ack"];
+/** The approved workflow's three groups: steps 1–15 prepare, 16 confirms, 17–18 follow the closing. */
+const STEP_GROUPS = [
+  { key: "preparation", from: 0, to: 15 },
+  { key: "confirmation", from: 15, to: 16 },
+  { key: "after", from: 16, to: 18 },
+] as const;
 
 /** Runs the owner's due jobs (report PDF, email) in the background, then refreshes the screen. */
 export { useJobs } from "./jobs";
@@ -176,6 +185,7 @@ function Wizard({
   const { locale } = usePrivacy();
   const first = v.steps.find((s) => s.state === "block" || s.state === "warn" || s.state === "todo")?.key ?? "confirm";
   const [cur, setCur] = useState<StepKey>(first);
+  const shell = useShellTexts();
   const [confirming, setConfirming] = useState(false);
   const steps = v.steps;
   const i = steps.findIndex((s) => s.key === cur);
@@ -254,19 +264,40 @@ function Wizard({
         </div>
       </div>
       <div className="fn-clgrid">
-        <ol className="fn-cl" data-testid="closing-steps">
-          {steps.map((x, j) => (
-            <li key={x.key}>
-              <button type="button" className={`fn-cl__i fn-cl__i--${x.state} ${x.key === cur ? "fn-cl__i--on" : ""}`} onClick={() => setCur(x.key)} aria-current={x.key === cur ? "step" : undefined} data-step={x.key} data-state={x.state}>
-                <span className="fn-cl__n">{DONE.includes(x.state) ? <Check className="ex-ic ex-ic--sm" aria-hidden /> : j + 1}</span>
-                <span className="fn-cl__t">
-                  <b>{t.steps[x.key]}</b>
-                  <span>{t.stepStates[x.state]}</span>
+        {/* UI-012: the 18 steps in their three groups (15 preparation steps, the confirmation, then report and email); on a
+            small screen one scrolling row with scroll buttons, the current step revealed; state by icon and words, not colour */}
+        <div className="fn-clnav" data-testid="closing-steps">
+          <ScrollRow previousLabel={shell?.scroll.previous ?? "‹"} nextLabel={shell?.scroll.next ?? "›"} activeSelector='[aria-current="step"]' revealKey={cur} innerClassName="fn-clgroups">
+            {STEP_GROUPS.map((g) => (
+              <div key={g.key} className="fn-clgroup" role="group" aria-labelledby={`clg-${g.key}`}>
+                <span className="fn-clgroup__t" id={`clg-${g.key}`}>
+                  {t.stepGroups[g.key]}
                 </span>
-              </button>
-            </li>
-          ))}
-        </ol>
+                <ol className="fn-cl" start={g.from + 1}>
+                  {steps.slice(g.from, g.to).map((x, k) => {
+                    const j = g.from + k;
+                    return (
+                      <li key={x.key}>
+                        <button type="button" className={`fn-cl__i fn-cl__i--${x.state} ${x.key === cur ? "fn-cl__i--on" : ""}`} onClick={() => setCur(x.key)} aria-current={x.key === cur ? "step" : undefined} data-step={x.key} data-state={x.state}>
+                          <span className="fn-cl__n" aria-hidden>
+                            {DONE.includes(x.state) ? <Check className="ex-ic ex-ic--sm" /> : x.state === "block" || x.state === "failed" ? <OctagonAlert className="ex-ic ex-ic--sm" /> : x.state === "warn" ? <TriangleAlert className="ex-ic ex-ic--sm" /> : j + 1}
+                          </span>
+                          <span className="fn-cl__t">
+                            <b>
+                              <span className="sr-only">{j + 1}. </span>
+                              {t.steps[x.key]}
+                            </b>
+                            <span>{t.stepStates[x.state]}</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            ))}
+          </ScrollRow>
+        </div>
         <div className="ex-card fn-clmain" data-testid="closing-step" data-step={s.key}>
           <div className="ex-card__head">
             <span className="ex-card__title">
@@ -749,6 +780,26 @@ function ReportsBlock({ v }: { v: ClosingViewData }) {
           </Link>
         </div>
       ))}
+      {/* UI-014: the email at a glance; history, resend and recipient stay on the report page (one delivery system) */}
+      <div className="ov-li" data-testid="closing-email">
+        <span className="ov-li__main">
+          <span className="ov-li__t">
+            <Mail className="ex-ic ex-ic--sm" aria-hidden /> {t.closed.email}
+          </span>
+          <span className="ex-subtle" style={{ fontSize: 12 }}>
+            {v.lastDelivery
+              ? `${t.reports.deliveryStatus[v.lastDelivery.status as keyof typeof t.reports.deliveryStatus] ?? v.lastDelivery.status} · ${v.lastDelivery.address} · ${formatDay(v.lastDelivery.at.slice(0, 10), locale, { today: v.today })}`
+              : v.autoSend
+                ? t.closed.emailNone
+                : t.body.emailOff}
+          </span>
+        </span>
+        {current[0] ? (
+          <Link className="ex-btn ex-btn--ghost ex-btn--sm" href={`/statistics/reports/${v.lastDelivery?.reportId ?? current[0].id}#rep-deliveries`}>
+            {t.closed.emailHistory}
+          </Link>
+        ) : null}
+      </div>
     </div>
   );
 }

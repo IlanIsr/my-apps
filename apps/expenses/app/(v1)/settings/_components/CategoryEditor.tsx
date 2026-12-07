@@ -7,6 +7,8 @@
  * inherit its parent's nature.
  */
 
+import { usePrivacy } from "../../_ui/privacy";
+import { plural } from "@/domain/format";
 import { Info } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -82,6 +84,7 @@ export function CategoryEditor({
   nav: SettingsNavTexts;
   kinds: Record<ChangeKind, ChangeKindTexts>;
 }) {
+  const { locale } = usePrivacy();
   const router = useRouter();
   const toast = useToast();
   const init = {
@@ -112,12 +115,12 @@ export function CategoryEditor({
       const common = { name, fixedVariable: f.nature || null, recurringDefault: f.recur, ...(isSub ? {} : { icon: f.icon }) };
       const r = category ? await updateCategoryAction(category.id, common) : await createCategoryAction({ ...common, kind: f.kind, parentId: f.parentId || null });
       if (!r.ok) return setServerErr(r.error === "conflict" ? t.nameTaken : c.errors[r.error]);
-      toast(category ? t.saved : t.created.replace("{name}", name));
+      toast(category ? t.saved : plural(t.created, { name }, locale));
       router.push("/settings/categories");
     });
   }
 
-  const title = category ? t.editTitle.replace("{name}", category.label) : isSub ? t.newSubTitle : t.newTitle;
+  const title = category ? plural(t.editTitle, { name: category.label }, locale) : isSub ? t.newSubTitle : t.newTitle;
   return (
     <div>
       <StHead page="categories" nav={nav} kinds={kinds} record={category ? (category.parentLabel ? `${category.parentLabel} › ${category.label}` : category.label) : title} title={title} kind="reference" />
@@ -130,7 +133,7 @@ export function CategoryEditor({
             <Field label={t.type} help={t.typeFixed}>
               <div className="ex-input" style={{ background: "var(--surface-sunken)", display: "flex", alignItems: "center" }}>
                 {f.kind === "income" ? t.income : t.expense}
-                {category.parentLabel ? ` · ${t.subOf.replace("{name}", category.parentLabel)}` : ""}
+                {category.parentLabel ? ` · ${plural(t.subOf, { name: category.parentLabel }, locale)}` : ""}
               </div>
             </Field>
           ) : (
@@ -151,7 +154,7 @@ export function CategoryEditor({
                   aria-label={t.level}
                   value={f.parentId}
                   onChange={(v) => setF({ ...f, parentId: v, nature: v ? "" : f.nature || "variable" })}
-                  options={[{ key: "", label: t.topLevel }, ...parentOptions.map((p) => ({ key: p.id, label: t.subOf.replace("{name}", p.label) }))]}
+                  options={[{ key: "", label: t.topLevel }, ...parentOptions.map((p) => ({ key: p.id, label: plural(t.subOf, { name: p.label }, locale) }))]}
                 />
               </Field>
             </>
@@ -204,7 +207,7 @@ export function CategoryEditor({
       {renamed ? (
         <div className="ex-alert ex-alert--info ex-alert--inline" style={{ marginTop: 12 }}>
           <Info className="ex-ic" aria-hidden />
-          <div className="ex-alert__body">{t.renameNote.replace("{n}", String(category.transactions)).replace("{name}", name)}</div>
+          <div className="ex-alert__body">{plural(t.renameNote, { n: category.transactions, name }, locale)}</div>
         </div>
       ) : null}
       <SaveBar dirty={dirty} c={c} onCancel={() => router.push("/settings/categories")} onSave={save} disabled={pending} saveLabel={category ? c.save : c.create} />

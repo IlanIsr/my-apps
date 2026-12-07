@@ -5,6 +5,7 @@ import type { StoresTexts } from "@/app/components/StoresView";
 
 export const appShell = {
   brand: "Expenses",
+  v1: { text: "A new version of Expenses is being prepared: statistics, transactions, commerce and settings.", open: "Open the new version" },
   language: "Language",
   menu: "Menu",
   nav: {

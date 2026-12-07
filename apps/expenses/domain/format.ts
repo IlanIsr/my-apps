@@ -113,3 +113,48 @@ export function formatMonth(month: IsoMonth, locale: Locale): string {
     .format(utcDate(`${month}-01`))
     .replace(BIDI, "");
 }
+
+/**
+ * Fills a UI string's placeholders with counts and names, with plural forms
+ * chosen by the language's rules (I18N-001): `{n}` is the value;
+ * `{n, plural, one {opération} other {opérations}}` picks a branch by
+ * `Intl.PluralRules` (French counts 0 and 1 as singular, English 1 only,
+ * Hebrew has its own `two`), `=0 {…}` matches an exact value first, and `#`
+ * inside a branch is the number. Pure.
+ */
+export function plural(template: string, values: Record<string, number | string>, locale: Locale): string {
+  const rules = new Intl.PluralRules(LOCALE_TAG[locale]);
+  let out = "";
+  let i = 0;
+  while (i < template.length) {
+    const open = template.indexOf("{", i);
+    if (open < 0) {
+      out += template.slice(i);
+      break;
+    }
+    out += template.slice(i, open);
+    // the matching brace (branches nest one level)
+    let depth = 0;
+    let close = open;
+    for (; close < template.length; close++) {
+      if (template[close] === "{") depth++;
+      else if (template[close] === "}" && --depth === 0) break;
+    }
+    const body = template.slice(open + 1, close);
+    const m = /^\s*(\w+)\s*,\s*plural\s*,(.*)$/s.exec(body);
+    if (!m) {
+      const key = body.trim();
+      out += key in values ? String(values[key]) : `{${body}}`;
+    } else {
+      const v = values[m[1]!];
+      const n = typeof v === "number" ? v : Number(v);
+      const branches = new Map<string, string>();
+      // (a branch may hold other placeholders, one level deep: « {name} »)
+      for (const b of m[2]!.matchAll(/(=\d+|zero|one|two|few|many|other)\s*\{((?:[^{}]|\{[^{}]*\})*)\}/g)) branches.set(b[1]!, b[2]!);
+      const branch = branches.get(`=${n}`) ?? branches.get(rules.select(n)) ?? branches.get("other") ?? "";
+      out += plural(branch.replace(/#/g, String(v)), values, locale);
+    }
+    i = close + 1;
+  }
+  return out;
+}

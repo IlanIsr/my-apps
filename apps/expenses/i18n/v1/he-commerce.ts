@@ -119,7 +119,7 @@ export const heCommerce: CommerceTexts = {
       continuousTitle: "סריקת הפריטים",
       hint: "מקמו את הברקוד בתוך המסגרת.",
       noCamera: "המצלמה אינה זמינה: הקלידו את הברקוד.",
-      scanned: "{n} קודים נקראו",
+      scanned: "קודים שנקראו: {n}",
       already: "{code} כבר נקרא",
       done: "סיום",
     },

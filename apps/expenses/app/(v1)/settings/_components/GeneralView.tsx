@@ -8,6 +8,7 @@
  * « Tout réinitialiser » restores the design defaults after confirmation.
  */
 
+import { plural } from "@/domain/format";
 import { ChevronsUpDown, EyeOff, Keyboard, Languages, List, Palette, PencilLine, RotateCcw, Timer } from "lucide-react";
 import { useState, useTransition } from "react";
 
@@ -163,6 +164,7 @@ export function GeneralView({
   const [, start] = useTransition();
   const toast = useToast();
   const privacy = usePrivacy();
+  const { locale } = privacy;
 
   /** Saves one change at once; language and theme reload the page, which the server renders. */
   function save(patch: DeepPartial<Preferences>, message = t.saved) {
@@ -183,10 +185,10 @@ export function GeneralView({
     if (!/^\d+$/.test(v) || n < 1 || n > 365) return setFreshErr({ [k]: t.fresh.range });
     const f = { ...p.freshness, [k]: n };
     if (f.balanceAttentionDays >= f.balanceUnreliableDays) {
-      return setFreshErr({ [k]: t.fresh.orderBal.replace("{a}", String(f.balanceAttentionDays)).replace("{b}", String(f.balanceUnreliableDays)) });
+      return setFreshErr({ [k]: plural(t.fresh.orderBal, { a: f.balanceAttentionDays, b: f.balanceUnreliableDays }, locale) });
     }
     if (f.priceRecentDays >= f.priceVerifyDays) {
-      return setFreshErr({ [k]: t.fresh.orderPrice.replace("{a}", String(f.priceRecentDays)).replace("{b}", String(f.priceVerifyDays)) });
+      return setFreshErr({ [k]: plural(t.fresh.orderPrice, { a: f.priceRecentDays, b: f.priceVerifyDays }, locale) });
     }
     setFreshErr({});
     save({ freshness: f });
@@ -405,7 +407,7 @@ export function GeneralView({
             </Field>
             <div className="ex-row" style={{ gap: 8 }}>
               <span className="ex-subtle" style={{ flex: 1, fontSize: 13 }}>
-                {t.sections.remembered.replace("{n}", String(remembered))}
+                {plural(t.sections.remembered, { n: remembered }, locale)}
               </span>
               <Button variant="secondary" size="sm" disabled={remembered === 0} onClick={() => reset(["sections"], t.sections.resetDone)}>
                 {t.sections.reset}

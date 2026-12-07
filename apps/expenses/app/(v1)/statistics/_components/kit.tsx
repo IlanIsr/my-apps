@@ -27,6 +27,7 @@ import { Button, Segmented, Select, TextInput } from "../../_ui/controls";
 import { Badge } from "../../_ui/feedback";
 import { Amount, Percent, usePrivacy } from "../../_ui/privacy";
 import { useClosingTexts } from "../../_ui/closing-texts";
+import { SubNav } from "../../_ui/SubNav";
 import { useStatsTexts } from "../../_ui/stats-texts";
 import { rememberStatsAction } from "../actions";
 
@@ -56,7 +57,7 @@ export function StatsTabs() {
   const q = keep.toString() ? `?${keep.toString()}` : "";
   return (
     <div className="ov-pagehead">
-      <nav className="ex-subtabs" aria-label={t.tabs.label} style={{ overflowX: "auto" }}>
+      <SubNav label={t.tabs.label}>
         {TABS.map((x) => {
           const active = x.href === "/statistics" ? path === "/statistics" : path.startsWith(x.href);
           return (
@@ -69,7 +70,7 @@ export function StatsTabs() {
         <Link href="/statistics/closings" className="ex-subtab" aria-current={path.startsWith("/statistics/closings") || path.startsWith("/statistics/reports") ? "page" : undefined} data-testid="tab-closings">
           <Lock className="ex-ic ex-ic--sm" aria-hidden /> {closing.list.title}
         </Link>
-      </nav>
+      </SubNav>
     </div>
   );
 }

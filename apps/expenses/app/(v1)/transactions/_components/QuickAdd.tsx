@@ -10,6 +10,7 @@
  * builder as the server validates the form (`domain/entry.ts`).
  */
 
+import { plural } from "@/domain/format";
 import { ChevronDown, Coins, Fuel, List, Plus, Split, Star, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -41,7 +42,7 @@ import { QUICK_ADD_EVENT } from "../../_ui/Shell";
 import { Button, Checkbox, Chips, Combo, Field, Segmented, Select, TextInput } from "../../_ui/controls";
 import { Alert, Badge } from "../../_ui/feedback";
 import { CategoryIcon } from "../../_ui/icons";
-import { Amount } from "../../_ui/privacy";
+import { Amount, usePrivacy } from "../../_ui/privacy";
 import { useToast } from "../../_ui/Toast";
 import { type EntryOptions, createEntryAction, entryOptionsAction, updateEntryAction } from "../actions";
 
@@ -194,6 +195,7 @@ function contextOf(o: EntryOptions, d: EntryDraft): EntryContext {
 }
 
 export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
+  const { locale } = usePrivacy();
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -267,7 +269,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
         { value: "cash", label: c.payments.cash },
         { value: "cibus", label: c.payments.cibus },
         ...opts.methods.map((m) => ({ value: `pm:${m.id}`, label: m.name })),
-        ...opts.accounts.filter((a) => a.type !== "cash" && a.type !== "cibus").map((a) => ({ value: `bank:${a.id}`, label: t.advanced.debitFrom.replace("{account}", a.name) })),
+        ...opts.accounts.filter((a) => a.type !== "cash" && a.type !== "cibus").map((a) => ({ value: `bank:${a.id}`, label: plural(t.advanced.debitFrom, { account: a.name }, locale) })),
       ]
     : [];
   /** The envelope funding a category (or its parent) by default. */
@@ -371,7 +373,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
   const merchantFields =
     d && opts ? (
       <>
-        <Field label={t.fields.merchant} optional={c.optional} help={!d.merchantId && merchantText.trim() ? t.fields.newMerchant.replace("{name}", merchantText.trim()) : undefined}>
+        <Field label={t.fields.merchant} optional={c.optional} help={!d.merchantId && merchantText.trim() ? plural(t.fields.newMerchant, { name: merchantText.trim() }, locale) : undefined}>
           <Combo
             aria-label={t.fields.merchant}
             value={merchantText}
@@ -608,7 +610,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
                       </b>
                     </span>
                   ))}
-                  {built.transaction.settlements.length > 12 ? <span>{t.fields.more.replace("{n}", String(built.transaction.settlements.length - 12))}</span> : null}
+                  {built.transaction.settlements.length > 12 ? <span>{plural(t.fields.more, { n: built.transaction.settlements.length - 12 }, locale)}</span> : null}
                 </div>
               </div>
             ) : null}
@@ -759,7 +761,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
     if (!folds) return k === "adjust" ? null : notes;
     const s = built?.transaction.settlements[0];
     const summary = [
-      k === "thirdparty" ? t.advanced.summaryNoDebit : card?.debitType === "deferred" && s?.date ? t.advanced.summaryDeferred.replace("{date}", s.date) : k === "income" ? null : t.advanced.summaryImmediate,
+      k === "thirdparty" ? t.advanced.summaryNoDebit : card?.debitType === "deferred" && s?.date ? plural(t.advanced.summaryDeferred, { date: s.date }, locale) : k === "income" ? null : t.advanced.summaryImmediate,
       d.fixedVariable === "fixed" ? t.advanced.fixed.toLowerCase() : t.advanced.variable.toLowerCase(),
       d.recurring || recurrence ? t.advanced.summaryRecurring : null,
     ]
@@ -776,7 +778,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
         {adv ? (
           <div className="en-adv cm-wide en-grid">
             {(k === "expense" || k === "refund") && s ? (
-              <Field label={t.advanced.debitDate} help={card?.debitType === "deferred" && !d.settlementDate ? t.advanced.computed.replace("{day}", String(card.debitDay)) : undefined}>
+              <Field label={t.advanced.debitDate} help={card?.debitType === "deferred" && !d.settlementDate ? plural(t.advanced.computed, { day: card.debitDay ?? "" }, locale) : undefined}>
                 <div className="ex-row" style={{ gap: 6 }}>
                   <div style={{ width: 170 }}>
                     <TextInput type="date" value={d.settlementDate ?? s.date ?? ""} onChange={(v) => set({ settlementDate: v || null })} aria-label={t.advanced.debitDate} />
@@ -870,7 +872,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
           <div className="en-eff__b">
             {d.envelopeId && opts ? (
               <div className="en-eff__r">
-                <span>{t.advanced.envelopeEffect.replace("{name}", opts.envelopes.find((e) => e.id === d.envelopeId)?.name ?? "")}</span>
+                <span>{plural(t.advanced.envelopeEffect, { name: opts.envelopes.find((e) => e.id === d.envelopeId)?.name ?? "" }, locale)}</span>
                 <b>{k === "refund" ? "+" : "−"}</b>
               </div>
             ) : null}
@@ -966,7 +968,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
           </Dropdown.Popover>
         </Dropdown>
       </div>
-      {favName ? <Alert severity="info">{t.favoriteBanner.replace("{name}", favName) + (d.amount ? "" : ` · ${t.favoriteBannerAmount}`)}</Alert> : null}
+      {favName ? <Alert severity="info">{plural(t.favoriteBanner, { name: favName }, locale) + (d.amount ? "" : ` · ${t.favoriteBannerAmount}`)}</Alert> : null}
       {k === "loan_pay" ? null : (
         <div className="ex-field">
           <div className={`ex-amount-input en-amount ${err("amount") ? "ex-input--invalid" : ""}`}>

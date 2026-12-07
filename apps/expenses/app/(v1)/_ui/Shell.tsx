@@ -34,6 +34,8 @@ export interface ShellTexts {
   mainNav: string;
   /** Status text while a page is being prepared (loading states). */
   loading: string;
+  /** Scroll buttons of a row wider than the screen (sub-navigation, closing steps). */
+  scroll: { previous: string; next: string };
   notYet: { title: string; body: string };
   privacy: {
     hide: string;

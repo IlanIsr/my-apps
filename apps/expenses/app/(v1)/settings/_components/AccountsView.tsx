@@ -14,7 +14,7 @@ import { Archive, ArchiveRestore, CreditCard, EyeOff, History, Info, Landmark, P
 import { useState } from "react";
 
 import { isDebitDay } from "@/domain/cards";
-import { formatMonth } from "@/domain/format";
+import { formatMonth, plural } from "@/domain/format";
 
 import {
   archiveAccountAction,
@@ -140,7 +140,6 @@ export interface AccountsTexts {
   methodReactivated: string;
 }
 
-const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ""));
 const current = (c: CardItem) => c.versions.at(-1);
 
 type AccountForm = { name: string; institution: string; type: AccountType; number: string; liquid: boolean };
@@ -183,7 +182,7 @@ export function AccountsView({
   const shownAccounts = accounts.filter((a) => showArchived || !a.archived);
   const shownCards = cards.filter((x) => showArchived || !x.archived);
   const shownMethods = methods.filter((m) => showArchived || !m.archived);
-  const debitLabel = (v: CardItem["versions"][number] | undefined) => (!v || v.debitType === "immediate" ? t.immediate : fill(t.deferredOn, { day: v.debitDay ?? "" }));
+  const debitLabel = (v: CardItem["versions"][number] | undefined) => (!v || v.debitType === "immediate" ? t.immediate : plural(t.deferredOn, { day: v.debitDay ?? "" }, locale));
 
   const payments = [
     { key: "cash", label: t.cash },
@@ -268,7 +267,7 @@ export function AccountsView({
           const input = { name: f.name.trim(), institution: f.institution.trim() || null, type: f.type, numberLast4: f.number || null, liquid: f.liquid };
           const r = dlg.id ? await updateAccountAction(dlg.id, input) : await createAccountAction(input);
           if (!r.ok) return setError(c.errors[r.error]);
-          toast(dlg.id ? T.saved : fill(T.created, { name: input.name }));
+          toast(dlg.id ? T.saved : plural(T.created, { name: input.name }, locale));
           setDlg(null);
         }}
       >
@@ -339,7 +338,7 @@ export function AccountsView({
           if (!existing) {
             const r = await createCardAction({ accountId: f.accountId, name: f.name.trim(), last4: f.last4, config, effectiveFrom: from });
             if (!r.ok) return setError(c.errors[r.error]);
-            toast(fill(T.created, { name: f.name.trim() }));
+            toast(plural(T.created, { name: f.name.trim() }, locale));
             return setDlg(null);
           }
           const r = await updateCardAction(existing.id, { name: f.name.trim(), last4: f.last4, accountId: f.accountId });
@@ -348,7 +347,7 @@ export function AccountsView({
             const r2 = await changeCardConfigAction(existing.id, config, from);
             if (!r2.ok) return setError(c.errors[r2.error]);
             if (r2.data.affectedPastMonths.length) {
-              toast(fill(T.retroactive, { months: r2.data.affectedPastMonths.map((m) => formatMonth(m, locale)).join(", ") }));
+              toast(plural(T.retroactive, { months: r2.data.affectedPastMonths.map((m) => formatMonth(m, locale)).join(", ") }, locale));
               return setDlg(null);
             }
           }
@@ -445,7 +444,7 @@ export function AccountsView({
           if (nameErr || !f.accountId) return;
           const r = await createPaymentMethodAction({ name, accountId: f.accountId });
           if (!r.ok) return setError(c.errors[r.error]);
-          toast(fill(T.created, { name }));
+          toast(plural(T.created, { name }, locale));
           setDlg(null);
         }}
       >
@@ -470,16 +469,16 @@ export function AccountsView({
       <ConfirmDialog
         isOpen
         onClose={() => setDlg(null)}
-        title={fill(T.title, { name: a.name })}
+        title={plural(T.title, { name: a.name }, locale)}
         cancelLabel={c.cancel}
         confirmLabel={c.archive}
         confirmDisabled={linked.length > 0 || pending}
         error={error}
         impact={[
           { label: <><ReceiptText className={ic} aria-hidden /> {T.tx}</>, to: T.txValue },
-          ...(linked.length ? [{ label: <><CreditCard className={ic} aria-hidden /> {T.cards}</>, note: <Badge tone="danger">{fill(T.cardsValue, { names: linked.map((x) => x.name).join(", ") })}</Badge> }] : []),
+          ...(linked.length ? [{ label: <><CreditCard className={ic} aria-hidden /> {T.cards}</>, note: <Badge tone="danger">{plural(T.cardsValue, { names: linked.map((x) => x.name).join(", ") }, locale)}</Badge> }] : []),
         ]}
-        onConfirm={() => toggleArchive("account", a.id, true, fill(T.done, { name: a.name }))}
+        onConfirm={() => toggleArchive("account", a.id, true, plural(T.done, { name: a.name }, locale))}
       >
         <p className="ex-subtle" style={{ fontSize: 13, margin: 0 }}>
           {T.note}
@@ -493,7 +492,7 @@ export function AccountsView({
       <ConfirmDialog
         isOpen
         onClose={() => setDlg(null)}
-        title={fill(T.title, { name: x.name })}
+        title={plural(T.title, { name: x.name }, locale)}
         cancelLabel={c.cancel}
         confirmLabel={c.archive}
         error={error}
@@ -543,7 +542,7 @@ export function AccountsView({
         </Toggle>
       </div>
       <div className="ex-stack" style={{ gap: "var(--space-3)" }}>
-        <Section id="set:a-acc" title={t.accounts.title} icon={Landmark} summary={fill(t.accounts.summary, { n: shownAccounts.length })} flush>
+        <Section id="set:a-acc" title={t.accounts.title} icon={Landmark} summary={plural(t.accounts.summary, { n: shownAccounts.length }, locale)} flush>
           <div className="ov-tablewrap">
             <table className="ex-table cm-table">
               <thead>
@@ -588,7 +587,7 @@ export function AccountsView({
                         <div className="ex-row" style={{ gap: 2, justifyContent: "flex-end" }}>
                           {tool(c.edit, <Pencil className={ic} />, () => openAccount(a))}
                           {a.archived
-                            ? restore(() => toggleArchive("account", a.id, false, fill(t.archiveAccount.reactivated, { name: a.name })))
+                            ? restore(() => toggleArchive("account", a.id, false, plural(t.archiveAccount.reactivated, { name: a.name }, locale)))
                             : tool(c.archive, <Archive className={ic} />, () => {
                                 setError(null);
                                 setDlg({ k: "archAccount", id: a.id });
@@ -603,7 +602,7 @@ export function AccountsView({
           </div>
         </Section>
 
-        <Section id="set:a-card" title={t.cards.title} icon={CreditCard} summary={fill(t.cards.summary, { n: shownCards.length })} flush>
+        <Section id="set:a-card" title={t.cards.title} icon={CreditCard} summary={plural(t.cards.summary, { n: shownCards.length }, locale)} flush>
           <div className="ov-tablewrap">
             <table className="ex-table cm-table">
               <thead>
@@ -648,7 +647,7 @@ export function AccountsView({
                           {debitLabel(v)}
                           {x.versions.length > 1 && v ? (
                             <div className="st-meta">
-                              <History className={ic} aria-hidden /> {fill(t.cards.since, { month: formatMonth(v.effectiveMonth, locale) })}
+                              <History className={ic} aria-hidden /> {plural(t.cards.since, { month: formatMonth(v.effectiveMonth, locale) }, locale)}
                             </div>
                           ) : null}
                         </td>
@@ -676,7 +675,7 @@ export function AccountsView({
           </div>
         </Section>
 
-        <Section id="set:a-pay" title={t.methods.title} icon={Wallet} summary={fill(t.methods.summary, { n: payments.length })} flush>
+        <Section id="set:a-pay" title={t.methods.title} icon={Wallet} summary={plural(t.methods.summary, { n: payments.length }, locale)} flush>
           <div className="ov-tablewrap">
             <table className="ex-table cm-table">
               <thead>

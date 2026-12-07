@@ -8,6 +8,8 @@
  * only).
  */
 
+import { usePrivacy } from "../../_ui/privacy";
+import { plural } from "@/domain/format";
 import { Info, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -86,6 +88,7 @@ export function MerchantEditor({
   nav: SettingsNavTexts;
   kinds: Record<ChangeKind, ChangeKindTexts>;
 }) {
+  const { locale } = usePrivacy();
   const router = useRouter();
   const toast = useToast();
   const init = {
@@ -127,12 +130,12 @@ export function MerchantEditor({
       if (!r.ok) {
         return setErr({ form: r.error === "conflict" ? t.nameTaken : c.errors[r.error] });
       }
-      toast(merchant ? t.saved : t.created.replace("{name}", name));
+      toast(merchant ? t.saved : plural(t.created, { name }, locale));
       router.push("/settings/merchants");
     });
   }
 
-  const title = merchant ? t.editTitle.replace("{name}", merchant.name) : t.newTitle;
+  const title = merchant ? plural(t.editTitle, { name: merchant.name }, locale) : t.newTitle;
   return (
     <div>
       <StHead page="merchants" nav={nav} kinds={kinds} record={merchant?.name ?? t.newTitle} title={title} kind="reference" />
@@ -169,7 +172,7 @@ export function MerchantEditor({
                         variant="ghost"
                         size="sm"
                         iconOnly
-                        label={t.removeAlias.replace("{alias}", a)}
+                        label={plural(t.removeAlias, { alias: a }, locale)}
                         icon={<X className="ex-ic ex-ic--sm" />}
                         onClick={() => setF({ ...f, aliases: f.aliases.filter((x) => x !== a) })}
                       />
@@ -194,7 +197,7 @@ export function MerchantEditor({
       {renamed ? (
         <div className="ex-alert ex-alert--info ex-alert--inline" style={{ marginTop: 12 }}>
           <Info className="ex-ic" aria-hidden />
-          <div className="ex-alert__body">{t.renameNote.replace("{n}", String(merchant.transactions)).replace("{name}", name)}</div>
+          <div className="ex-alert__body">{plural(t.renameNote, { n: merchant.transactions, name }, locale)}</div>
         </div>
       ) : null}
       {err.form ? (
@@ -223,6 +226,7 @@ export function StoreEditor({
   nav: SettingsNavTexts;
   kinds: Record<ChangeKind, ChangeKindTexts>;
 }) {
+  const { locale } = usePrivacy();
   const router = useRouter();
   const toast = useToast();
   const init = { name: store?.name ?? "", kind: store?.kind ?? (merchant.online ? "online" : "physical"), address: store?.address ?? "" } as const;
@@ -255,7 +259,7 @@ export function StoreEditor({
     });
   }
 
-  const title = store ? t.editTitle.replace("{name}", `${merchant.name} · ${store.name}`) : t.newTitle.replace("{merchant}", merchant.name);
+  const title = store ? plural(t.editTitle, { name: `${merchant.name} · ${store.name}` }, locale) : plural(t.newTitle, { merchant: merchant.name }, locale);
   return (
     <div>
       <StHead page="merchants" nav={nav} kinds={kinds} record={store ? `${merchant.name} · ${store.name}` : title} title={title} kind="reference" />

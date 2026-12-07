@@ -166,3 +166,27 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .cm-tr > td:last-child { padding-inline-end: var(--space-6); }
 .ex-app .cm-tr > td:last-child::after { content: "›"; position: absolute; inset-inline-end: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--ink-subtle); font-size: 16px; }
 [dir="rtl"] .ex-app .cm-tr > td:last-child::after, .ex-app[dir="rtl"] .cm-tr > td:last-child::after { content: "‹"; }
+
+/* UI-009 — sub-navigation: the current page is marked whichever attribute carries it (the closings tab had only aria-current). */
+.ex-app .ex-subtab[aria-current="page"] { background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; }
+.ex-app .ex-subnav .ex-subtabs { overflow: visible; }
+.ex-app .ex-subnav .scroll-row__btn { color: var(--ink-muted); }
+
+/* UI-012 — closing steps: three labelled groups; a column beside the step on desktop, one scrolling row on a phone
+   (scroll buttons, current step revealed, names kept for assistive technology). */
+.ex-app .fn-clnav .fn-clgroups { width: 100%; flex-direction: column; align-items: stretch; gap: var(--space-3); }
+.ex-app .fn-clgroup { display: flex; flex-direction: column; gap: 2px; }
+.ex-app .fn-clgroup__t { font-size: 11px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-subtle); padding-inline: 8px; }
+.ex-app .fn-clgroup + .fn-clgroup { border-top: 1px solid var(--border); padding-top: var(--space-2); }
+.ex-app .fn-cl__i--block .fn-cl__n .ex-ic, .ex-app .fn-cl__i--failed .fn-cl__n .ex-ic { color: var(--danger); }
+.ex-app .fn-cl__i--warn .fn-cl__n .ex-ic { color: var(--warning); }
+.ex-app .fn-cl__i:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 1px; }
+@media (max-width: 719px) {
+  .ex-app .fn-clnav .fn-clgroups { width: max-content; flex-direction: row; align-items: center; gap: var(--space-2); }
+  .ex-app .fn-clgroup { flex-direction: row; align-items: center; gap: 4px; }
+  .ex-app .fn-clgroup + .fn-clgroup { border-top: 0; padding-top: 0; border-inline-start: 1px solid var(--border); padding-inline-start: var(--space-2); }
+  .ex-app .fn-clgroup__t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ex-app .ex-root .fn-cl { overflow: visible; }
+  .ex-app .ex-root .fn-cl__i .fn-cl__t { display: flex; position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ex-app .fn-cl__i--on { border-width: 2px; }
+}

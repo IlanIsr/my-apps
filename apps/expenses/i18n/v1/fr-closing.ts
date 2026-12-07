@@ -75,6 +75,7 @@ export const frClosing = {
     report: "Générer le rapport mensuel",
     email: "Envoyer le rapport par e-mail",
   },
+  stepGroups: { preparation: "Préparation (étapes 1 à 15)", confirmation: "Confirmation", after: "Après la clôture" },
   stepStates: { done: "Fait", auto: "Rien à faire", block: "Bloquant", warn: "À traiter ou acquitter", ack: "Acquitté", todo: "À revoir", opt: "Facultatif", after: "Après confirmation", off: "Désactivé", failed: "Échec" },
   blocks: {
     "missing-statement": "Un relevé requis manque pour une partie du mois.",
@@ -172,6 +173,9 @@ export const frClosing = {
   },
   closed: {
     full: "Le mois est clôturé et entièrement rapproché.",
+    email: "E-mail du rapport",
+    emailNone: "Aucun envoi pour cette version",
+    emailHistory: "Envois et renvoi",
     noStatements: "Le mois est clôturé. Aucun relevé n’était requis : rien n’a été importé ni rapproché, et les soldes non déclarés restent inconnus.",
     unverified: "Le mois est clôturé, mais l’obligation de relevé de certaines sources n’est pas déterminée.",
     limited: (n) => `Clôture valide, avec ${n} information${s(n)} manquante${s(n)} acquittée${s(n)} explicitement. Elle${s(n)} figure${n > 1 ? "nt" : ""} dans le rapport.`,

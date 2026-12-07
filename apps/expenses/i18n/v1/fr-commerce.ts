@@ -119,7 +119,7 @@ export const frCommerce: CommerceTexts = {
       continuousTitle: "Scanner les articles",
       hint: "Placez le code-barres dans le cadre.",
       noCamera: "Caméra indisponible : saisissez le code-barres à la main.",
-      scanned: "{n} code(s) lu(s)",
+      scanned: "Codes lus : {n}",
       already: "{code} déjà lu",
       done: "Terminé",
     },

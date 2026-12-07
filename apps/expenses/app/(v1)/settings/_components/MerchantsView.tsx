@@ -9,6 +9,7 @@
  * and asks for an explicit confirmation.
  */
 
+import { plural } from "@/domain/format";
 import {
   Archive,
   ArchiveRestore,
@@ -43,7 +44,7 @@ import {
 } from "../../actions";
 import { Checkbox, Field, Select, Toggle, Button } from "../../_ui/controls";
 import { Badge, ConfirmDialog, useAction } from "../../_ui/feedback";
-import { Amount } from "../../_ui/privacy";
+import { Amount, usePrivacy } from "../../_ui/privacy";
 import { Section } from "../../_ui/Section";
 import { useToast } from "../../_ui/Toast";
 import type { CommonTexts } from "./common";
@@ -109,7 +110,6 @@ type Dialog =
   | { k: "march"; id: string }
   | { k: "starch"; id: string };
 
-const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k: string) => String(v[k] ?? ""));
 
 export function MerchantsView({
   items,
@@ -126,6 +126,7 @@ export function MerchantsView({
   nav: SettingsNavTexts;
   kinds: Record<ChangeKind, ChangeKindTexts>;
 }) {
+  const { locale } = usePrivacy();
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [dlg, setDlg] = useState<Dialog | null>(null);
@@ -176,7 +177,7 @@ export function MerchantsView({
   function reactivate(kind: "merchant" | "store", id: string) {
     start(async () => {
       const r = kind === "merchant" ? await archiveMerchantAction(id, false) : await archiveStoreAction(id, false);
-      toast(r.ok ? (kind === "merchant" ? fill(t.archiveMerchant.reactivated, { name: merchantOf.get(id)?.name ?? "" }) : t.archiveStore.reactivated) : c.errors[r.error]);
+      toast(r.ok ? (kind === "merchant" ? plural(t.archiveMerchant.reactivated, { name: merchantOf.get(id)?.name ?? "" }, locale) : t.archiveStore.reactivated) : c.errors[r.error]);
     });
   }
 
@@ -192,10 +193,10 @@ export function MerchantsView({
           <div className="ex-row" style={{ gap: 6, flexWrap: "wrap" }}>
             <span dir="auto">{s.name}</span>
             {s.kind === "online" ? <Badge tone="info">{t.online}</Badge> : null}
-            {s.archived ? <Badge tone="outline" icon={<Archive className={ic} />}>{into ? fill(t.mergedInto, { name: into.name }) : t.archivedBadge}</Badge> : null}
+            {s.archived ? <Badge tone="outline" icon={<Archive className={ic} />}>{into ? plural(t.mergedInto, { name: into.name }, locale) : t.archivedBadge}</Badge> : null}
           </div>
           <div className="st-meta">
-            <span dir="auto">{s.address || t.noAddress}</span> · {s.transactions ? fill(t.transactions, { n: s.transactions }) : t.noTransactions}
+            <span dir="auto">{s.address || t.noAddress}</span> · {s.transactions ? plural(t.transactions, { n: s.transactions }, locale) : t.noTransactions}
           </div>
         </div>
         <div className="st-trow__tools">
@@ -232,11 +233,11 @@ export function MerchantsView({
               {m.name}
             </b>
             {m.online ? <Badge tone="info">{t.online}</Badge> : null}
-            {m.archived ? <Badge tone="outline" icon={<Archive className={ic} />}>{into ? fill(t.mergedInto, { name: into.name }) : t.archivedBadge}</Badge> : null}
+            {m.archived ? <Badge tone="outline" icon={<Archive className={ic} />}>{into ? plural(t.mergedInto, { name: into.name }, locale) : t.archivedBadge}</Badge> : null}
           </div>
           <div className="st-meta">
-            {fill(t.meta, { kind: t.kinds[m.kind] ?? m.kind, category: m.categoryLabel ?? t.noCategory, aliases: m.aliases.length })} ·{" "}
-            {m.transactions ? fill(t.transactions, { n: m.transactions }) : t.noTransactions}
+            {plural(t.meta, { kind: t.kinds[m.kind] ?? m.kind, category: m.categoryLabel ?? t.noCategory, aliases: m.aliases.length }, locale)} ·{" "}
+            {m.transactions ? plural(t.transactions, { n: m.transactions }, locale) : t.noTransactions}
           </div>
         </div>
         <div className="st-trow__tools">
@@ -273,15 +274,15 @@ export function MerchantsView({
       <ConfirmDialog
         isOpen
         onClose={() => setDlg(null)}
-        title={fill(T.title, { name: src.name })}
+        title={plural(T.title, { name: src.name }, locale)}
         cancelLabel={c.cancel}
         confirmLabel={c.merge}
         danger
         error={error}
         confirmDisabled={!dst || !dlg.ok || !preview}
-        onConfirm={() => run(mergeMerchantsAction(src.id, dlg.to, preview!), fill(T.done, { tx: preview!.transactions, stores: preview!.stores ?? 0 }))}
+        onConfirm={() => run(mergeMerchantsAction(src.id, dlg.to, preview!), plural(T.done, { tx: preview!.transactions, stores: preview!.stores ?? 0 }, locale))}
       >
-        <Field label={T.target} help={fill(T.help, { name: src.name })}>
+        <Field label={T.target} help={plural(T.help, { name: src.name }, locale)}>
           <Select
             aria-label={T.target}
             value={dlg.to}
@@ -297,7 +298,7 @@ export function MerchantsView({
                 <ReceiptText className={ic} aria-hidden />
                 <span>{T.tx}</span>
                 <b>
-                  {preview.transactions} · <Amount value={preview.transactionsTotal} t={c.figures} /> · {fill(T.txValue, { name: dst.name })}
+                  {preview.transactions} · <Amount value={preview.transactionsTotal} t={c.figures} /> · {plural(T.txValue, { name: dst.name }, locale)}
                 </b>
               </div>
               <div className="ex-impact__row">
@@ -305,13 +306,13 @@ export function MerchantsView({
                 <span>{T.stores}</span>
                 <b>
                   {preview.stores ?? 0}
-                  {clash.length ? ` · ${fill(T.storesRenamed, { n: clash.length, names: clash.map((s) => s.name).join(", ") })}` : ""}
+                  {clash.length ? ` · ${plural(T.storesRenamed, { n: clash.length, names: clash.map((s) => s.name).join(", ") }, locale)}` : ""}
                 </b>
               </div>
               <div className="ex-impact__row">
                 <Tags className={ic} aria-hidden />
                 <span>{T.aliases}</span>
-                <b>{fill(T.aliasesValue, { n: preview.aliases ?? 0, name: src.name.toUpperCase(), target: dst.name })}</b>
+                <b>{plural(T.aliasesValue, { n: preview.aliases ?? 0, name: src.name.toUpperCase(), target: dst.name }, locale)}</b>
               </div>
               <div className="ex-impact__row">
                 <Lock className={ic} aria-hidden />
@@ -320,7 +321,7 @@ export function MerchantsView({
               </div>
             </div>
             <Checkbox checked={dlg.ok} onChange={(v) => setDlg({ ...dlg, ok: v })}>
-              {fill(T.check, { a: src.name, b: dst.name })}
+              {plural(T.check, { a: src.name, b: dst.name }, locale)}
             </Checkbox>
           </>
         ) : null}
@@ -334,13 +335,13 @@ export function MerchantsView({
       <ConfirmDialog
         isOpen
         onClose={() => setDlg(null)}
-        title={fill(T.title, { name: sName(src.id) })}
+        title={plural(T.title, { name: sName(src.id) }, locale)}
         cancelLabel={c.cancel}
         confirmLabel={c.merge}
         danger
         error={error}
         confirmDisabled={!dst || !dlg.ok || !preview}
-        onConfirm={() => run(mergeStoresAction(src.id, dlg.to, preview!), fill(T.done, { tx: preview!.transactions }))}
+        onConfirm={() => run(mergeStoresAction(src.id, dlg.to, preview!), plural(T.done, { tx: preview!.transactions }, locale))}
       >
         <Field label={T.target} help={T.help}>
           <Select
@@ -358,7 +359,7 @@ export function MerchantsView({
                 <ReceiptText className={ic} aria-hidden />
                 <span>{T.tx}</span>
                 <b>
-                  {preview.transactions} · <Amount value={preview.transactionsTotal} t={c.figures} /> · {fill(T.txValue, { name: dst.name })}
+                  {preview.transactions} · <Amount value={preview.transactionsTotal} t={c.figures} /> · {plural(T.txValue, { name: dst.name }, locale)}
                 </b>
               </div>
               <div className="ex-impact__row">
@@ -368,7 +369,7 @@ export function MerchantsView({
               </div>
             </div>
             <Checkbox checked={dlg.ok} onChange={(v) => setDlg({ ...dlg, ok: v })}>
-              {fill(T.check, { a: src.name, b: dst.name })}
+              {plural(T.check, { a: src.name, b: dst.name }, locale)}
             </Checkbox>
           </>
         ) : null}
@@ -383,12 +384,12 @@ export function MerchantsView({
       <ConfirmDialog
         isOpen
         onClose={() => setDlg(null)}
-        title={fill(T.title, { name: sName(s.id) })}
+        title={plural(T.title, { name: sName(s.id) }, locale)}
         cancelLabel={c.cancel}
         confirmLabel={T.confirm}
         error={error}
         confirmDisabled={!to || !dlg.ok || clash || !preview}
-        onConfirm={() => run(moveStoreAction(s.id, dlg.to, preview!), fill(T.done, { name: to!.name }))}
+        onConfirm={() => run(moveStoreAction(s.id, dlg.to, preview!), plural(T.done, { name: to!.name }, locale))}
       >
         <Field label={T.target}>
           <Select
@@ -405,20 +406,20 @@ export function MerchantsView({
                 <ReceiptText className={ic} aria-hidden />
                 <span>{T.tx}</span>
                 <b>
-                  {preview.transactions} · <Amount value={preview.transactionsTotal} t={c.figures} /> · {fill(T.txValue, { from: s.merchant.name, to: to.name })}
+                  {preview.transactions} · <Amount value={preview.transactionsTotal} t={c.figures} /> · {plural(T.txValue, { from: s.merchant.name, to: to.name }, locale)}
                 </b>
               </div>
               {clash ? (
                 <div className="ex-impact__row" style={{ color: "var(--danger-fg, var(--danger))" }}>
                   <TriangleAlert className={ic} aria-hidden />
                   <span>{T.clash}</span>
-                  <b>{fill(T.clashValue, { merchant: to.name, name: s.name })}</b>
+                  <b>{plural(T.clashValue, { merchant: to.name, name: s.name }, locale)}</b>
                 </div>
               ) : null}
             </div>
             {clash ? null : (
               <Checkbox checked={dlg.ok} onChange={(v) => setDlg({ ...dlg, ok: v })}>
-                {fill(T.check, { name: to.name })}
+                {plural(T.check, { name: to.name }, locale)}
               </Checkbox>
             )}
           </>
@@ -432,16 +433,16 @@ export function MerchantsView({
       <ConfirmDialog
         isOpen
         onClose={() => setDlg(null)}
-        title={fill(T.title, { name: m.name })}
+        title={plural(T.title, { name: m.name }, locale)}
         cancelLabel={c.cancel}
         confirmLabel={c.archive}
         error={error}
         impact={[
           { label: <><EyeOff className={ic} aria-hidden /> {T.entry}</>, to: T.entryValue },
-          { label: <><MapPin className={ic} aria-hidden /> {T.stores}</>, to: fill(T.storesValue, { n: m.stores.filter((s) => !s.archived).length }) },
-          { label: <><ReceiptText className={ic} aria-hidden /> {T.tx}</>, to: fill(T.txValue, { n: m.transactions }) },
+          { label: <><MapPin className={ic} aria-hidden /> {T.stores}</>, to: plural(T.storesValue, { n: m.stores.filter((s) => !s.archived).length }, locale) },
+          { label: <><ReceiptText className={ic} aria-hidden /> {T.tx}</>, to: plural(T.txValue, { n: m.transactions }, locale) },
         ]}
-        onConfirm={() => run(archiveMerchantAction(m.id, true), fill(T.done, { name: m.name }))}
+        onConfirm={() => run(archiveMerchantAction(m.id, true), plural(T.done, { name: m.name }, locale))}
       />
     );
   } else if (dlg?.k === "starch") {
@@ -451,13 +452,13 @@ export function MerchantsView({
       <ConfirmDialog
         isOpen
         onClose={() => setDlg(null)}
-        title={fill(T.title, { name: sName(s.id) })}
+        title={plural(T.title, { name: sName(s.id) }, locale)}
         cancelLabel={c.cancel}
         confirmLabel={c.archive}
         error={error}
         impact={[
           { label: <><EyeOff className={ic} aria-hidden /> {T.entry}</>, to: T.entryValue },
-          { label: <><ReceiptText className={ic} aria-hidden /> {T.tx}</>, to: fill(T.txValue, { n: s.transactions }) },
+          { label: <><ReceiptText className={ic} aria-hidden /> {T.tx}</>, to: plural(T.txValue, { n: s.transactions }, locale) },
         ]}
         onConfirm={() => run(archiveStoreAction(s.id, true), T.done)}
       />
@@ -479,7 +480,7 @@ export function MerchantsView({
       />
       {duplicates.length ? (
         <div style={{ marginBottom: "var(--space-3)" }}>
-          <Section id="set:m-dup" title={t.dup.title} icon={Copy} summary={fill(t.dup.summary, { n: duplicates.length })} flush>
+          <Section id="set:m-dup" title={t.dup.title} icon={Copy} summary={plural(t.dup.summary, { n: duplicates.length }, locale)} flush>
             {duplicates.map((x) => {
               const label =
                 x.entity === "merchant"
@@ -534,7 +535,7 @@ export function MerchantsView({
         ) : (
           <div className="ex-empty">
             <div className="ex-empty__title">{items.length ? t.noResults : t.empty}</div>
-            {items.length ? <div className="ex-empty__text">{fill(t.noResultsBody, { q: query })}</div> : null}
+            {items.length ? <div className="ex-empty__text">{plural(t.noResultsBody, { q: query }, locale)}</div> : null}
           </div>
         )}
       </div>

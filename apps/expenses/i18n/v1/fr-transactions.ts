@@ -20,7 +20,7 @@ const kinds = {
 const keep = { amount: "Montant", category: "Catégorie", merchant: "Commerçant et magasin", payment: "Moyen de paiement", accounts: "Comptes", counterparty: "Personne / payeur", nature: "Nature et récurrence", envelope: "Enveloppe", note: "Note" };
 
 const bulk = {
-  titles: { category: "Changer la catégorie de {n} opération(s)", nature: "Fixe ou variable · {n} opération(s)", note: "Ajouter une note · {n} opération(s)", delete: "Supprimer {n} opération(s) ?" },
+  titles: { category: "{n, plural, one {Changer la catégorie de # opération} other {Changer la catégorie de # opérations}}", nature: "{n, plural, one {Fixe ou variable · # opération} other {Fixe ou variable · # opérations}}", note: "{n, plural, one {Ajouter une note · # opération} other {Ajouter une note · # opérations}}", delete: "{n, plural, one {Supprimer # opération ?} other {Supprimer # opérations ?}}" },
   target: "Nouvelle valeur",
   choose: "Choisir la catégorie…",
   natures: { fixed: "Fixe", variable: "Variable", none: "Non précisée" },
@@ -45,9 +45,9 @@ const bulk = {
   closed: "Mois clôturés à revalider",
   closedNone: "aucun (la clôture arrive dans une prochaine étape)",
   amountsUnchanged: "Les montants et les dates ne changent pas.",
-  deleteCheck: "Je confirme la suppression de {n} opération(s)",
+  deleteCheck: "{n, plural, one {Je confirme la suppression de # opération} other {Je confirme la suppression de # opérations}}",
   apply: { category: "Changer la catégorie", nature: "Appliquer", note: "Ajouter la note", delete: "Supprimer" },
-  done: "{n} opération(s) modifiée(s)",
+  done: "{n, plural, one {# opération modifiée} other {# opérations modifiées}}",
 };
 
 export const frTransactions = {
@@ -266,8 +266,8 @@ export const frTransactions = {
       reconciliations: { all: "Tous", reconciled: "Rapprochées", unreconciled: "Non" },
     },
     groupLabels: { week: "Semaine du {date}", today: "Aujourd’hui", yesterday: "Hier", unknownDate: "Date de débit inconnue", noCategory: "Sans catégorie", noMerchant: "Sans commerçant", all: "Toutes les opérations" },
-    operations: "{n} opération(s)",
-    shown: "{shown} opérations affichées sur {total}",
+    operations: "{n, plural, one {# opération} other {# opérations}}",
+    shown: "{shown, plural, one {# opération affichée} other {# opérations affichées}} sur {total}",
     byPerspective: { transaction: "groupées par date d’achat", settlement: "groupées par date de débit · achats en plusieurs fois remplacés par leurs échéances" },
     loadMore: "Afficher plus",
     row: {
@@ -276,7 +276,7 @@ export const frTransactions = {
       collapse: "Replier le groupe",
       expand: "Déplier le groupe",
       uncategorised: "Sans catégorie",
-      categories: "{n} catégories",
+      categories: "{n, plural, one {# catégorie} other {# catégories}}",
       refunded: "Remboursée",
       refundOf: "Remboursement",
       pending: "Attendu",
@@ -290,9 +290,9 @@ export const frTransactions = {
       paidBy: "payé par {name}",
     },
     empty: { title: "Aucune transaction pour l’instant", body: "Ajoutez une dépense en quelques secondes ; l’import de relevés arrive dans une prochaine étape.", add: "Ajouter une dépense" },
-    noMatch: { title: "Aucune transaction ne correspond", body: "{n} filtre(s) actif(s)", hiddenIncoming: "entrées masquées", hiddenNonBudgetary: "opérations non budgétaires masquées" },
+    noMatch: { title: "Aucune transaction ne correspond", body: "{n, plural, one {# filtre actif} other {# filtres actifs}}", hiddenIncoming: "entrées masquées", hiddenNonBudgetary: "opérations non budgétaires masquées" },
     error: { title: "Le registre n’a pas pu être chargé", body: "Aucune donnée n’a été modifiée. Vos filtres sont conservés.", retry: "Réessayer" },
-    selection: { mode: "Sélectionner", done: "Terminer", selected: "{n} sélectionnée(s)", selectAll: "Tout sélectionner ({n})", clear: "Désélectionner", category: "Changer la catégorie", nature: "Fixe / variable", note: "Ajouter une note", delete: "Supprimer" },
+    selection: { mode: "Sélectionner", done: "Terminer", selected: "{n, plural, one {# sélectionnée} other {# sélectionnées}}", selectAll: "Tout sélectionner ({n})", clear: "Désélectionner", category: "Changer la catégorie", nature: "Fixe / variable", note: "Ajouter une note", delete: "Supprimer" },
     bulk,
     detail: {
       statement: "Relevé",
@@ -378,7 +378,7 @@ export const frTransactions = {
     relative: "Relative",
     fixed: "Absolue",
     filters: "Filtres",
-    filtersValue: "{n} filtre(s)",
+    filtersValue: "{n, plural, one {# filtre} other {# filtres}}",
     noFilter: "aucun filtre",
     open: "Ouvrir",
     copy: "Copie",
@@ -400,7 +400,7 @@ export const frTransactions = {
     merchant: "Commerçant",
     anyMerchant: "Tous",
     select: "Prévisualiser",
-    found: "{n} opération(s) trouvée(s)",
+    found: "{n, plural, one {# opération trouvée} other {# opérations trouvées}}",
     none: "Aucune opération ne correspond",
     limit: "Plus de 2 000 opérations : seules les 2 000 premières sont proposées ; réduisez la période.",
   },

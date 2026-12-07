@@ -8,6 +8,8 @@
  * duplicate, delete. (Custom analyses join this list in Phase 8.)
  */
 
+import { usePrivacy } from "../../_ui/privacy";
+import { plural } from "@/domain/format";
 import { Copy, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -52,6 +54,7 @@ type View = { id: string; name: string; config: { range: ViewRange; filters: Reg
 const ic = "ex-ic ex-ic--sm";
 
 export function ViewsView({ views, t, c, nav, kinds }: { views: View[]; t: ViewsTexts; c: CommonTexts; nav: SettingsNavTexts; kinds: Record<ChangeKind, ChangeKindTexts> }) {
+  const { locale } = usePrivacy();
   const router = useRouter();
   const toast = useToast();
   const [edit, setEdit] = useState<{ id: string; name: string; range: ViewRange; config: View["config"] } | null>(null);
@@ -96,7 +99,7 @@ export function ViewsView({ views, t, c, nav, kinds }: { views: View[]; t: Views
                         <div className="st-meta">{v.config.range === "fixed" ? `${v.config.filters.from ?? "…"} → ${v.config.filters.to ?? "…"}` : t.ranges[v.config.range]}</div>
                       </td>
                       <td className="ex-subtle" style={{ fontSize: 13 }}>
-                        {n ? t.filtersValue.replace("{n}", String(n)) : t.noFilter}
+                        {n ? plural(t.filtersValue, { n }, locale) : t.noFilter}
                       </td>
                       <td>
                         <div className="ex-row" style={{ gap: 2, justifyContent: "flex-end" }}>
@@ -112,7 +115,7 @@ export function ViewsView({ views, t, c, nav, kinds }: { views: View[]; t: Views
                             icon={<Copy className={ic} />}
                             onClick={async () => {
                               const r = await duplicateViewAction(v.id, t.copy.toLowerCase());
-                              if (r.ok) done(t.duplicated.replace("{name}", r.data.name));
+                              if (r.ok) done(plural(t.duplicated, { name: r.data.name }, locale));
                               else toast(c.errors[r.error]);
                             }}
                           />
@@ -160,7 +163,7 @@ export function ViewsView({ views, t, c, nav, kinds }: { views: View[]; t: Views
       <ConfirmDialog
         isOpen={!!del}
         onClose={() => setDel(null)}
-        title={del ? t.deleteDialog.title.replace("{name}", del.name) : ""}
+        title={del ? plural(t.deleteDialog.title, { name: del.name }, locale) : ""}
         description={t.deleteDialog.body}
         cancelLabel={c.cancel}
         confirmLabel={t.deleteDialog.confirm}

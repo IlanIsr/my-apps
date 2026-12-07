@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { useCommerceTexts } from "../../_ui/commerce-texts";
+import { SubNav } from "../../_ui/SubNav";
 
 export function CommerceTabs({ drafts = 0, duplicates = 0 }: { drafts?: number; duplicates?: number }) {
   const t = useCommerceTexts().tabs;
@@ -17,14 +18,14 @@ export function CommerceTabs({ drafts = 0, duplicates = 0 }: { drafts?: number; 
   ];
   return (
     <div className="ov-pagehead">
-      <nav className="ex-subtabs" aria-label={t.label}>
+      <SubNav label={t.label}>
         {tabs.map((x) => (
           <Link key={x.href} href={x.href} className="ex-subtab" aria-current={x.active ? "page" : undefined} aria-selected={x.active}>
             {x.label}
             {x.count > 0 ? <span className="ex-count ex-count--warning" style={{ marginInlineStart: 6 }}>{x.count}</span> : null}
           </Link>
         ))}
-      </nav>
+      </SubNav>
     </div>
   );
 }
