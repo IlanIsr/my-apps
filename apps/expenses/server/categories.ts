@@ -20,7 +20,7 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { categories, merchants, transactionAllocations, transactions } from "@/db/fin";
+import { budgets, categories, envelopeCategories, favorites, importRules, merchants, products, receiptItems, receipts, recurringRuleVersions, savedViews, transactionAllocations, transactions } from "@/db/fin";
 import { DEFAULT_CATEGORIES, nameKey } from "@/domain/references";
 
 import { type Ctx, type Executor, type FinDb, type FinTx, ServiceError, audit, inTransaction } from "./core";
@@ -291,6 +291,14 @@ export interface CategoryMergePreview {
   /** Months whose figures by category change (closed months must be revalidated). */
   months: string[];
   merchantDefaults: number;
+  /**
+   * SET-06: every other reference to the merged categories, moved to the
+   * target (receipt lines and defaults, recurring rule versions, import
+   * rules, product defaults, envelope membership, favourites, saved views);
+   * the source's budgets stay as they were (their months before the merge
+   * keep their history; how they combine with the target's is a decision).
+   */
+  references: { receiptLines: number; receipts: number; recurring: number; importRules: number; products: number; envelopes: number; favorites: number; views: number; budgets: number };
   /** Sub-categories of a top-level source: merged into a same-name sub-category of the target, or moved. */
   children: { id: string; into: string | null }[];
 }
@@ -329,6 +337,7 @@ async function mergePlan(db: Executor, ctx: Ctx, sourceId: string, targetId: str
     .select({ id: merchants.id })
     .from(merchants)
     .where(and(eq(merchants.ownerId, ctx.ownerId), eq(merchants.defaultCategoryId, sourceId)));
+  const references = await referencesOf(db, ctx, moved);
   return {
     sourceId,
     targetId,
@@ -338,6 +347,7 @@ async function mergePlan(db: Executor, ctx: Ctx, sourceId: string, targetId: str
     sharedTransactions: Number(shared!.n),
     months: (r!.months ?? []).filter((m): m is string => !!m).sort(),
     merchantDefaults: merchantDefaults.length,
+    references,
     children: childMoves,
   };
 }
@@ -355,7 +365,46 @@ async function ownerAllocatedTotal(db: Executor, ctx: Ctx): Promise<number> {
   return Number(r!.s);
 }
 
+const n = (r: { n: number }[]) => r[0]?.n ?? 0;
+const count = sql<number>`count(*)::int`;
+
+/** How many records of every other kind name one of these categories (SET-06 preview). */
+async function referencesOf(db: Executor, ctx: Ctx, ids: string[]): Promise<CategoryMergePreview["references"]> {
+  const own = ctx.ownerId;
+  const inJson = (col: unknown) => sql`(${col})::text ~ ${ids.join("|")}`;
+  const [rl, rc, rr, ir, pr, en, fa, vw, bu] = await Promise.all([
+    db.select({ n: count }).from(receiptItems).where(and(eq(receiptItems.ownerId, own), inArray(receiptItems.categoryId, ids))),
+    db.select({ n: count }).from(receipts).where(and(eq(receipts.ownerId, own), inArray(receipts.defaultCategoryId, ids))),
+    db.select({ n: count }).from(recurringRuleVersions).where(and(eq(recurringRuleVersions.ownerId, own), inArray(recurringRuleVersions.categoryId, ids))),
+    db.select({ n: count }).from(importRules).where(and(eq(importRules.ownerId, own), inArray(importRules.categoryId, ids))),
+    db.select({ n: count }).from(products).where(and(eq(products.ownerId, own), inArray(products.defaultCategoryId, ids))),
+    db.select({ n: count }).from(envelopeCategories).where(and(eq(envelopeCategories.ownerId, own), inArray(envelopeCategories.categoryId, ids))),
+    db.select({ n: count }).from(favorites).where(and(eq(favorites.ownerId, own), inJson(favorites.template))),
+    db.select({ n: count }).from(savedViews).where(and(eq(savedViews.ownerId, own), inJson(savedViews.config))),
+    db.select({ n: count }).from(budgets).where(and(eq(budgets.ownerId, own), inArray(budgets.categoryId, ids))),
+  ]);
+  return { receiptLines: n(rl), receipts: n(rc), recurring: n(rr), importRules: n(ir), products: n(pr), envelopes: n(en), favorites: n(fa), views: n(vw), budgets: n(bu) };
+}
+
+/** Every other reference follows the merge (budgets excepted, see the preview). */
+async function moveReferences(tx: FinTx, ctx: Ctx, from: string, to: string) {
+  const own = ctx.ownerId;
+  await tx.update(receiptItems).set({ categoryId: to }).where(and(eq(receiptItems.ownerId, own), eq(receiptItems.categoryId, from)));
+  await tx.update(receipts).set({ defaultCategoryId: to }).where(and(eq(receipts.ownerId, own), eq(receipts.defaultCategoryId, from)));
+  await tx.update(recurringRuleVersions).set({ categoryId: to }).where(and(eq(recurringRuleVersions.ownerId, own), eq(recurringRuleVersions.categoryId, from)));
+  await tx.update(importRules).set({ categoryId: to }).where(and(eq(importRules.ownerId, own), eq(importRules.categoryId, from)));
+  await tx.update(products).set({ defaultCategoryId: to }).where(and(eq(products.ownerId, own), eq(products.defaultCategoryId, from)));
+  // a category belongs to one envelope at most: the target keeps its own, else takes the source's
+  const [targetIn] = await tx.select({ id: envelopeCategories.categoryId }).from(envelopeCategories).where(and(eq(envelopeCategories.ownerId, own), eq(envelopeCategories.categoryId, to)));
+  if (targetIn) await tx.delete(envelopeCategories).where(and(eq(envelopeCategories.ownerId, own), eq(envelopeCategories.categoryId, from)));
+  else await tx.update(envelopeCategories).set({ categoryId: to }).where(and(eq(envelopeCategories.ownerId, own), eq(envelopeCategories.categoryId, from)));
+  // favourites and saved views hold ids in their JSON (a UUID is unique: a plain replacement is exact)
+  await tx.update(favorites).set({ template: sql`replace(${favorites.template}::text, ${from}, ${to})::jsonb` }).where(and(eq(favorites.ownerId, own), sql`${favorites.template}::text like ${`%${from}%`}`));
+  await tx.update(savedViews).set({ config: sql`replace(${savedViews.config}::text, ${from}, ${to})::jsonb` }).where(and(eq(savedViews.ownerId, own), sql`${savedViews.config}::text like ${`%${from}%`}`));
+}
+
 async function moveAllocations(tx: FinTx, ctx: Ctx, from: string, to: string) {
+  await moveReferences(tx, ctx, from, to);
   await tx
     .update(transactionAllocations)
     .set({ categoryId: to })

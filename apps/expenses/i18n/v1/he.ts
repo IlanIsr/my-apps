@@ -381,6 +381,8 @@ export const he = {
       linesRow: "שורות פיצול",
       linesShared: "מתוכן {n, plural, one {תנועה אחת} other {# תנועות}} מפוצלות בין כמה קטגוריות",
       merchantsRow: "קטגוריות ברירת מחדל של בתי עסק",
+      refRows: { receiptLines: "שורות קבלה", receipts: "קטגוריות ברירת מחדל של קבלות", recurring: "פעולות מתוכננות", importRules: "כללי ייבוא", products: "קטגוריות ברירת מחדל של מוצרים", envelopes: "מעטפות", favorites: "מועדפים", views: "תצוגות שמורות", budgets: "תקציבי הקטגוריה הממוזגת" },
+      budgetsNote: "ללא שינוי: הם נשארים בתוקף לחודשים שלפני המיזוג",
       subsRow: "תת־קטגוריות",
       subMoved: "(מועברת)",
       subJoined: "(מאוחדת)",

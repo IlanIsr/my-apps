@@ -381,6 +381,8 @@ export const en = {
       linesRow: "Allocation lines",
       linesShared: "{n, plural, one {of which # transaction split across several categories} other {of which # transactions split across several categories}}",
       merchantsRow: "Merchants’ default categories",
+      refRows: { receiptLines: "Receipt lines", receipts: "Receipt default categories", recurring: "Planned operations", importRules: "Import rules", products: "Product default categories", envelopes: "Envelopes", favorites: "Favourites", views: "Saved views", budgets: "Budgets of the merged category" },
+      budgetsNote: "unchanged: they stay valid for the months before the merge",
       subsRow: "Subcategories",
       subMoved: "(moved)",
       subJoined: "(joined)",

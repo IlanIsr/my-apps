@@ -94,6 +94,9 @@ export interface CategoriesTexts {
     linesRow: string;
     linesShared: string;
     merchantsRow: string;
+    /** SET-06: the other references that follow the merge; budgets stay (decision pending). */
+    refRows: Record<"receiptLines" | "receipts" | "recurring" | "importRules" | "products" | "envelopes" | "favorites" | "views" | "budgets", string>;
+    budgetsNote: string;
     subsRow: string;
     subMoved: string;
     subJoined: string;
@@ -405,6 +408,18 @@ export function CategoriesView({
                         <td className="ex-num">{pv.merchantDefaults}</td>
                         <td />
                       </tr>
+                      {(Object.keys(mt.refRows) as (keyof typeof mt.refRows)[])
+                        .filter((k) => pv.references[k] > 0)
+                        .map((k) => (
+                          <tr key={k} data-ref={k}>
+                            <td />
+                            <td>{mt.refRows[k]}</td>
+                            <td className="ex-num">{pv.references[k]}</td>
+                            <td className="ex-subtle" style={{ fontSize: 12 }}>
+                              {k === "budgets" ? mt.budgetsNote : ""}
+                            </td>
+                          </tr>
+                        ))}
                       {!src.parentId ? (
                         <tr>
                           <td>

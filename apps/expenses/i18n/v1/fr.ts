@@ -381,6 +381,8 @@ export const fr = {
       linesRow: "Lignes de ventilation",
       linesShared: "{n, plural, one {dont # transaction partagée entre plusieurs catégories} other {dont # transactions partagées entre plusieurs catégories}}",
       merchantsRow: "Catégories par défaut des commerçants",
+      refRows: { receiptLines: "Lignes de tickets", receipts: "Catégories par défaut des tickets", recurring: "Opérations prévues", importRules: "Règles d’import", products: "Catégories par défaut des produits", envelopes: "Enveloppes", favorites: "Favoris", views: "Vues enregistrées", budgets: "Budgets de la catégorie fusionnée" },
+      budgetsNote: "inchangés : ils restent valables pour les mois avant la fusion",
       subsRow: "Sous-catégories",
       subMoved: "(déplacée)",
       subJoined: "(réunie)",
