@@ -57,8 +57,10 @@ async function prepareAndConfirm(page: Page) {
     const item = steps.locator(`[data-step="${k}"]`);
     if ((await item.getAttribute("data-state")) !== "todo") continue;
     await item.click();
+    // the panel shows this step before its « reviewed » button is pressed (never the previous step's)
+    await expect(item).toHaveAttribute("aria-current", "step");
     await panel.getByRole("button", { name: "Marquer comme revu" }).click();
-    await expect(steps.locator(`[data-step="${k}"]`)).not.toHaveAttribute("data-state", "todo");
+    await expect(steps.locator(`[data-step="${k}"]`)).not.toHaveAttribute("data-state", "todo", { timeout: 30_000 });
   }
   await steps.locator('[data-step="confirm"]').click();
   await panel.getByRole("button", { name: `Clôturer ${prevLabel}` }).click();

@@ -315,6 +315,8 @@ The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own v
 
 **Audits:** contrast (unit `contrast.test.ts`, both themes), names and labels + dialog focus (E2E `a11y.spec.ts`), widths 320–1440 px (E2E `responsive.spec.ts`), click-only navigation desktop / phone / RTL (E2E `navigation.spec.ts`), privacy on the Phase 11 screens (E2E `privacy.spec.ts`).
 
+**Final validation (commit 8b34c87, 2026-12-07):** unit + PGlite 685 / 685; real Neon `test` branch 17 / 17; `pnpm lint` and `pnpm check-types` across the monorepo; `next build` of the seven apps; Playwright full suite 154 = 82 passed, 66 skipped (each journey is written for one viewport and skips itself in the other — none for missing configuration; `VISUAL_DIR` set, 173 screenshots), 1 failed + 5 not run in its serial file: a race in the closing journey's test (it pressed « Marquer comme revu » before the panel showed the step) — fixed in the test, the file then 6 / 6 (+ 6 viewport skips). Preview deployed and checked (pages, tooltips, not-found, timings < 1 s on fra1); the acceptance month revalidated by the CLI kept version 1 (unchanged content, no new version by design) and its English report generated from the frozen snapshot shows the D-027 wording (FIN-001/002/003); version 1 FR untouched.
+
 ## Open items for the user
 
 - Approve Phase 11 (final report, manual checklist).
@@ -329,4 +331,5 @@ pnpm --filter expenses test:db     # real Neon test branch (guarded)
 pnpm --filter expenses test:e2e    # Playwright, guarded e2e branch + Clerk dev test user
 VISUAL_DIR=<folder> pnpm --filter expenses test:e2e   # + design-review screenshots
 pnpm --filter expenses lint && pnpm --filter expenses check-types
+(cd apps/expenses && npx next build && npx playwright test -c tests/perf/playwright.perf.config.ts)   # page timings, production build, e2e data kept
 ```
