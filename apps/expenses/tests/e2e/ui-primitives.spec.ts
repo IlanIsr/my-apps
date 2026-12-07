@@ -147,10 +147,13 @@ test("select: value and placeholder centred at every size, one chevron, long lab
   await page.keyboard.press("Escape");
   // UI-024: an invalid select has the invalid input's border, and says so to assistive technology
   const bad = page.getByTestId("select-invalid");
+  // (a light text with no extra wording: the error message is the description)
   const inputBorder = await bad.locator("input").evaluate((e) => getComputedStyle(e).borderTopColor);
   const selectTrigger = bad.locator(".ex-trigger");
   expect(await selectTrigger.evaluate((e) => getComputedStyle(e).borderTopColor)).toBe(inputBorder);
-  await expect(selectTrigger).toHaveAttribute("aria-invalid", "true");
+  await expect(selectTrigger).toHaveAttribute("data-invalid", "true");
+  await expect(selectTrigger).toHaveAttribute("aria-describedby", /select-invalid-error/);
+  await expect(selectTrigger).toHaveAccessibleDescription("Choisissez une catégorie");
   await trigger.click();
   await page.getByRole("option", { name: "English" }).click();
   await expect(out(page, "select-out")).toHaveAttribute("data-value", "en");

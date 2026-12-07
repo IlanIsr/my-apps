@@ -18,9 +18,10 @@
  * whatever the app's padding. In the list, long options wrap (full label);
  * the list never exceeds the viewport width.
  *
- * UI-024: `isInvalid` marks the trigger (`aria-invalid`, `data-invalid`) and
- * draws the danger border with priority over an app's own field border; the
- * error text is tied to it with `aria-describedby`.
+ * UI-024: `isInvalid` marks the trigger (`data-invalid`; React Aria keeps the
+ * invalid state on its hidden native select) and draws the danger border with
+ * priority over an app's own field border; the error text is tied to the
+ * trigger itself with `aria-describedby`, so it is read with the field.
  */
 
 import type { ReactNode } from "react";
@@ -92,7 +93,7 @@ export function SelectField({
     >
       <Select.Trigger
         data-invalid={isInvalid || undefined}
-        aria-invalid={isInvalid || undefined}
+        aria-describedby={describedBy}
         className={`${SIZE[size]} ${triggerClassName} flex w-full items-center gap-2 pe-2 ${isInvalid ? "!border-[var(--danger)] !shadow-[0_0_0_1px_var(--danger)]" : ""}`}
       >
         {startContent ? (
@@ -112,11 +113,10 @@ export function SelectField({
               id={o.key}
               textValue={o.label}
               isDisabled={o.isDisabled}
-              className="pe-10"
+              // (the wrapping is the item's own: the trigger shows the label truncated, never a wrapped copy)
+              className="pe-10 text-start break-words whitespace-normal"
             >
-              <span className="min-w-0 flex-1 text-start break-words whitespace-normal">
-                {o.label}
-              </span>
+              {o.label}
               <ListBox.ItemIndicator />
             </ListBox.Item>
           ))}
