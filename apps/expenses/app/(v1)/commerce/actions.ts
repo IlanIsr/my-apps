@@ -16,6 +16,7 @@ import { runAction } from "@/lib/v1/action";
 import { ReaderError, readReceiptPhoto } from "@/lib/receipt-reader";
 import * as v from "@/lib/validate";
 import { ServiceError } from "@/server/core";
+import * as listViews from "@/server/list-views";
 import { EntryRejected } from "@/server/entry";
 import { updatePreferences } from "@/server/preferences";
 import * as products from "@/server/products";
@@ -192,3 +193,19 @@ export async function saveShoppingSettingsAction(patch: {
     { revalidate: "/" },
   );
 }
+
+// ── saved views of the Commerce lists (Phase 11: SET-15, P7-04) ──
+
+export async function createListViewAction(scope: "products" | "receipts", name: string, config: unknown) {
+  return runAction(({ db, ctx }) => listViews.createListView(db, ctx, scope, name, config), { revalidate: scope === "products" ? "/commerce/products" : "/commerce/stores" });
+}
+export async function renameListViewAction(id: string, name: string) {
+  return runAction(({ db, ctx }) => listViews.renameListView(db, ctx, id, name), { revalidate: "/settings/views" });
+}
+export async function duplicateListViewAction(id: string, copyLabel: string) {
+  return runAction(({ db, ctx }) => listViews.duplicateListView(db, ctx, id, copyLabel), { revalidate: "/settings/views" });
+}
+export async function deleteListViewAction(id: string) {
+  return runAction(({ db, ctx }) => listViews.deleteListView(db, ctx, id), { revalidate: "/settings/views" });
+}
+

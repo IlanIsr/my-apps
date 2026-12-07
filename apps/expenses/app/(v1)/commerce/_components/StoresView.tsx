@@ -5,6 +5,7 @@
  * merchants with their stores and personal spending, or the receipts list.
  */
 
+import { SavedViews } from "../../_ui/SavedViews";
 import { ChevronRight, Globe, Receipt, ScanSearch, Search, Store } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -54,7 +55,9 @@ export function KindBadge({ kind }: { kind: ReceiptKind }) {
   return <Badge tone={kind === "personal" ? "brand" : kind === "external" ? "outline" : "info"}>{t.kindsShort[kind]}</Badge>;
 }
 
-export function StoresView({ view, merchants, receipts, fig, today }: { view: "merchants" | "receipts"; merchants: MerchantSummary[]; receipts: ReceiptRow[]; fig: FigureTexts; today: string }) {
+type ReceiptViewConfig = { v: 1; kind: "all" | ReceiptKind; status: "all" | "draft" | "final" };
+
+export function StoresView({ view, merchants, receipts, fig, today, receiptViews = [], opened = null }: { view: "merchants" | "receipts"; merchants: MerchantSummary[]; receipts: ReceiptRow[]; fig: FigureTexts; today: string; receiptViews?: { id: string; name: string; config: ReceiptViewConfig }[]; opened?: ReceiptViewConfig | null }) {
   const t = useCommerceTexts();
   return (
     <div className="ov-page cm-page">
@@ -73,7 +76,7 @@ export function StoresView({ view, merchants, receipts, fig, today }: { view: "m
           {t.stores.addReceipt}
         </Link>
       </div>
-      {view === "merchants" ? <MerchantList merchants={merchants} fig={fig} today={today} /> : <ReceiptList receipts={receipts} fig={fig} today={today} />}
+      {view === "merchants" ? <MerchantList merchants={merchants} fig={fig} today={today} /> : <ReceiptList receipts={receipts} fig={fig} today={today} views={receiptViews} opened={opened} />}
     </div>
   );
 }
@@ -223,11 +226,11 @@ export function ReceiptLine({ r, fig, today }: { r: ReceiptRow; fig: FigureTexts
   );
 }
 
-function ReceiptList({ receipts, fig, today }: { receipts: ReceiptRow[]; fig: FigureTexts; today: string }) {
+function ReceiptList({ receipts, fig, today, views, opened }: { receipts: ReceiptRow[]; fig: FigureTexts; today: string; views: { id: string; name: string; config: ReceiptViewConfig }[]; opened: ReceiptViewConfig | null }) {
   const all = useCommerceTexts();
   const t = all.receipts;
-  const [kind, setKind] = useState<"all" | ReceiptKind>("all");
-  const [status, setStatus] = useState<"all" | "draft" | "final">("all");
+  const [kind, setKind] = useState<"all" | ReceiptKind>(opened?.kind ?? "all");
+  const [status, setStatus] = useState<"all" | "draft" | "final">(opened?.status ?? "all");
   const shown = receipts.filter((r) => (kind === "all" || r.kind === kind) && (status === "all" || r.status === status));
   if (!receipts.length)
     return (
@@ -265,6 +268,7 @@ function ReceiptList({ receipts, fig, today }: { receipts: ReceiptRow[]; fig: Fi
             { value: "final", label: t.status.final },
           ]}
         />
+        <SavedViews scope="receipts" views={views} current={{ v: 1, kind, status }} onApply={(v) => (setKind(v.kind), setStatus(v.status))} t={all.views} />
       </div>
       <div className="ex-card">
         {shown.length ? (

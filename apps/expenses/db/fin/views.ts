@@ -32,8 +32,8 @@ export const savedViews = fin.table(
   "saved_views",
   {
     ...ownedColumns(),
-    /** What the view configures: the transaction register, or a custom analysis (Phase 8). */
-    scope: text("scope").$type<"transactions" | "analysis">().notNull(),
+    /** What the view configures: the transaction register, a custom analysis (Phase 8), the product catalogue or the receipts list (Phase 11). */
+    scope: text("scope").$type<"transactions" | "analysis" | "products" | "receipts">().notNull(),
     name: text("name").notNull(),
     nameKey: text("name_key").notNull(),
     position: integer("position").notNull().default(0),
@@ -44,7 +44,7 @@ export const savedViews = fin.table(
   (t) => [
     unique("saved_views_owner_id_uq").on(t.ownerId, t.id),
     uniqueIndex("saved_views_owner_name_uq").on(t.ownerId, t.scope, t.nameKey),
-    check("saved_views_scope_ck", sql`${t.scope} IN ('transactions','analysis')`),
+    check("saved_views_scope_ck", sql`${t.scope} IN ('transactions','analysis','products','receipts')`),
     check("saved_views_name_ck", sql`char_length(${t.name}) BETWEEN 1 AND 60`),
     check("saved_views_config_ck", sql`jsonb_typeof(${t.config}) = 'object'`),
   ],

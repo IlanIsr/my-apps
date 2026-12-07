@@ -6,16 +6,17 @@ import { v1Dictionary } from "@/i18n/v1";
 import { v1Session } from "@/lib/v1/session";
 import { storeChoices } from "@/server/commerce";
 import { observations, priceThresholds } from "@/server/prices";
+import { listListViews } from "@/server/list-views";
 import { listGroups, listProducts, productDuplicateSuggestions } from "@/server/products";
 
 import { expenseCategories } from "../_components/load";
 import { ProductsView } from "../_components/ProductsView";
 
 /** Commerce › Produits: catalogue (`?view=groups|duplicates` for the other views). */
-export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ view?: string; saved?: string }> }) {
   const [s, sp] = await Promise.all([v1Session(), searchParams]);
   const t = v1Dictionary(s.locale);
-  const [prods, groups, dupes, obs, thresholds, stores, cats, [dismissed]] = await Promise.all([
+  const [prods, groups, dupes, obs, thresholds, stores, cats, [dismissed], views] = await Promise.all([
     listProducts(s.db, s.ctx),
     listGroups(s.db, s.ctx),
     productDuplicateSuggestions(s.db, s.ctx),
@@ -24,6 +25,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     storeChoices(s.db, s.ctx),
     expenseCategories(s),
     s.db.select({ n: sql<number>`count(*)::int` }).from(dismissedDuplicates).where(and(eq(dismissedDuplicates.ownerId, s.ctx.ownerId), eq(dismissedDuplicates.entity, "product"))),
+    listListViews(s.db, s.ctx, "products"),
   ]);
   const storeName = new Map(stores.map((x) => [x.id, `${x.merchant} · ${x.name}`]));
   const catLabel = new Map(cats.map((x) => [x.id, x.label]));
@@ -36,6 +38,8 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
       c={t.common}
       categories={cats.map((x) => ({ id: x.id, label: x.label }))}
       dismissedCount={dismissed?.n ?? 0}
+      savedViews={views.map((v) => ({ id: v.id, name: v.name, config: v.config as { q: string; aisle: string } }))}
+      opened={(views.find((v) => v.id === sp.saved)?.config as { q: string; aisle: string } | undefined) ?? null}
       duplicates={dupes.map((d) => ({ keepId: d.keepId, dropId: d.dropId, reason: d.reason }))}
       groups={groups.map((g) => ({ id: g.id, name: g.name, per: g.per, productIds: prods.filter((p) => p.groupId === g.id).map((p) => p.id) }))}
       products={prods.map((p) => {

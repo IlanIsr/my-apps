@@ -394,6 +394,7 @@ export const enTransactions = {
     saved: "View saved",
     deleted: "View deleted",
     duplicated: "“{name}” created",
+    lists: { title: "Commerce lists", kinds: { products: "Product catalogue", receipts: "Receipts" }, empty: "No list view. Save a view from the catalogue or the receipts list.", rename: "Rename", renamed: "View renamed" },
   },
   bulkPage: {
     sub: "Choose the operations of a category (and optionally a period or a merchant), then their new category: impact preview and confirmation before anything changes.",

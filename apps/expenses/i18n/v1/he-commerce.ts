@@ -5,6 +5,7 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n} 
 export const heCommerce: CommerceTexts = {
   tabs: { label: "מסחר", stores: "חנויות", products: "מוצרים", shopping: "רשימת קניות" },
   crumbs: { commerce: "מסחר", stores: "חנויות", receipts: "קבלות", products: "מוצרים", shopping: "רשימת קניות" },
+  views: { views: "תצוגות שמורות", open: "פתיחת תצוגה שמורה", save: "שמירת התצוגה", name: "שם התצוגה", saved: "התצוגה נשמרה", manage: "ניהול", conflict: "כבר קיימת תצוגה בשם זה.", cancel: "ביטול" },
   stores: {
     filters: { kind: "סוג", allKinds: "כל הסוגים", kinds: { supermarket: "סופרמרקט", pharmacy: "בית מרקחת", fuel: "דלק", cafe: "בית קפה", restaurant: "מסעדה", online_delivery: "משלוח מקוון", market: "שוק", department_store: "כלבו", other: "אחר" }, place: "מיקום", places: { all: "הכול", physical: "פיזיים", online: "מקוונים" }, sort: "מיון", sorts: { spending: "הוצאות", name: "שם", last: "רכישה אחרונה", frequency: "תדירות" } },
     views: { merchants: "בתי עסק וחנויות", receipts: (n) => `קבלות · ${n}` },

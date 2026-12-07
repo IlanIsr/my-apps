@@ -6,6 +6,7 @@
  * products, and the possible duplicates (merge with preview, or dismiss).
  */
 
+import { SavedViews } from "../../_ui/SavedViews";
 import { Layers, Package, Plus, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -70,7 +71,12 @@ export function ProductsView({
   fig,
   c,
   today,
+  savedViews = [],
+  opened = null,
 }: {
+  /** A saved view opened from Settings › Vues (`?saved=`). */
+  opened?: { q: string; aisle: string } | null;
+  savedViews?: { id: string; name: string; config: { q: string; aisle: string } }[];
   view: "catalog" | "groups" | "duplicates";
   products: CatalogProduct[];
   groups: GroupRow[];
@@ -102,7 +108,7 @@ export function ProductsView({
           {t.newProduct}
         </Button>
       </div>
-      {view === "catalog" ? <Catalog products={products} fig={fig} today={today} /> : null}
+      {view === "catalog" ? <Catalog products={products} fig={fig} today={today} savedViews={savedViews} opened={opened} /> : null}
       {view === "groups" ? <Groups groups={groups} products={products} c={c} /> : null}
       {view === "duplicates" ? <Duplicates duplicates={duplicates} products={products} dismissedCount={dismissedCount} fig={fig} c={c} /> : null}
       {creating ? <ProductEditor product={null} categories={categories} c={c} onClose={() => setCreating(false)} /> : null}
@@ -110,12 +116,12 @@ export function ProductsView({
   );
 }
 
-function Catalog({ products, fig, today }: { products: CatalogProduct[]; fig: FigureTexts; today: string }) {
+function Catalog({ products, fig, today, savedViews, opened }: { products: CatalogProduct[]; fig: FigureTexts; today: string; savedViews: { id: string; name: string; config: { q: string; aisle: string } }[]; opened: { q: string; aisle: string } | null }) {
   const t = useCommerceTexts();
   const p = t.products;
   const { locale } = usePrivacy();
-  const [q, setQ] = useState("");
-  const [aisle, setAisle] = useState<string>("");
+  const [q, setQ] = useState(opened?.q ?? "");
+  const [aisle, setAisle] = useState<string>(opened?.aisle ?? "");
   const shown = useMemo(() => {
     const k = q.trim().toLowerCase();
     return products.filter((x) => (!k || x.name.toLowerCase().includes(k) || x.barcodes.some((b) => b.includes(k))) && (!aisle || (aisle === "none" ? !x.aisle : x.aisle === aisle)));
@@ -136,6 +142,7 @@ function Catalog({ products, fig, today }: { products: CatalogProduct[]; fig: Fi
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={p.search} aria-label={p.search} />
         </label>
         <Select aria-label={p.cols.aisle} className="cm-sel" value={aisle} onChange={setAisle} options={[{ key: "", label: p.allAisles }, ...AISLES.map((a) => ({ key: a, label: p.aisles[a] })), { key: "none", label: p.editor.noAisle }]} />
+        <SavedViews scope="products" views={savedViews} current={{ q, aisle }} onApply={(v) => (setQ(v.q), setAisle(v.aisle))} t={t.views} />
       </div>
       <div className="ex-card" style={{ overflowX: "auto" }}>
         {shown.length === 0 ? (

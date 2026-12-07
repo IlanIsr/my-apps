@@ -1,4 +1,5 @@
 /** Wording of the Commerce module (Phase 6): stores, receipts, products, shopping list. */
+import type { SavedViewsTexts } from "../../_ui/SavedViews";
 import type { FinalizeError, ReceiptKind } from "@/domain/receipts";
 import type { Aisle } from "@/domain/products";
 import type { Freshness, PriceRef, PromoExclusion } from "@/domain/prices";
@@ -7,6 +8,8 @@ import type { MissingReason, ShoppingMode } from "@/domain/shopping";
 export interface CommerceTexts {
   tabs: { label: string; stores: string; products: string; shopping: string };
   crumbs: { commerce: string; stores: string; receipts: string; products: string; shopping: string };
+  /** Saved views of the catalogue and the receipts list (P7-04). */
+  views: SavedViewsTexts;
   stores: {
     /** CM-03: merchant filters and sorts. */
     filters: { kind: string; allKinds: string; kinds: Record<string, string>; place: string; places: Record<"all" | "physical" | "online", string>; sort: string; sorts: Record<"spending" | "name" | "last" | "frequency", string> };

@@ -394,6 +394,7 @@ export const frTransactions = {
     saved: "Vue enregistrée",
     deleted: "Vue supprimée",
     duplicated: "« {name} » créée",
+    lists: { title: "Listes Commerce", kinds: { products: "Catalogue des produits", receipts: "Tickets" }, empty: "Aucune vue de liste. Enregistrez une vue depuis le catalogue ou la liste des tickets.", rename: "Renommer", renamed: "Vue renommée" },
   },
   bulkPage: {
     sub: "Choisissez les opérations d’une catégorie (et éventuellement d’une période ou d’un commerçant), puis leur nouvelle catégorie : aperçu de l’impact et confirmation avant tout changement.",
