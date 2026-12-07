@@ -24,6 +24,8 @@ html.ex-app {
   --field-foreground: var(--ink);
   --field-placeholder: var(--ink-subtle);
   --field-border: var(--border-strong);
+  /* HeroUI draws fields with a shadow only (0 px border): a 1 px border keeps checkboxes and radios visible on white (UI-001) */
+  --border-width-field: 1px;
   --overlay: var(--surface-raised);
   --overlay-foreground: var(--ink);
   --segment: var(--surface);
@@ -80,7 +82,7 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .ex-field > .segmented:not(.segmented--chips) { align-self: flex-start; }
 .ex-app .segmented { font-family: var(--font-sans); }
 /* Select trigger: the design's field box; the shared component centres the value and draws the one chevron. */
-.ex-app .ex-trigger { min-height: var(--control-md); padding-inline: 12px; border-radius: var(--radius-sm); border-color: var(--border-strong); background: var(--surface); color: var(--ink); font: 400 14px/20px var(--font-sans); }
+.ex-app .ex-trigger { min-height: var(--control-md); padding-inline: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink); font: 400 14px/20px var(--font-sans); }
 .ex-app .ex-trigger--sm { min-height: var(--control-sm); font-size: 13px; }
 /* Bare inputs inside the design's search box. */
 .ex-app .ex-search input.st-q { box-shadow: none; height: auto; border-radius: 0; }
@@ -108,7 +110,8 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .tx-row .tx-cb { width: auto; height: auto; }
 /* HeroUI's select root is a column: the design's `flex: 1 1 110px` on the trigger would become its height. */
 .ex-app .tx-bar .select-field .ex-trigger { flex: none; }
-.ex-app .tx-bar .select-field { flex: 1 1 110px; min-width: 0; }
+/* never narrower than its value + the chevron (« Jour », « Date », « Montant ») */
+.ex-app .tx-bar .select-field { flex: 1 1 110px; min-width: 104px; }
 .ex-app .en-amount { align-items: center; }
 
 /* Segmented links (views that are URLs: Commerce › Magasins / Tickets, Produits views) */
@@ -216,3 +219,9 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 /* Imports › coverage: the « past period » row lines up with the source name on wide screens, full width on a phone */
 .ex-app .im-pastreq { padding-inline-start: 168px; }
 @media (max-width: 719px) { .ex-app .im-pastreq { padding-inline-start: 0; } }
+
+/* UI-001: an « off » switch track readable on white (≥ 3:1 non-text contrast), in both themes; « on » stays the accent */
+.ex-app .switch { --switch-control-bg: var(--border-strong); }
+/* HeroUI's checkbox root is a column: the design's `align-items: center` (meant for a row) would centre a stretched checkbox
+   horizontally — keep its box and label at the start of the line (the content row still centres them vertically) */
+.ex-app .ex-check { align-items: flex-start; }

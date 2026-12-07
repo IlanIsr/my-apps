@@ -41,6 +41,8 @@ describe("contrast of the design tokens (WCAG AA ≥ 4.5:1)", () => {
       for (const fg of ["ink", "ink-muted", "ink-subtle"]) for (const bg of ["bg", "surface", "surface-sunken"]) check(fg, bg);
       for (const fg of ["danger", "warning", "success", "brand"]) check(fg, "surface");
       check("on-brand", "brand");
+      // non-text (WCAG 1.4.11, ≥ 3:1): the off switch track and the field / checkbox borders against the surface
+      check("border-strong", "surface", 3);
       check("brand-ink", "brand-soft");
       // shared selected states: accent (= brand) text on its tint over the surface
       for (const tint of [0.12, 0.08]) {

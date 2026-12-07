@@ -101,7 +101,7 @@ export function Segmented<T extends string>({
       data-variant={variant}
       className={
         chips
-          ? `segmented segmented--chips flex flex-wrap gap-1.5 ${className}`
+          ? `segmented segmented--chips flex flex-wrap justify-start gap-1.5 ${className}`
           : `segmented inline-flex max-w-full flex-wrap items-stretch gap-0.5 rounded-[var(--field-radius,8px)] border border-[var(--field-border)] bg-[var(--default)] p-0.5 ${fullWidth ? "w-full" : ""} ${className}`
       }
     >
