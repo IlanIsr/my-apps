@@ -311,7 +311,7 @@ The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own v
 
 **Done:** D-027 (FIN-001/002/003, PDF-001/002/004); shared @repo/ui primitives (D-028) and every app's wrappers on them; UI-001…UI-014 (UI-008 withdrawn); I18N-001; PDF-003 high-volume test; D-029: pending statement lines (list + side-by-side resolution), modification history, data centre, analysis / product / price exports, saved product and receipt views, category merge moving every reference, receipt entered from an operation, origin banner, merchant filters and sorts, product « my purchases », shopping item → product, next card debit, error / not-found states per module, mobile save bar following the keyboard (`visualViewport`).
 
-**Traceability audit:** the 73 rows that were 🟡 / ⬜ were reviewed one by one (legend in TRACEABILITY.md): ✅ verified by tests, 🔒 manual acceptance (visual approval, real devices, screen readers, camera / photo), ❓ SET-06 (budgets of a merged category), ⛔ excluded; nothing left ⬜ / 🟡 / deferred. Counts in the final report.
+**Traceability audit:** the 73 rows that were 🟡 / ⬜ were reviewed one by one (legend in TRACEABILITY.md): ✅ 191 verified by tests, 🔒 7 manual acceptance (visual approval, real devices, screen readers, camera / photo), ⛔ 14 excluded from V1 (design decisions); nothing left ⬜ / 🟡 / ❓ / deferred. SET-06 resolved by D-030 (2026-12-07).
 
 **Audits:** contrast (unit `contrast.test.ts`, both themes), names and labels + dialog focus (E2E `a11y.spec.ts`), widths 320–1440 px (E2E `responsive.spec.ts`), click-only navigation desktop / phone / RTL (E2E `navigation.spec.ts`), privacy on the Phase 11 screens (E2E `privacy.spec.ts`).
 
@@ -320,7 +320,6 @@ The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own v
 ## Open items for the user
 
 - Approve Phase 11 (final report, manual checklist).
-- Decide SET-06: budgets of a merged category (sum into the target, or keep the target's only).
 - Phase 12 only after explicit approval.
 
 ## Commands

@@ -40,7 +40,10 @@ export function ConfirmDialog({
   confirmDisabled,
   children,
   error,
+  size,
 }: {
+  /** A dialog with decisions to make (cards, tables) can be wider. */
+  size?: "md" | "lg";
   isOpen: boolean;
   onClose: () => void;
   title: string;
@@ -60,6 +63,7 @@ export function ConfirmDialog({
       isOpen={isOpen}
       onClose={onClose}
       title={title}
+      size={size}
       isDismissable={!pending}
       footer={
         <ModalActions>

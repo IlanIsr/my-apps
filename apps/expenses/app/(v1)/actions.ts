@@ -50,16 +50,12 @@ export async function archiveCategoryAction(id: string, archived: boolean) {
 export async function reorderCategoriesAction(ids: string[]) {
   return runAction(({ db, ctx }) => categories.reorderCategories(db, ctx, ids));
 }
-export async function previewCategoryMergeAction(sourceId: string, targetId: string) {
-  return runAction(({ db, ctx }) => categories.previewCategoryMerge(db, ctx, sourceId, targetId), { readOnly: true });
+/** The merge preview; `choices` (budget / envelope decisions, SET-06) give the resulting budget and totals. */
+export async function previewCategoryMergeAction(sourceId: string, targetId: string, choices: unknown = {}) {
+  return runAction(({ db, ctx }) => categories.previewCategoryMerge(db, ctx, sourceId, targetId, undefined, choices), { readOnly: true });
 }
-export async function mergeCategoriesAction(
-  sourceId: string,
-  targetId: string,
-  expected: { allocations: number; allocatedTotal: number },
-  reason: string,
-) {
-  return runAction(({ db, ctx }) => categories.mergeCategories(db, { ...ctx, reason: reason.trim().slice(0, 200) || undefined }, sourceId, targetId, expected));
+export async function mergeCategoriesAction(sourceId: string, targetId: string, expected: { token: string }, choices: unknown, reason: string) {
+  return runAction(({ db, ctx }) => categories.mergeCategories(db, { ...ctx, reason: reason.trim().slice(0, 200) || undefined }, sourceId, targetId, { token: String(expected?.token ?? "") }, choices));
 }
 
 // ── merchants and stores ─────────────────────────────────────────────────────

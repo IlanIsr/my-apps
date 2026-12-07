@@ -17,11 +17,17 @@
  */
 import "server-only";
 
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { createHash } from "node:crypto";
+
+import { and, asc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { budgets, categories, envelopeCategories, favorites, importRules, merchants, products, receiptItems, receipts, recurringRuleVersions, savedViews, transactionAllocations, transactions } from "@/db/fin";
+import { budgetVersions, budgets, categories, envelopeCategories, envelopes, favorites, monthClosings, importRules, merchants, products, receiptItems, receipts, recurringRuleVersions, savedViews, transactionAllocations, transactions } from "@/db/fin";
 import { DEFAULT_CATEGORIES, nameKey } from "@/domain/references";
+import { type BudgetChoice, type BudgetMergeResult, type BudgetSituation, type EnvelopeChoice, type EnvelopeSituation, budgetSituation, envelopeChoicesFor, envelopeSituation, fromMonth, mergedBudget, mergedEnvelope } from "@/domain/budget-merge";
+import { type BudgetVersion, PACES, budgetLines, budgetTotals } from "@/domain/budgets";
+import { planActiveIn, versionAt } from "@/domain/config-history";
+import { type IsoDate, type IsoMonth, financialToday, monthOf } from "@/domain/dates";
 
 import { type Ctx, type Executor, type FinDb, type FinTx, ServiceError, audit, inTransaction } from "./core";
 import { uuid } from "./validate";
@@ -301,9 +307,66 @@ export interface CategoryMergePreview {
   references: { receiptLines: number; receipts: number; recurring: number; importRules: number; products: number; envelopes: number; favorites: number; views: number; budgets: number };
   /** Sub-categories of a top-level source: merged into a same-name sub-category of the target, or moved. */
   children: { id: string; into: string | null }[];
+  /** SET-06: the month the merge takes effect for budgets (earlier versions stay as they were). */
+  month: IsoMonth;
+  /** One pair per category merged (the source, and each sub-category joining a same-name one): its budget and envelope. */
+  pairs: MergePair[];
+  /** Budgeted total of the month (top-level budgets only, D-025 rule) before and after — null while a decision is missing. */
+  budgeted: { before: number; after: number | null };
+  /** Budgeted sub-categories that, moved under a budgeted target, count inside its budget (never added twice). */
+  nested: { categoryId: string; amount: number }[];
+  /** Closed months whose figures change (to revalidate) and the later closed months that depend on them (D-025). */
+  closed: { direct: IsoMonth[]; dependent: IsoMonth[] };
+  /** Decisions still missing (the merge is refused until they are made). */
+  pending: string[];
+  /** Fingerprint of everything the preview shows (data only, not the choices): a stale preview is refused. */
+  token: string;
 }
 
-async function mergePlan(db: Executor, ctx: Ctx, sourceId: string, targetId: string): Promise<CategoryMergePreview> {
+export interface MergePair {
+  sourceId: string;
+  targetId: string;
+  budget: {
+    situation: BudgetSituation;
+    /** Versions in force from the merge month (the one at the month re-dated to it, then the later ones). */
+    source: BudgetVersion[];
+    target: BudgetVersion[];
+    /** Versions before the merge month, kept as they are (both categories). */
+    historyKept: number;
+    /** The resulting budget (null: a conflict without a choice yet). */
+    result: BudgetMergeResult | null;
+    /** Conflict: what each choice gives. */
+    options: { combine: BudgetMergeResult; keep_target: BudgetMergeResult } | null;
+  };
+  envelope: {
+    situation: EnvelopeSituation;
+    source: { id: string; name: string } | null;
+    target: { id: string; name: string } | null;
+    choices: EnvelopeChoice[];
+    /** The envelope proposed for the target after the merge (undefined: a choice is missing). */
+    result: { id: string; name: string } | null | undefined;
+  };
+}
+
+export const mergeChoices = z
+  .object({
+    budgets: z
+      .record(
+        z.string(),
+        z.discriminatedUnion("kind", [
+          z.object({ kind: z.literal("combine") }),
+          z.object({ kind: z.literal("keep_target") }),
+          z.object({ kind: z.literal("custom"), amount: z.number().int().nonnegative().safe(), pace: z.enum(PACES) }),
+        ]),
+      )
+      .default({}),
+    envelopes: z.record(z.string(), z.enum(["keep_target", "use_source", "none"])).default({}),
+  })
+  .strict()
+  .default({ budgets: {}, envelopes: {} });
+export type MergeChoices = z.output<typeof mergeChoices>;
+
+async function mergePlan(db: Executor, ctx: Ctx, sourceId: string, targetId: string, today: IsoDate = financialToday(), choices: MergeChoices = { budgets: {}, envelopes: {} }): Promise<CategoryMergePreview> {
   if (sourceId === targetId) throw new ServiceError("invalid", "a category cannot be merged into itself");
   const [source, target] = await Promise.all([getOwned(db, ctx, sourceId), getOwned(db, ctx, targetId)]);
   if (source.mergedIntoId || target.mergedIntoId || target.archivedAt) throw new ServiceError("forbidden-state", "already merged or archived");
@@ -338,14 +401,30 @@ async function mergePlan(db: Executor, ctx: Ctx, sourceId: string, targetId: str
     .from(merchants)
     .where(and(eq(merchants.ownerId, ctx.ownerId), eq(merchants.defaultCategoryId, sourceId)));
   const references = await referencesOf(db, ctx, moved);
+  const months = (r!.months ?? []).filter((m): m is string => !!m).sort();
+  const month = monthOf(today);
+  const pairList = [{ sourceId, targetId }, ...childMoves.filter((c) => c.into).map((c) => ({ sourceId: c.id, targetId: c.into! }))];
+  const cfg = await mergeConfig(db, ctx, pairList, childMoves, month, choices);
+  const closed = await closedAffected(db, ctx, months);
+  const token = createHash("sha256")
+    .update(JSON.stringify({ n: r!.n, total: r!.total, months, children: childMoves, refs: references, cfg: cfg.fingerprint }))
+    .digest("hex")
+    .slice(0, 32);
   return {
+    month,
+    pairs: cfg.pairs,
+    budgeted: cfg.budgeted,
+    nested: cfg.nested,
+    closed,
+    pending: cfg.pending,
+    token,
     sourceId,
     targetId,
     transactions: Number(r!.tx),
     allocations: Number(r!.n),
     allocatedTotal: Number(r!.total),
     sharedTransactions: Number(shared!.n),
-    months: (r!.months ?? []).filter((m): m is string => !!m).sort(),
+    months,
     merchantDefaults: merchantDefaults.length,
     references,
     children: childMoves,
@@ -353,8 +432,118 @@ async function mergePlan(db: Executor, ctx: Ctx, sourceId: string, targetId: str
 }
 
 /** What merging `sourceId` into `targetId` would change (shown before confirmation). */
-export async function previewCategoryMerge(db: Executor, ctx: Ctx, sourceId: string, targetId: string): Promise<CategoryMergePreview> {
-  return mergePlan(db, ctx, sourceId, targetId);
+export async function previewCategoryMerge(db: Executor, ctx: Ctx, sourceId: string, targetId: string, today: IsoDate = financialToday(), rawChoices: unknown = {}): Promise<CategoryMergePreview> {
+  return mergePlan(db, ctx, sourceId, targetId, today, parseChoices(rawChoices));
+}
+
+function parseChoices(raw: unknown): MergeChoices {
+  const r = mergeChoices.safeParse(raw ?? {});
+  if (!r.success) throw new ServiceError("invalid", "choices");
+  return r.data;
+}
+
+/** Closed months among the changed ones (direct) and the later closed months (dependent, D-025). */
+async function closedAffected(db: Executor, ctx: Ctx, months: string[]): Promise<CategoryMergePreview["closed"]> {
+  if (!months.length) return { direct: [], dependent: [] };
+  const rows = await db
+    .select({ month: monthClosings.month })
+    .from(monthClosings)
+    .where(and(eq(monthClosings.ownerId, ctx.ownerId), eq(monthClosings.status, "closed"), gte(monthClosings.month, months[0]!)));
+  const all = rows.map((x) => x.month).sort();
+  return { direct: all.filter((m) => months.includes(m)), dependent: all.filter((m) => !months.includes(m)) };
+}
+
+type BudgetRow = { id: string; categoryId: string; archivedAt: Date | null; versions: BudgetVersion[] };
+
+/** Budgets and envelope memberships of the merged pairs, the resulting budgets with the given choices, the budgeted totals. */
+async function mergeConfig(db: Executor, ctx: Ctx, pairList: { sourceId: string; targetId: string }[], childMoves: { id: string; into: string | null }[], month: IsoMonth, choices: MergeChoices) {
+  const own = ctx.ownerId;
+  const [bRows, vRows, memberships, envs, cats] = await Promise.all([
+    db.select().from(budgets).where(eq(budgets.ownerId, own)),
+    db.select().from(budgetVersions).where(eq(budgetVersions.ownerId, own)).orderBy(asc(budgetVersions.effectiveMonth)),
+    db.select().from(envelopeCategories).where(eq(envelopeCategories.ownerId, own)),
+    db.select({ id: envelopes.id, name: envelopes.name }).from(envelopes).where(eq(envelopes.ownerId, own)),
+    db.select({ id: categories.id, parentId: categories.parentId, mergedIntoId: categories.mergedIntoId }).from(categories).where(eq(categories.ownerId, own)),
+  ]);
+  const defs: BudgetRow[] = bRows.map((b) => ({
+    id: b.id,
+    categoryId: b.categoryId,
+    archivedAt: b.archivedAt,
+    versions: vRows.filter((v) => v.budgetId === b.id).map((v) => ({ effectiveMonth: v.effectiveMonth, amount: v.amount, pace: v.pace })),
+  }));
+  // a budget archived before the merge month no longer applies: it counts as none (its history stays)
+  const live = (categoryId: string) => defs.find((d) => d.categoryId === categoryId && planActiveIn(d.archivedAt, month)) ?? null;
+  const envOf = (categoryId: string) => {
+    const m = memberships.find((x) => x.categoryId === categoryId);
+    return m ? (envs.find((e) => e.id === m.envelopeId) ?? null) : null;
+  };
+  const pending: string[] = [];
+  const pairs: MergePair[] = pairList.map(({ sourceId, targetId }) => {
+    const sb = live(sourceId);
+    const tb = live(targetId);
+    const situation = budgetSituation(sb?.versions ?? null, tb?.versions ?? null, month);
+    const choice: BudgetChoice | null = choices.budgets[sourceId] ?? null;
+    let result: BudgetMergeResult | null = null;
+    let options: MergePair["budget"]["options"] = null;
+    if (situation === "conflict") {
+      options = { combine: mergedBudget(sb!.versions, tb!.versions, month, { kind: "combine" }), keep_target: mergedBudget(sb!.versions, tb!.versions, month, { kind: "keep_target" }) };
+      if (choice) result = mergedBudget(sb!.versions, tb!.versions, month, choice);
+      else pending.push(`budget:${sourceId}`);
+    } else result = mergedBudget(sb?.versions ?? null, tb?.versions ?? null, month, null);
+    const se = envOf(sourceId);
+    const te = envOf(targetId);
+    const es = envelopeSituation(se?.id ?? null, te?.id ?? null);
+    const allowed = envelopeChoicesFor(es);
+    const ec = choices.envelopes[sourceId] ?? null;
+    let envResult: MergePair["envelope"]["result"];
+    if (allowed.length && !(ec && allowed.includes(ec))) {
+      envResult = undefined;
+      pending.push(`envelope:${sourceId}`);
+    } else {
+      const id = mergedEnvelope(se?.id ?? null, te?.id ?? null, allowed.length ? ec : null);
+      envResult = id ? (envs.find((e) => e.id === id) ?? null) : null;
+    }
+    const history = [...(sb?.versions ?? []), ...(tb?.versions ?? [])].filter((v) => v.effectiveMonth < month).length;
+    return {
+      sourceId,
+      targetId,
+      budget: { situation, source: fromMonth(sb?.versions ?? null, month), target: fromMonth(tb?.versions ?? null, month), historyKept: history, result, options },
+      envelope: { situation: es, source: se, target: te, choices: allowed, result: envResult },
+    };
+  });
+
+  // budgeted total of the month, before and after (top-level budgets only: a child budget under a budgeted parent is inside it)
+  const liveCats = cats.filter((c) => !c.mergedIntoId);
+  const activeDefs = defs.filter((d) => planActiveIn(d.archivedAt, month));
+  const before = budgetTotals(budgetLines(activeDefs, liveCats, month, new Map())).budgeted;
+  let after: number | null = null;
+  const nested: { categoryId: string; amount: number }[] = [];
+  if (!pending.some((p) => p.startsWith("budget:"))) {
+    const merged = new Set(pairList.map((p) => p.sourceId));
+    const catsAfter = liveCats.filter((c) => !merged.has(c.id)).map((c) => ({ id: c.id, parentId: childMoves.some((m) => m.id === c.id && !m.into) ? pairList[0]!.targetId : c.parentId }));
+    const defsAfter = activeDefs
+      .filter((d) => !merged.has(d.categoryId))
+      .map((d) => {
+        const pair = pairs.find((p) => p.targetId === d.categoryId);
+        return pair ? { ...d, versions: [...d.versions.filter((v) => v.effectiveMonth < month), ...pair.budget.result!.versions] } : d;
+      });
+    for (const p of pairs) {
+      if (!defsAfter.some((d) => d.categoryId === p.targetId) && p.budget.result!.versions.length) defsAfter.push({ id: `new:${p.targetId}`, categoryId: p.targetId, archivedAt: null, versions: p.budget.result!.versions });
+    }
+    after = budgetTotals(budgetLines(defsAfter, catsAfter, month, new Map())).budgeted;
+    const targetAmount = versionAt(defsAfter.find((d) => d.categoryId === pairList[0]!.targetId)?.versions ?? [], month)?.amount ?? null;
+    if (targetAmount !== null) {
+      for (const m of childMoves.filter((x) => !x.into)) {
+        const a = versionAt(activeDefs.find((d) => d.categoryId === m.id)?.versions ?? [], month)?.amount ?? null;
+        if (a !== null) nested.push({ categoryId: m.id, amount: a });
+      }
+    }
+  }
+  const fingerprint = pairList.map(({ sourceId, targetId }) => ({
+    s: defs.filter((d) => d.categoryId === sourceId || d.categoryId === targetId).map((d) => ({ c: d.categoryId, a: d.archivedAt?.toISOString() ?? null, v: d.versions })),
+    e: [envOf(sourceId)?.id ?? null, envOf(targetId)?.id ?? null],
+  }));
+  return { pairs, pending, budgeted: { before, after }, nested, fingerprint: { month, pairs: fingerprint, kids: childMoves.map((m) => versionAt(defs.find((d) => d.categoryId === m.id)?.versions ?? [], month)?.amount ?? null) } };
 }
 
 async function ownerAllocatedTotal(db: Executor, ctx: Ctx): Promise<number> {
@@ -394,10 +583,6 @@ async function moveReferences(tx: FinTx, ctx: Ctx, from: string, to: string) {
   await tx.update(recurringRuleVersions).set({ categoryId: to }).where(and(eq(recurringRuleVersions.ownerId, own), eq(recurringRuleVersions.categoryId, from)));
   await tx.update(importRules).set({ categoryId: to }).where(and(eq(importRules.ownerId, own), eq(importRules.categoryId, from)));
   await tx.update(products).set({ defaultCategoryId: to }).where(and(eq(products.ownerId, own), eq(products.defaultCategoryId, from)));
-  // a category belongs to one envelope at most: the target keeps its own, else takes the source's
-  const [targetIn] = await tx.select({ id: envelopeCategories.categoryId }).from(envelopeCategories).where(and(eq(envelopeCategories.ownerId, own), eq(envelopeCategories.categoryId, to)));
-  if (targetIn) await tx.delete(envelopeCategories).where(and(eq(envelopeCategories.ownerId, own), eq(envelopeCategories.categoryId, from)));
-  else await tx.update(envelopeCategories).set({ categoryId: to }).where(and(eq(envelopeCategories.ownerId, own), eq(envelopeCategories.categoryId, from)));
   // favourites and saved views hold ids in their JSON (a UUID is unique: a plain replacement is exact)
   await tx.update(favorites).set({ template: sql`replace(${favorites.template}::text, ${from}, ${to})::jsonb` }).where(and(eq(favorites.ownerId, own), sql`${favorites.template}::text like ${`%${from}%`}`));
   await tx.update(savedViews).set({ config: sql`replace(${savedViews.config}::text, ${from}, ${to})::jsonb` }).where(and(eq(savedViews.ownerId, own), sql`${savedViews.config}::text like ${`%${from}%`}`));
@@ -416,28 +601,83 @@ async function moveAllocations(tx: FinTx, ctx: Ctx, from: string, to: string) {
 }
 
 /**
- * Merges a category into another (same kind, same level). Refused as stale
- * if the preview the user confirmed no longer matches the data.
+ * SET-06: the pair's budget and envelope as decided in the preview. The
+ * target's versions from the merge month are replaced by the result (earlier
+ * versions untouched); the source's budget ends at the merge month (archived,
+ * versions kept); the envelope proposed for the target is set. Nothing else —
+ * envelope allocations, savings, goals — is touched. Audited.
+ */
+async function applyPairConfig(tx: FinTx, ctx: Ctx, pair: MergePair, month: IsoMonth, now: Date) {
+  const own = ctx.ownerId;
+  const [sb] = await tx.select().from(budgets).where(and(eq(budgets.ownerId, own), eq(budgets.categoryId, pair.sourceId))).for("update");
+  let [tb] = await tx.select().from(budgets).where(and(eq(budgets.ownerId, own), eq(budgets.categoryId, pair.targetId))).for("update");
+  const result = pair.budget.result!;
+  const unchanged = JSON.stringify(result.versions) === JSON.stringify(pair.budget.target);
+  if (!unchanged) {
+    const reason = "category merge";
+    if (!tb) {
+      [tb] = await tx.insert(budgets).values({ ownerId: own, categoryId: pair.targetId }).returning();
+    } else if (tb.archivedAt) {
+      // an archived target budget: end it explicitly at its archive month so the months in between stay without budget
+      const am = monthOf(financialToday(tb.archivedAt));
+      const [atArchive] = await tx.select().from(budgetVersions).where(and(eq(budgetVersions.ownerId, own), eq(budgetVersions.budgetId, tb.id), eq(budgetVersions.effectiveMonth, am)));
+      if (!atArchive && am < month) await tx.insert(budgetVersions).values({ ownerId: own, budgetId: tb.id, effectiveMonth: am, amount: null, pace: "linear", reason });
+      await tx.update(budgets).set({ archivedAt: null }).where(eq(budgets.id, tb.id));
+    }
+    const before = await tx.select().from(budgetVersions).where(and(eq(budgetVersions.ownerId, own), eq(budgetVersions.budgetId, tb!.id), gte(budgetVersions.effectiveMonth, month)));
+    await tx.delete(budgetVersions).where(and(eq(budgetVersions.ownerId, own), eq(budgetVersions.budgetId, tb!.id), gte(budgetVersions.effectiveMonth, month)));
+    if (result.versions.length) await tx.insert(budgetVersions).values(result.versions.map((v) => ({ ownerId: own, budgetId: tb!.id, effectiveMonth: v.effectiveMonth, amount: v.amount, pace: v.pace, reason })));
+    await audit(tx, ctx, { entity: "budget", entityId: tb!.id, action: "merge", before: { versions: before, source: pair.budget.source }, after: { situation: pair.budget.situation, versions: result.versions, notApplied: result.notApplied, stillScheduled: result.stillScheduled }, months: [month] });
+  }
+  if (sb && !sb.archivedAt) {
+    // the source's budget ends exactly at the merge month (never applies together with the result in that month)
+    const endsAt = monthOf(financialToday(now)) === month ? now : new Date(`${month}-01T12:00:00Z`);
+    await tx.update(budgets).set({ archivedAt: endsAt }).where(eq(budgets.id, sb.id));
+    await audit(tx, ctx, { entity: "budget", entityId: sb.id, action: "archive", after: { reason: "category merge", into: pair.targetId }, months: [month] });
+  }
+  // envelope proposed at entry (membership): one per category at most
+  const env = pair.envelope;
+  if (env.situation !== "none" && env.situation !== "target_only") {
+    await tx.delete(envelopeCategories).where(and(eq(envelopeCategories.ownerId, own), eq(envelopeCategories.categoryId, pair.sourceId)));
+    if (env.situation !== "same") {
+      const want = env.result?.id ?? null;
+      if (want !== (env.target?.id ?? null)) {
+        await tx.delete(envelopeCategories).where(and(eq(envelopeCategories.ownerId, own), eq(envelopeCategories.categoryId, pair.targetId)));
+        if (want) await tx.insert(envelopeCategories).values({ ownerId: own, envelopeId: want, categoryId: pair.targetId });
+      }
+      await audit(tx, ctx, { entity: "envelope_membership", entityId: pair.targetId, action: "merge", before: { source: env.source?.id ?? null, target: env.target?.id ?? null }, after: { target: want } });
+    }
+  }
+}
+
+/**
+ * Merges a category into another (same kind, same level), with the budget
+ * and envelope decisions of the preview. Refused as stale if the data shown
+ * in the preview changed (fingerprint), and refused while a decision is
+ * missing. One transaction; allocated total conserved.
  */
 export async function mergeCategories(
   db: FinDb,
   ctx: Ctx,
   sourceId: string,
   targetId: string,
-  expected: Pick<CategoryMergePreview, "allocations" | "allocatedTotal">,
+  expected: { token: string },
+  rawChoices: unknown = {},
+  today: IsoDate = financialToday(),
 ): Promise<CategoryMergePreview> {
+  const choices = parseChoices(rawChoices);
   return inTransaction(db, async (tx) => {
     await tx
       .select({ id: categories.id })
       .from(categories)
       .where(and(eq(categories.ownerId, ctx.ownerId), inArray(categories.id, [sourceId, targetId])))
       .for("no key update");
-    const plan = await mergePlan(tx, ctx, sourceId, targetId);
-    if (plan.allocations !== expected.allocations || plan.allocatedTotal !== expected.allocatedTotal) {
-      throw new ServiceError("stale", "category changed since the preview");
-    }
+    const plan = await mergePlan(tx, ctx, sourceId, targetId, today, choices);
+    if (plan.token !== expected.token) throw new ServiceError("stale", "category changed since the preview");
+    if (plan.pending.length) throw new ServiceError("invalid", `decision required: ${plan.pending.join(", ")}`);
     const totalBefore = await ownerAllocatedTotal(tx, ctx);
     const now = new Date();
+    for (const pair of [...plan.pairs.slice(1), plan.pairs[0]!]) await applyPairConfig(tx, ctx, pair, plan.month, now);
     for (const child of plan.children) {
       if (child.into) {
         await moveAllocations(tx, ctx, child.id, child.into);
@@ -455,7 +695,7 @@ export async function mergeCategories(
       .set({ mergedIntoId: targetId, archivedAt: now })
       .where(and(eq(categories.ownerId, ctx.ownerId), eq(categories.id, sourceId)));
     if ((await ownerAllocatedTotal(tx, ctx)) !== totalBefore) throw new Error("merge changed the allocated total");
-    await audit(tx, ctx, { entity: "category", entityId: sourceId, action: "merge", after: plan, months: plan.months });
+    await audit(tx, ctx, { entity: "category", entityId: sourceId, action: "merge", after: { ...plan, choices }, months: plan.months });
     return plan;
   });
 }

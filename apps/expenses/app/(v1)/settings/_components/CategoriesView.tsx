@@ -14,7 +14,6 @@ import {
   CornerDownRight,
   EyeOff,
   History,
-  Lock,
   Merge,
   Pencil,
   Plus,
@@ -38,6 +37,7 @@ import type { CommonTexts } from "./common";
 import { categoryLabel } from "./labels";
 import type { ChangeKind } from "./registry";
 import type { SettingsNavTexts } from "./SettingsNav";
+import { type MergeChoicesState, type MergeDecisionTexts, MergeDecisions } from "./MergeDecisions";
 import { type ChangeKindTexts, StHead } from "./StHead";
 
 export interface CategoryItem {
@@ -102,6 +102,8 @@ export interface CategoriesTexts {
     subJoined: string;
     closedRow: string;
     closedNone: string;
+    /** SET-06: budget and envelope decisions, closed months. */
+    decisions: MergeDecisionTexts;
     reason: string;
     reasonPlaceholder: string;
     check: string;
@@ -129,6 +131,7 @@ export function CategoriesView({
   const [archiving, setArchiving] = useState<CategoryItem | null>(null);
   const [merge, setMerge] = useState<{ source: CategoryItem; targetId: string; reason: string; ok: boolean } | null>(null);
   const [preview, setPreview] = useState<Awaited<ReturnType<typeof previewCategoryMergeAction>> | null>(null);
+  const [choices, setChoices] = useState<MergeChoicesState>({ budgets: {}, envelopes: {} });
   const { pending, error, setError, start } = useAction();
   const toast = useToast();
   const { locale } = usePrivacy();
@@ -161,13 +164,21 @@ export function CategoriesView({
   function openMerge(x: CategoryItem) {
     setError(null);
     setPreview(null);
+    setChoices({ budgets: {}, envelopes: {} });
     setMerge({ source: x, targetId: "", reason: "", ok: false });
+  }
+  /** A decision changes the resulting budget and totals: the preview is recomputed with it (nothing is written). */
+  function choose(next: MergeChoicesState) {
+    if (!merge?.targetId) return;
+    setChoices(next);
+    start(async () => setPreview(await previewCategoryMergeAction(merge.source.id, merge.targetId, next)));
   }
   function pickTarget(targetId: string) {
     if (!merge) return;
     setMerge({ ...merge, targetId, ok: false });
     setPreview(null);
-    if (targetId) start(async () => setPreview(await previewCategoryMergeAction(merge.source.id, targetId)));
+    setChoices({ budgets: {}, envelopes: {} });
+    if (targetId) start(async () => setPreview(await previewCategoryMergeAction(merge.source.id, targetId, {})));
   }
 
   const row = (x: CategoryItem, i: number, siblings: CategoryItem[]) => {
@@ -350,12 +361,13 @@ export function CategoriesView({
         cancelLabel={c.cancel}
         confirmLabel={mt.confirm}
         danger
-        confirmDisabled={!pv || !merge?.ok}
+        confirmDisabled={!pv || !merge?.ok || pv.pending.length > 0 || pending}
+        size="lg"
         error={error ?? (preview && !preview.ok ? c.errors[preview.error] : null)}
         description={src ? plural(mt.intro, { name: path(src) }, locale) : null}
         onConfirm={async () => {
           if (!merge || !pv) return;
-          const r = await mergeCategoriesAction(merge.source.id, merge.targetId, pv, merge.reason);
+          const r = await mergeCategoriesAction(merge.source.id, merge.targetId, { token: pv.token }, choices, merge.reason);
           if (!r.ok) return setError(c.errors[r.error]);
           toast(plural(mt.done, { n: pv.transactions }, locale));
           setMerge(null);
@@ -432,19 +444,10 @@ export function CategoriesView({
                           </td>
                         </tr>
                       ) : null}
-                      <tr>
-                        <td>
-                          <Lock className="ex-ic ex-ic--sm" aria-hidden />
-                        </td>
-                        <td>{mt.closedRow}</td>
-                        <td className="ex-num">0</td>
-                        <td className="ex-subtle" style={{ fontSize: 12 }}>
-                          {mt.closedNone}
-                        </td>
-                      </tr>
                     </tbody>
                   </table>
                 </div>
+                <MergeDecisions pv={pv} choices={choices} onChoices={choose} name={(id) => (byId.get(id) ? path(byId.get(id)!) : "")} t={mt.decisions} fig={c.figures} />
                 <Field label={mt.reason} optional={c.optional}>
                   <TextInput value={merge.reason} onChange={(v) => setMerge({ ...merge, reason: v })} placeholder={mt.reasonPlaceholder} maxLength={200} />
                 </Field>

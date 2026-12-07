@@ -22,7 +22,7 @@ describe("V1 dictionaries: plural forms", () => {
       const all = strings(mod);
       for (const s of all.filter((x) => x.includes("plural,"))) {
         for (const n of [0, 1, 2, 5]) {
-          const r = plural(s, { n, shown: n, total: 9, name: "X", names: "X", list: "2026-11", target: "Y", max: 3, day: 5 }, locale);
+          const r = plural(s, { n, shown: n, total: 9, name: "X", names: "X", list: "2026-11", target: "Y", source: "Z", month: "novembre 2026", max: 3, day: 5 }, locale);
           expect(r, `${s} (${n})`).not.toMatch(/plural,|[{}]/);
           // (an exact branch, « =0 {même jour} », or a Hebrew singular may word the number)
           if (s.includes("#") && !s.includes(`=${n} {`) && !(locale === "he" && n === 1)) expect(r).toContain(String(n));
