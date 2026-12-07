@@ -91,7 +91,12 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
           <OctagonAlert className="ex-ic" aria-hidden />
           <div className="ex-alert__body">{p.firstNegative(day(result.firstNegative))}</div>
         </div>
-      ) : null}
+      ) : (
+        // D-027: never « no negative balance » when the projection could not be computed
+        <p className="ex-subtle" style={{ margin: 0 }} data-testid="projection-negatives">
+          {result.outlook.status === "none" ? p.noNegative : result.outlook.status === "partial" ? p.negativePartial(result.outlook.unknownMonths.map((m) => formatMonth(m, locale)).join(", ")) : p.negativeUnknown}
+        </p>
+      )}
 
       <section className="ex-card">
         <div className="ex-card__head">

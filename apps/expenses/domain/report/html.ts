@@ -16,8 +16,10 @@
  * Text the user typed (notes, revision reason, names) is escaped, rendered
  * as written with `dir="auto"`, never translated. Pure.
  */
-import type { ClosingSnapshot, Named } from "../closing-snapshot";
-import type { WarningKind } from "../closing";
+import { type ClosingSnapshot, type Named, horizonNegatives } from "../closing-snapshot";
+import { type WarningKind, closedAs, statementScope } from "../closing";
+import type { MissingInput } from "../projection/engine";
+import { potentialSavings } from "../savings";
 import { type Locale, formatDay, formatMoney, formatMonth, formatPercent } from "../format";
 
 export interface ReportTexts {
@@ -25,6 +27,10 @@ export interface ReportTexts {
     title: string;
     statusFull: string;
     statusLimits: string;
+    /** D-027: closed with no statement required (nothing reconciled, nothing claimed). */
+    statusNoStatements: string;
+    /** D-027: closed while the statement requirement is undetermined. */
+    statusUnverified: string;
     revised: string;
     page: string;
     of: string;
@@ -55,7 +61,7 @@ export interface ReportTexts {
     | "quality",
     string
   >;
-  kpi: { income: string; gross: string; refunds: string; net: string; budgetBalance: string; potentialSavings: string; netFlow: string; previous: (x: string) => string; deficit: string; surplus: string; ofIncome: string; afterLoan: string; noBudget: string };
+  kpi: { income: string; gross: string; refunds: string; net: string; budgetBalance: string; potentialSavings: string; netFlow: string; previous: (x: string) => string; deficit: string; surplus: string; ofIncome: string; rateNotApplicable: string; afterLoan: string; noBudget: string };
   col: {
     source: string;
     amount: string;
@@ -166,6 +172,43 @@ export interface ReportTexts {
   noNotes: string;
   limitationsTitle: string;
   special: { none: string; reimbursement: string; unknown: string; estimated: string };
+  /** D-027: statement applicability, reconciliation completeness and financial validation, each stated apart. */
+  indicators: {
+    statements: string;
+    reconciliation: string;
+    validation: string;
+    accounts: string;
+    stNone: string;
+    stFull: string;
+    stPartial: (p: string) => string;
+    stUnknown: (days: number) => string;
+    recNone: string;
+    recFull: string;
+    recOpen: (operations: number, lines: number) => string;
+    valClean: string;
+    valLimited: (n: number, page: number) => string;
+    noAccounts: string;
+    accountsUnknown: (n: number) => string;
+    accountsKnown: string;
+  };
+  /** D-027 (PDF-001 / PDF-002): explicit empty states — none, unknown and not applicable stay distinct. */
+  empty: {
+    income: string;
+    expenses: string;
+    merchants: string;
+    payments: string;
+    envelopes: string;
+    accounts: string;
+    commitments: string;
+    projection: string;
+    notApplicable: string;
+    noEnd: string;
+    noReason: string;
+  };
+  /** D-027 (FIN-003): negative periods — never « none » when the projection could not be computed. */
+  negatives: { none: string; unknown: string; partial: (months: string) => string; alsoUnknown: (months: string) => string };
+  /** D-027 (PDF-004): what the projection lacks or assumes, item by item. */
+  missing: { title: string; item: (m: MissingInput, money: (a: number) => string) => string };
 }
 
 export interface ReportMeta {
@@ -236,7 +279,11 @@ export function renderReport(input: ReportInput): string {
   const join = (a: string, b: string) => (a.endsWith("־") ? `${a}${b}` : `${a} ${b}`);
   const closed = time(meta.confirmedAt);
   const revised = meta.revision > 1;
-  const statusBadge = `<span class="rp-status rp-status--${meta.quality === "limited" ? "limits" : "full"}">${meta.quality === "limited" ? esc(`◐ ${t.frame.statusLimits}`) : esc(`● ${t.frame.statusFull}`)}</span>${
+  // D-027: « entièrement rapproché » only when statements were required (and all reconciled, else limited)
+  const scope = statementScope(s.indicators.coverage);
+  const as = closedAs(meta.quality, scope);
+  const statusWord = { reconciled: `● ${t.frame.statusFull}`, "no-statements": `● ${t.frame.statusNoStatements}`, unverified: `◐ ${t.frame.statusUnverified}`, limited: `◐ ${t.frame.statusLimits}` }[as];
+  const statusBadge = `<span class="rp-status rp-status--${as === "limited" || as === "unverified" ? "limits" : "full"}">${esc(statusWord)}</span>${
     revised ? `<span class="rp-status rp-status--rev">${esc("↻")} ${esc(t.frame.revised)} · v${meta.revision}</span>` : ""
   }`;
   const page = (n: number, body: string) => `<section class="rp-page" data-page="${n}"><div class="rp-body">${body}</div></section>`;
@@ -246,6 +293,8 @@ export function renderReport(input: ReportInput): string {
   const td = (x: string, n = false) => `<td${n ? ' class="rp-n"' : ""}>${x}</td>`;
   const kpi = (l: string, v: string, m = "") => `<div class="rp-kpi"><span class="rp-kpi__l">${esc(l)}</span><span class="rp-kpi__v">${v}</span>${m ? `<span class="rp-kpi__m">${m}</span>` : ""}</div>`;
   const f = s.figures;
+  /** Not applicable (e.g. no comparable period) — distinct from unknown and from zero. */
+  const na = `<span class="rp-unk">${esc(t.empty.notApplicable)}</span>`;
 
   // ── page 1: summary
   const top = s.budgets.filter((b) => !b.child);
@@ -257,8 +306,16 @@ export function renderReport(input: ReportInput): string {
     const pm = formatMonth(s.previous.month, locale);
     observations.push(d > 0 ? t.rps.trendUp(money(d), esc(pm)) : d < 0 ? t.rps.trendDown(money(-d), esc(pm)) : t.rps.trendFlat(esc(pm)));
   } else observations.push(esc(t.rps.noTrend(s.historyStart ? day(s.historyStart) : null)));
-  if (f.income > 0) observations.push(esc(t.rps.rate(formatPercent(f.potentialSavings / f.income, locale))));
+  // canonical potential savings: the amount always, its rate only with income (D-027)
+  const savingsK = potentialSavings(f.income, f.net);
+  if (savingsK.rate !== null) observations.push(esc(t.rps.rate(formatPercent(savingsK.rate, locale))));
   const cov = s.indicators.coverage.ratio;
+  const rec = s.indicators.reconciliation;
+  const covPct = cov === null ? null : formatPercent(Math.floor(cov * 100) / 100, locale);
+  const stLine = scope === "none" ? t.indicators.stNone : scope === "unknown" ? t.indicators.stUnknown(s.indicators.coverage.unknown) : cov !== null && cov >= 1 ? t.indicators.stFull : t.indicators.stPartial(covPct ?? "");
+  const recLine = scope === "none" ? t.indicators.recNone : rec.unreconciled || rec.unresolvedLines ? t.indicators.recOpen(rec.unreconciled, rec.unresolvedLines) : t.indicators.recFull;
+  const undeclaredAccounts = s.accounts.filter((a) => a.liquid && (a.basis ? a.basis === "unknown" : !a.declared)).length;
+  const accLine = !s.accounts.length ? t.indicators.noAccounts : undeclaredAccounts ? t.indicators.accountsUnknown(undeclaredAccounts) : t.indicators.accountsKnown;
   observations.push(esc(cov === null ? t.rps.covNone : cov >= 1 ? t.rps.covFull : t.rps.covPartial(formatPercent(Math.floor(cov * 100) / 100, locale))));
   const p1 =
     `<div class="rp-cover"><div class="rp-cover__t">${esc(t.frame.title)}</div><div class="rp-cover__m">${esc(monthLabel)}</div><div class="rp-cover__meta">${statusBadge}<span>${esc(join(t.frame.closed, closed.date))}</span><span>${esc(join(t.frame.generated, gen.date))} ${esc(t.frame.at)} ${esc(gen.hm)}</span><span>${esc(t.frame.version)} ${meta.revision}</span><span>${esc(t.frame.currency)}</span></div></div>` +
@@ -267,35 +324,47 @@ export function renderReport(input: ReportInput): string {
       `<div class="rp-kpis">${kpi(t.kpi.income, money(f.income))}${kpi(t.kpi.gross, money(f.gross))}${kpi(t.kpi.refunds, money(f.refunds))}${kpi(t.kpi.net, money(f.net), s.previous ? esc(t.kpi.previous(formatMoney(s.previous.net, locale))) : "")}</div>` +
         `<div class="rp-kpis rp-kpis--3">${kpi(t.kpi.budgetBalance, f.budgetBalance === null ? `<span class="rp-unk">${esc(t.kpi.noBudget)}</span>` : money(f.budgetBalance, { sign: true }), f.budgetBalance === null ? "" : esc(f.budgetBalance < 0 ? t.kpi.deficit : t.kpi.surplus))}${kpi(
           t.kpi.potentialSavings,
-          f.income > 0 ? `<span class="rp-amt">${pct(f.potentialSavings / f.income)}</span>` : `<span class="rp-unk">${esc(t.special.unknown)}</span>`,
-          esc(t.kpi.ofIncome),
+          money(f.potentialSavings, { sign: true }),
+          savingsK.rate === null ? esc(t.kpi.rateNotApplicable) : `${pct(savingsK.rate)} ${esc(t.kpi.ofIncome)}`,
         )}${kpi(t.kpi.netFlow, money(f.netFlow, { sign: true }), esc(t.kpi.afterLoan))}</div>`,
     ) +
     sec(t.sections.observations, `<ul class="rp-list">${observations.map((o) => `<li>${o}</li>`).join("")}</ul>`) +
     sec(
       t.sections.status,
-      `<p>${statusBadge}</p><p>${s.limitations.length ? esc(t.rps.lim(s.limitations.length, 6)) : esc(t.rps.noLim)}</p>${revised ? `<p><b>${esc(t.frame.revised)}</b> : ${meta.reason ? user(meta.reason) : "—"}. ${esc(t.rps.rev)}</p>` : ""}`,
+      `<p>${statusBadge}</p>` +
+        `<dl class="rp-ind">` +
+        `<dt>${esc(t.indicators.statements)}</dt><dd>${esc(stLine)}</dd>` +
+        `<dt>${esc(t.indicators.reconciliation)}</dt><dd>${esc(recLine)}</dd>` +
+        `<dt>${esc(t.indicators.validation)}</dt><dd>${esc(s.limitations.length ? t.indicators.valLimited(s.limitations.length, 6) : t.indicators.valClean)}</dd>` +
+        `<dt>${esc(t.indicators.accounts)}</dt><dd>${esc(accLine)}</dd>` +
+        `</dl>` +
+        `${revised ? `<p><b>${esc(t.frame.revised)}</b> : ${meta.reason ? user(meta.reason) : esc(t.empty.noReason)}. ${esc(t.rps.rev)}</p>` : ""}`,
     );
 
   // ── page 2: income and expenses by category
   const maxCat = Math.max(1, ...s.categories.map((c) => Math.abs(c.amount)));
   const bar = (a: number, max: number) => `<span class="rp-bar" aria-hidden="true"><span style="width:${Math.round((Math.max(0, a) / max) * 100)}%"></span></span>`;
   const catRows = s.categories.flatMap((c) => [
-    `<tr class="rp-cat">${td(named(c))}${td(bar(c.amount, maxCat))}${td(money(c.amount), true)}${td(c.previous === null ? "—" : money(c.previous), true)}</tr>`,
-    ...c.children.map((x) => `<tr class="rp-sub">${td(named(x))}${td("")}${td(money(x.amount), true)}${td(x.previous === null ? "—" : money(x.previous), true)}</tr>`),
+    `<tr class="rp-cat">${td(named(c))}${td(bar(c.amount, maxCat))}${td(money(c.amount), true)}${td(c.previous === null ? na : money(c.previous), true)}</tr>`,
+    ...c.children.map((x) => `<tr class="rp-sub">${td(named(x))}${td("")}${td(money(x.amount), true)}${td(x.previous === null ? na : money(x.previous), true)}</tr>`),
   ]);
   const prevTotal = s.categories.every((c) => c.previous !== null) && s.categories.length ? s.categories.reduce((a, c) => a + c.previous!, 0) : null;
   const p2 =
-    sec(t.sections.income, s.income.length ? table([t.col.source, t.col.amount], s.income.map((i) => `<tr>${td(named(i))}${td(money(i.amount), true)}</tr>`), `<tr>${td(esc(t.col.total))}${td(money(f.income), true)}</tr>`, "rp-half") : `<p class="rp-muted">—</p>`) +
-    sec(t.sections.categories, table([t.col.category, "", monthLabel, t.col.previousMonth], catRows, `<tr>${td(esc(t.col.netExpenses))}${td("")}${td(money(f.net), true)}${td(prevTotal === null ? "—" : money(prevTotal), true)}</tr>`));
+    sec(t.sections.income, s.income.length ? table([t.col.source, t.col.amount], s.income.map((i) => `<tr>${td(named(i))}${td(money(i.amount), true)}</tr>`), `<tr>${td(esc(t.col.total))}${td(money(f.income), true)}</tr>`, "rp-half") : `<p class="rp-muted">${esc(t.empty.income)}</p>`) +
+    sec(
+      t.sections.categories,
+      s.categories.length
+        ? table([t.col.category, "", monthLabel, t.col.previousMonth], catRows, `<tr>${td(esc(t.col.netExpenses))}${td("")}${td(money(f.net), true)}${td(prevTotal === null ? na : money(prevTotal), true)}</tr>`)
+        : `<p class="rp-muted">${esc(t.empty.expenses)}</p>`,
+    );
 
   // ── page 3: merchants, payments, nature
   const paymentLabel = (p: ClosingSnapshot["payments"][number]) => (p.kind === "card" || p.kind === "method" ? `<bdi dir="ltr">${esc(p.name ?? t.special.unknown)}</bdi>` : esc(t.payments[p.kind as keyof ReportTexts["payments"]] ?? t.payments.other));
   const sumRow = (a: number) => `<tr>${td(esc(t.col.total))}${td(money(a), true)}</tr>`;
   const p3 =
     `<div class="rp-cols">` +
-    sec(t.sections.merchants, table([t.col.merchant, t.col.amount], s.merchants.map((m) => `<tr>${td(m.name === "#others" ? esc(t.col.otherMerchants) : m.name ? user(m.name) : esc(t.col.noMerchant))}${td(money(m.amount), true)}</tr>`), sumRow(s.merchants.reduce((a, m) => a + m.amount, 0)))) +
-    sec(t.sections.payments, table([t.col.method, t.col.amount], s.payments.map((p) => `<tr>${td(paymentLabel(p))}${td(money(p.amount), true)}</tr>`), sumRow(s.payments.reduce((a, p) => a + p.amount, 0)))) +
+    sec(t.sections.merchants, s.merchants.length ? table([t.col.merchant, t.col.amount], s.merchants.map((m) => `<tr>${td(m.name === "#others" ? esc(t.col.otherMerchants) : m.name ? user(m.name) : esc(t.col.noMerchant))}${td(money(m.amount), true)}</tr>`), sumRow(s.merchants.reduce((a, m) => a + m.amount, 0))) : `<p class="rp-muted">${esc(t.empty.merchants)}</p>`) +
+    sec(t.sections.payments, s.payments.length ? table([t.col.method, t.col.amount], s.payments.map((p) => `<tr>${td(paymentLabel(p))}${td(money(p.amount), true)}</tr>`), sumRow(s.payments.reduce((a, p) => a + p.amount, 0))) : `<p class="rp-muted">${esc(t.empty.payments)}</p>`) +
     `</div>` +
     sec(
       t.sections.nature,
@@ -317,7 +386,7 @@ export function renderReport(input: ReportInput): string {
   // ── page 4: budgets, envelopes, savings
   const budgetRows = s.budgets.map(
     (b) =>
-      `<tr class="${b.child ? "rp-sub" : "rp-cat"}${b.over ? " rp-over" : ""}">${td(named(b) + (b.over ? ` <span class="rp-tag">${esc("▲")} ${esc(t.col.over)}</span>` : ""))}${td(money(b.budgeted), true)}${td(money(b.spent), true)}${td(money(b.remaining), true)}${td(b.previousRatio === null || !Number.isFinite(b.previousRatio) ? "—" : pct(b.previousRatio), true)}</tr>`,
+      `<tr class="${b.child ? "rp-sub" : "rp-cat"}${b.over ? " rp-over" : ""}">${td(named(b) + (b.over ? ` <span class="rp-tag">${esc("▲")} ${esc(t.col.over)}</span>` : ""))}${td(money(b.budgeted), true)}${td(money(b.spent), true)}${td(money(b.remaining), true)}${td(b.previousRatio === null || !Number.isFinite(b.previousRatio) ? na : pct(b.previousRatio), true)}</tr>`,
   );
   const env = s.envelopes;
   const envRows = env.map((e) => `<tr>${td(user(e.name))}${[e.allocation, e.carriedIn, e.spent, e.rest, e.toSavings, e.carryOut, e.released, e.toReturn].map((a) => td(money(a), true)).join("")}</tr>`);
@@ -328,7 +397,7 @@ export function renderReport(input: ReportInput): string {
         ? table([t.col.budget, t.col.budgeted, t.col.spent, t.col.remaining, t.col.previousPct], budgetRows, `<tr>${td(esc(t.col.total))}${td(money(top.reduce((a, b) => a + b.budgeted, 0)), true)}${td(money(top.reduce((a, b) => a + b.spent, 0)), true)}${td(money(top.reduce((a, b) => a + b.remaining, 0)), true)}${td("")}</tr>`)
         : `<p class="rp-muted">${esc(t.rps.noBudgets)}</p>`,
     ) +
-    (env.length ? sec(t.sections.envelopes, table([t.col.envelope, t.col.allocation, t.col.carried, t.col.used, t.col.rest, t.col.toSavings, t.col.carryOut, t.col.released, t.col.toReturn], envRows, undefined, "rp-small")) : "") +
+    sec(t.sections.envelopes, env.length ? table([t.col.envelope, t.col.allocation, t.col.carried, t.col.used, t.col.rest, t.col.toSavings, t.col.carryOut, t.col.released, t.col.toReturn], envRows, undefined, "rp-small") : `<p class="rp-muted">${esc(t.empty.envelopes)}</p>`) +
     sec(
       t.sections.savings,
       table(
@@ -348,7 +417,9 @@ export function renderReport(input: ReportInput): string {
     sec(
       t.sections.position,
       // schema 2 (D-025): the month-end value and its basis; schema 1: the latest declaration, as it was rendered then
-      (s.accounts.some((a) => a.basis)
+      (!s.accounts.length
+        ? `<p class="rp-muted">${esc(t.empty.accounts)}</p>`
+        : s.accounts.some((a) => a.basis)
         ? table(
             [t.col.account, t.col.type, t.balance.monthEnd, t.balance.basis],
             s.accounts.map((a) => {
@@ -361,7 +432,7 @@ export function renderReport(input: ReportInput): string {
               return `<tr>${td(user(a.name))}${td(esc(t.accountTypes[a.type] ?? a.type))}${td(money(a.amount ?? null, { unknown: t.col.notDeclared }), true)}${td(`<span class="rp-muted">${esc(basis)}</span>`)}</tr>`;
             }),
           )
-        : table([t.col.account, t.col.type, t.col.declared, t.col.date], s.accounts.map((a) => `<tr>${td(user(a.name))}${td(esc(t.accountTypes[a.type] ?? a.type))}${td(money(a.declared?.amount ?? null, { unknown: t.col.notDeclared }), true)}${td(a.declared ? esc(day(a.declared.date)) : "—", true)}</tr>`))) +
+        : table([t.col.account, t.col.type, t.col.declared, t.col.date], s.accounts.map((a) => `<tr>${td(user(a.name))}${td(esc(t.accountTypes[a.type] ?? a.type))}${td(money(a.declared?.amount ?? null, { unknown: t.col.notDeclared }), true)}${td(a.declared ? esc(day(a.declared.date)) : esc(t.col.notDeclared), true)}</tr>`))) +
         `<div class="rp-kpis rp-kpis--3">${kpi(t.position.liquidity, money(ps.liquidity), [ps.undeclared ? t.position.undeclared(ps.undeclared) : "", ps.estimated ? t.balance.estimatedCount(ps.estimated) : ""].filter(Boolean).map(esc).join(" · "))}${kpi(t.position.cash, money(ps.cash))}${kpi(t.position.savings, money(ps.savings))}${kpi(t.position.receivables, money(ps.receivables))}${kpi(t.position.debt, money(ps.debt))}${kpi(t.position.net, money(ps.net, { sign: true }), esc(t.position.netSub))}</div>`,
     ) +
     sec(
@@ -371,17 +442,27 @@ export function renderReport(input: ReportInput): string {
             [t.col.loan, t.col.outstanding, t.col.principalRepaid, t.col.interest, t.col.fees, t.col.monthly, t.col.expectedEnd],
             s.loans.map(
               (l) =>
-                `<tr>${td(user(l.name) + (l.rate !== null ? `<div class="rp-muted">${esc(formatPercent(l.rate / 1_000_000, locale))}</div>` : ""))}${td(money(l.outstanding) + (l.freshness === "old" || l.freshness === "never" ? `<div class="rp-muted">${esc(t.balance.stale(l.outstandingDate ? day(l.outstandingDate) : null))}</div>` : l.outstandingDate ? `<div class="rp-muted">${esc(day(l.outstandingDate))}</div>` : ""), true)}${td(money(l.principal), true)}${td(money(l.interest), true)}${td(money(l.fees), true)}${td(money(l.monthly), true)}${td(l.end ? esc(day(l.end)) : "—", true)}</tr>`,
+                `<tr>${td(user(l.name) + (l.rate !== null ? `<div class="rp-muted">${esc(formatPercent(l.rate / 1_000_000, locale))}</div>` : ""))}${td(money(l.outstanding) + (l.freshness === "old" || l.freshness === "never" ? `<div class="rp-muted">${esc(t.balance.stale(l.outstandingDate ? day(l.outstandingDate) : null))}</div>` : l.outstandingDate ? `<div class="rp-muted">${esc(day(l.outstandingDate))}</div>` : ""), true)}${td(money(l.principal), true)}${td(money(l.interest), true)}${td(money(l.fees), true)}${td(money(l.monthly), true)}${td(l.end ? esc(day(l.end)) : esc(t.empty.noEnd), true)}</tr>`,
             ),
           )
         : "") +
-        (s.debts.length ? table([t.sections.debts, t.col.direction, t.col.outstanding, t.col.expectedEnd], s.debts.map((d) => `<tr>${td(user(d.name))}${td(esc(d.direction === "owe" ? t.col.iOwe : t.col.owedToMe))}${td(money(d.outstanding) + (d.freshness === "old" || d.freshness === "never" ? `<div class="rp-muted">${esc(t.balance.stale(d.asOf ? day(d.asOf) : null))}</div>` : d.freshness === "attention" && d.asOf ? `<div class="rp-muted">${esc(t.balance.attention(day(d.asOf)))}</div>` : ""), true)}${td(d.end ? esc(day(d.end)) : "—", true)}</tr>`)) : "") +
-        (s.installments.length ? table([t.sections.installments, t.col.total, t.col.outstanding, t.col.expectedEnd], s.installments.map((i) => `<tr>${td(user(i.name))}${td(money(i.total), true)}${td(money(i.remaining), true)}${td(i.end ? esc(day(i.end)) : "—", true)}</tr>`)) : "") +
-        (!s.loans.length && !s.debts.length && !s.installments.length ? `<p class="rp-muted">—</p>` : ""),
+        (s.debts.length ? table([t.sections.debts, t.col.direction, t.col.outstanding, t.col.expectedEnd], s.debts.map((d) => `<tr>${td(user(d.name))}${td(esc(d.direction === "owe" ? t.col.iOwe : t.col.owedToMe))}${td(money(d.outstanding) + (d.freshness === "old" || d.freshness === "never" ? `<div class="rp-muted">${esc(t.balance.stale(d.asOf ? day(d.asOf) : null))}</div>` : d.freshness === "attention" && d.asOf ? `<div class="rp-muted">${esc(t.balance.attention(day(d.asOf)))}</div>` : ""), true)}${td(d.end ? esc(day(d.end)) : esc(t.empty.noEnd), true)}</tr>`)) : "") +
+        (s.installments.length ? table([t.sections.installments, t.col.total, t.col.outstanding, t.col.expectedEnd], s.installments.map((i) => `<tr>${td(user(i.name))}${td(money(i.total), true)}${td(money(i.remaining), true)}${td(i.end ? esc(day(i.end)) : esc(t.empty.noEnd), true)}</tr>`)) : "") +
+        (!s.loans.length && !s.debts.length && !s.installments.length ? `<p class="rp-muted">${esc(t.empty.commitments)}</p>` : ""),
     );
 
   // ── page 6: projections, data quality and notes
   const pr = s.projection;
+  const months = (ms: string[]) => ms.map((m) => formatMonth(m, locale)).join(", ");
+  // D-027: an empty list of negative months proves nothing when the balance could not be computed
+  const negCell = (h: NonNullable<typeof pr>["horizons"][number]) => {
+    const n = horizonNegatives(h);
+    if (n.status === "some") return `${esc("▲")} ${esc(months(n.months))}${n.unknownMonths.length ? `<div class="rp-muted">${esc(t.negatives.alsoUnknown(months(n.unknownMonths)))}</div>` : ""}`;
+    if (n.status === "none") return esc(t.negatives.none);
+    if (n.status === "partial") return `<span class="rp-unk">${esc(t.negatives.partial(months(n.unknownMonths)))}</span>`;
+    return `<span class="rp-unk">${esc(t.negatives.unknown)}</span>`;
+  };
+  const missingList = pr?.missingInputs?.length ? `<h3>${esc(t.missing.title)}</h3><ul class="rp-list">${pr.missingInputs.map((m) => `<li>${esc(t.missing.item(m, (a) => formatMoney(a, locale)))}</li>`).join("")}</ul>` : "";
   const projSec = pr
     ? `<p>${esc(
         t.rps.proj({
@@ -397,11 +478,12 @@ export function renderReport(input: ReportInput): string {
         [t.col.horizon, t.col.projected, t.col.lowPoint, t.col.negative],
         pr.horizons.map(
           (h) =>
-            `<tr>${td(esc(t.col.months(h.months)))}${td(money(h.end, { est: true }), true)}${td(money(h.low, { est: true }) + (h.lowMonth ? `<div class="rp-muted">${esc(formatMonth(h.lowMonth, locale))}</div>` : ""), true)}${td(h.negative.length ? `${esc("▲")} ${esc(h.negative.map((m) => formatMonth(m, locale)).join(", "))}` : esc(t.col.noneAtMonthEnd), true)}</tr>`,
+            `<tr>${td(esc(t.col.months(h.months)))}${td(money(h.end, { est: true }), true)}${td(money(h.low, { est: true }) + (h.lowMonth ? `<div class="rp-muted">${esc(formatMonth(h.lowMonth, locale))}</div>` : ""), true)}${td(negCell(h), true)}</tr>`,
         ),
       ) +
-      `<p class="rp-muted">${esc(t.rps.asOf(day(pr.asOf)))} ${esc(t.rps.est)} ${pr.missing ? esc(t.rps.miss(pr.missing)) : ""} ${pr.endings.length ? esc(t.rps.endings(pr.endings.map((e) => `${e.name} (${formatMonth(e.date.slice(0, 7), locale)})`).join(", "))) : ""} · ${esc(t.reliability[pr.reliability] ?? pr.reliability)}</p>`
-    : `<p class="rp-muted">—</p>`;
+      `<p class="rp-muted">${esc(t.rps.asOf(day(pr.asOf)))} ${esc(t.rps.est)} ${pr.missing ? esc(t.rps.miss(pr.missing)) : ""} ${pr.endings.length ? esc(t.rps.endings(pr.endings.map((e) => `${e.name} (${formatMonth(e.date.slice(0, 7), locale)})`).join(", "))) : ""} · ${esc(t.reliability[pr.reliability] ?? pr.reliability)}</p>` +
+      missingList
+    : `<p class="rp-muted">${esc(t.empty.projection)}</p>`;
   const limitationText = (l: ClosingSnapshot["limitations"][number]) => {
     const parts: string[] = [];
     if (l.names.length && l.kind !== "review-warnings") parts.push(l.names.join(", "));
@@ -415,14 +497,14 @@ export function renderReport(input: ReportInput): string {
     sec(t.sections.projections, projSec) +
     sec(
       t.sections.quality,
-      `<p>${esc(t.rps.coverage(cov === null ? "—" : formatPercent(Math.floor(cov * 100) / 100, locale)))}</p>` +
+      `<p>${esc(t.indicators.statements)} : ${esc(stLine)} · ${esc(t.indicators.reconciliation)} : ${esc(recLine)}</p>` +
         `<h3>${esc(t.limitationsTitle)}</h3>` +
         (s.limitations.length ? `<ul class="rp-list">${s.limitations.map((l) => `<li>${esc(limitationText(l))}</li>`).join("")}</ul>` : `<p>${esc(t.noLimitations)}</p>`) +
         (s.adjustments.length
           ? `<h3>${esc(t.adjustments.title)}</h3>` +
             table(
               [t.col.adjDate, t.col.adjItem, t.col.before, t.col.after, t.col.reason],
-              s.adjustments.map((a) => `<tr>${td(esc(day(a.at.slice(0, 10))))}${td(esc(adjLabel(a)))}${td(money(a.before), true)}${td(a.action === "delete" ? "—" : money(a.after), true)}${td(a.reason ? user(a.reason) : "—")}</tr>`),
+              s.adjustments.map((a) => `<tr>${td(esc(day(a.at.slice(0, 10))))}${td(esc(adjLabel(a)))}${td(money(a.before), true)}${td(a.action === "delete" ? na : money(a.after), true)}${td(a.reason ? user(a.reason) : esc(t.empty.noReason))}</tr>`),
               undefined,
               "rp-small",
             )
@@ -489,6 +571,9 @@ html, body { margin: 0; background: #fff; }
 .rp-unk { font-style: italic; color: var(--rp-muted); }
 .rp-muted { color: var(--rp-muted); font-size: 8pt; }
 .rp-list { margin: 0; padding-inline-start: 5mm; display: flex; flex-direction: column; gap: 1mm; }
+.rp-ind { display: grid; grid-template-columns: max-content 1fr; gap: 1mm 4mm; margin: 2mm 0 0; }
+.rp-ind dt { font-weight: 600; }
+.rp-ind dd { margin: 0; }
 .rp-notes { white-space: pre-wrap; border-inline-start: 2pt solid var(--rp-line); padding-inline-start: 3mm; }
 .rp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
 `;

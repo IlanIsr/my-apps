@@ -14,6 +14,7 @@
 import type { FreshnessStatus, MonthEndBasis, MonthEndReliability } from "./balances";
 import type { ClosingWarning } from "./closing";
 import type { Agorot } from "./money";
+import type { MissingInput } from "./projection/engine";
 
 /**
  * Schema 2 (D-025): month-end balances carry their basis (declared for the
@@ -127,8 +128,11 @@ export interface ClosingSnapshot {
     income: Agorot;
     variable: Agorot | null;
     loans: Agorot;
-    horizons: { months: number; end: Agorot | null; low: Agorot | null; lowMonth: string | null; negative: string[] }[];
+    /** `unknown` (D-027): months of the horizon whose balance could not be computed; absent in earlier snapshots (derived, see `horizonNegatives`). */
+    horizons: { months: number; end: Agorot | null; low: Agorot | null; lowMonth: string | null; negative: string[]; unknown?: string[] }[];
     missing: number;
+    /** What is missing or assumed, item by item (D-027; absent in earlier snapshots, which only have the count). */
+    missingInputs?: MissingInput[];
     endings: { name: string; date: string }[];
     reliability: string;
   } | null;
@@ -200,4 +204,24 @@ export function snapshotDiff(a: ClosingSnapshot, b: ClosingSnapshot): SnapshotCh
  */
 export function snapshotContent(s: ClosingSnapshot): string {
   return canonicalJson({ ...s, projection: null, reason: null, adjustments: null, limitations: s.limitations.map((l) => l.fingerprint).sort() });
+}
+
+/**
+ * Negative periods of a report horizon (D-027): `some` (months listed),
+ * `none` (every month computed), `partial` (none among the computed months,
+ * others unknown) or `unknown` (nothing computable) — an empty list never
+ * means « none » when the projection could not be computed. Snapshots frozen
+ * before D-027 carry no `unknown`: an unknown horizon end then means the
+ * projection was not computable there.
+ */
+export function horizonNegatives(h: NonNullable<ClosingSnapshot["projection"]>["horizons"][number]): { status: "none" | "some" | "partial" | "unknown"; months: string[]; unknownMonths: string[] } {
+  const months = h.negative;
+  if (h.unknown) {
+    const total = h.months + 1;
+    const status = months.length ? "some" : h.unknown.length >= total ? "unknown" : h.unknown.length ? "partial" : "none";
+    return { status, months, unknownMonths: h.unknown };
+  }
+  if (months.length) return { status: "some", months, unknownMonths: [] };
+  if (h.end === null) return { status: h.low === null ? "unknown" : "partial", months, unknownMonths: [] };
+  return { status: "none", months, unknownMonths: [] };
 }

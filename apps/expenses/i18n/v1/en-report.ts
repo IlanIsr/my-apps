@@ -7,6 +7,8 @@ export const enReport = {
     title: "Monthly financial report",
     statusFull: "Closed and fully reconciled",
     statusLimits: "Closed with acknowledged limitations",
+    statusNoStatements: "Closed · no statement required",
+    statusUnverified: "Closed · statements not verified",
     revised: "Revised report",
     page: "Page",
     of: "of",
@@ -48,6 +50,7 @@ export const enReport = {
     deficit: "deficit",
     surplus: "surplus",
     ofIncome: "of income",
+    rateNotApplicable: "rate not applicable: no income",
     afterLoan: "after loan",
     noBudget: "no budget",
   },
@@ -183,7 +186,71 @@ export const enReport = {
   noLimitations: "No acknowledged limitation.",
   adjustments: { title: "Significant financial adjustments", transactionUpdate: "Transaction changed", transactionDelete: "Transaction deleted", balanceCorrection: "Balance corrected" },
   notesTitle: "Closing notes",
-  noNotes: "—",
+  noNotes: "No closing notes.",
   limitationsTitle: "Acknowledged limitations",
   special: { none: "Uncategorised", reimbursement: "Reimbursements received", unknown: "Unknown", estimated: "≈" },
+  indicators: {
+    statements: "Statements",
+    reconciliation: "Reconciliation",
+    validation: "Validation",
+    accounts: "Account balances",
+    stNone: "no statement required this month (none imported or expected)",
+    stFull: "required statements imported for every day of the month",
+    stPartial: (p) => `required statements covered at ${p}`,
+    stUnknown: (d) => `statement requirement undetermined for ${d} day${s(d)}`,
+    recNone: "not applicable: no statement to reconcile",
+    recFull: "every operation of the required sources is reconciled",
+    recOpen: (o, l) => [o ? `${o} operation${s(o)} without a statement line` : "", l ? `${l} unresolved statement line${s(l)}` : ""].filter(Boolean).join(" · "),
+    valClean: "no limitation to acknowledge",
+    valLimited: (n, pg) => `${n} limitation${s(n)} explicitly acknowledged — details on page ${pg}`,
+    noAccounts: "no account declared: liquidity and balances unknown (never counted as 0)",
+    accountsUnknown: (n) => `${n} account${s(n)} without a month-end balance (unknown, never counted as 0)`,
+    accountsKnown: "month-end balance known for every liquid account",
+  },
+  empty: {
+    income: "No income recorded this month.",
+    expenses: "No expenses recorded this month.",
+    merchants: "No merchants: no expenses recorded this month.",
+    payments: "No payments recorded this month.",
+    envelopes: "No envelopes for this month.",
+    accounts: "No account configured: balances unknown.",
+    commitments: "No loan, debt, receivable or instalment purchase recorded.",
+    projection: "Projection not available for this closing.",
+    notApplicable: "n/a",
+    noEnd: "not set",
+    noReason: "no reason given",
+  },
+  negatives: {
+    none: "none",
+    unknown: "unknown: projection not calculable",
+    partial: (m) => `none in the calculable months; unknown for ${m}`,
+    alsoUnknown: (m) => `unknown for ${m}`,
+  },
+  missing: {
+    title: "Missing information and assumptions",
+    item: (m, money) => {
+      switch (m.kind) {
+        case "undeclared-account":
+          return `Account “${m.name}” has no declared balance: not counted in the starting point.`;
+        case "old-balance":
+          return `Balance of “${m.name}” declared ${m.ageDays} days ago: to check.`;
+        case "stale-balance":
+          return `Balance of “${m.name}” declared ${m.ageDays} days ago: unreliable.`;
+        case "history":
+          return `Not enough usable history (${m.usable} of ${m.minMonths} months required): ${m.fallback === "budget" ? "variable expenses estimated from the budgets" : "variable expenses unknown"}.`;
+        case "estimated-amounts":
+          return `${m.count} planned amount${s(m.count)} estimated (variable amount).`;
+        case "undated":
+          return `${m.count} operation${s(m.count)} without a debit date (${money(m.amount)}): outside the projection.`;
+        case "probable":
+          return `${m.count} probable operation${s(m.count)} not confirmed (${money(m.amount)}).`;
+        case "awaiting":
+          return `${m.count} overdue planned operation${s(m.count)} not confirmed (${money(m.amount)}): exposure outside the projection.`;
+        case "assumed-payment-day":
+          return `Payment day of “${m.name}” assumed (anniversary date).`;
+        case "irregular-income":
+          return "Irregular income: not projected.";
+      }
+    },
+  },
 } as const satisfies ReportTexts;

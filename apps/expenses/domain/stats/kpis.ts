@@ -17,6 +17,7 @@
 import type { FreshnessStatus } from "../balances";
 import type { IsoDate } from "../dates";
 import type { Agorot } from "../money";
+import { potentialSavings } from "../savings";
 import type { Figures } from "./facts";
 import type { ComparisonRange, Perspective, ResolvedPeriod } from "./periods";
 import type { ComparisonQuality, FigureState, Tracking } from "./quality";
@@ -124,11 +125,13 @@ export function buildKpi(key: KpiKey, i: KpiInputs): Kpi {
     case "budget":
       if (!i.budget) return k(null, "unknown", { meta: { configured: 0 }, href: "/statistics/budgets" });
       return k(i.budget.budgeted - i.budget.spent, i.period.complete ? i.state : "provisional", { meta: { budgeted: i.budget.budgeted, spent: i.budget.spent, months: i.budget.months, configured: 1 }, href: "/statistics/budgets" });
-    case "savings":
-      return k(f.income - f.netExpense, i.period.complete ? i.state : "provisional", {
-        compare: i.compare ? cmp(f.income - f.netExpense, i.compare.figures.income - i.compare.figures.netExpense, i) : null,
-        meta: { rate: f.income > 0 ? (f.income - f.netExpense) / f.income : null },
+    case "savings": {
+      const ps = potentialSavings(f.income, f.netExpense);
+      return k(ps.amount, i.period.complete ? i.state : "provisional", {
+        compare: i.compare ? cmp(ps.amount, potentialSavings(i.compare.figures.income, i.compare.figures.netExpense).amount, i) : null,
+        meta: { rate: ps.rate },
       });
+    }
     case "flow":
       return k(i.flow.confirmed, i.state, { meta: { expected: i.flow.expected, unknown: i.flow.unknown }, href: registerHref({ ...base, perspective: "settlement", kinds: registerKinds(["expense", "income", "refund", "reimbursement", "repayment", "borrowing", "lending", "collection", "card_settlement"]) }) });
     case "daily":

@@ -387,6 +387,9 @@ export interface StatsTexts {
     negative: (from: string, to: string) => string;
     firstNegative: (day: string) => string;
     noNegative: string;
+    /** D-027: negative periods unknown (projection not calculable) or unknown for some months. */
+    negativeUnknown: string;
+    negativePartial: (months: string) => string;
     chartCaption: string;
     legend: { selected: string; others: string; start: string; negative: string };
     endings: { title: string; none: string; freed: (x: string) => string; outside: string; ends: (d: string) => string };

@@ -46,6 +46,8 @@ export interface ProjectionWidget {
   scenario: "optimistic" | "realistic" | "conservative";
   reliability: "reliable" | "reduced" | "unreliable";
   firstNegative: IsoDate | null;
+  /** D-027: what the projection establishes about negative periods. */
+  outlook: { status: "none" | "some" | "partial" | "unknown"; unknownMonths: string[] };
   start: number | null;
   rows: { month: string; partial: boolean; liquidityEnd: number | null; low: { amount: number; date: IsoDate } | null }[];
 }
@@ -833,7 +835,9 @@ function WidgetBody({ id, data, labels, figure, projection }: { id: WidgetId; da
           {pr.firstNegative ? (
             <Alert severity="danger">{p.firstNegative(day(pr.firstNegative))}</Alert>
           ) : (
-            <span className="ex-subtle" style={{ fontSize: 12 }}>{p.noNegative}</span>
+            <span className="ex-subtle" style={{ fontSize: 12 }} data-testid="projection-negatives">
+              {pr.outlook.status === "none" ? p.noNegative : pr.outlook.status === "partial" ? p.negativePartial(pr.outlook.unknownMonths.map((m) => shortMonth(m, locale)).join(", ")) : p.negativeUnknown}
+            </span>
           )}
           <span className="ex-subtle" style={{ fontSize: 12 }}>
             {p.scenarios[pr.scenario]} · <Badge tone={pr.reliability === "reliable" ? "success" : pr.reliability === "reduced" ? "warning" : "danger"}>{p.reliability[pr.reliability]}</Badge>

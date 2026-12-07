@@ -11,6 +11,12 @@ export const enClosing = {
     revalidate: "To revalidate",
     "not-closable": "Not closable",
   },
+  closedAs: {
+    reconciled: "Closed and fully reconciled",
+    "no-statements": "Closed · no statement required",
+    unverified: "Closed · statements not verified",
+    limited: "Closed with acknowledged limitations",
+  },
   notClosable: {
     "not-over": "The month is not over.",
     "before-history": "Before the start of your history.",
@@ -166,6 +172,8 @@ export const enClosing = {
   },
   closed: {
     full: "The month is closed and fully reconciled.",
+    noStatements: "The month is closed. No statement was required: nothing was imported or reconciled, and undeclared balances stay unknown.",
+    unverified: "The month is closed, but whether some sources needed statements is undetermined.",
     limited: (n) => `Valid closing, with ${n} piece${s(n)} of missing information explicitly acknowledged. They appear in the report.`,
     summary: "Closed summary",
     reports: "Report and sending",

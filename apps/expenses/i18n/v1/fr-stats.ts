@@ -422,6 +422,8 @@ export const frStats: StatsTexts = {
     negative: (f, t) => (f === t ? `négatif le ${f}` : `négatif du ${f} au ${t}`),
     firstNegative: (d) => `Solde projeté négatif à partir du ${d} (estimation).`,
     noNegative: "Aucun solde négatif projeté sur l’horizon.",
+    negativeUnknown: "Périodes négatives inconnues : la projection ne peut pas être calculée (point de départ ou dépenses variables inconnus).",
+    negativePartial: (m) => `Aucun solde négatif sur les mois calculables ; inconnu pour ${m}.`,
     chartCaption: "Liquidité projetée par scénario",
     legend: { selected: "Scénario choisi (estimation)", others: "Autres scénarios", start: "Point de départ", negative: "Zone négative" },
     endings: { title: "Fins d’engagements", none: "Aucun engagement ne se termine.", freed: (x) => `${x} / mois libérés ensuite`, outside: "Hors horizon", ends: (d) => `fin le ${d}` },

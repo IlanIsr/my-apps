@@ -274,6 +274,34 @@ export function closingQuality(steps: readonly Step[]): "reconciled" | "limited"
   return closingWarnings(steps).length ? "limited" : "reconciled";
 }
 
+/**
+ * Statement applicability of a month (D-027), from its coverage indicator
+ * (live or frozen) — the statement requirements the user set, never a new
+ * requirement: `required` (some source had required days), `unknown` (days
+ * whose requirement is undetermined — already a warning to acknowledge),
+ * `none` (no statement was required: e.g. a cash-only month).
+ */
+export type StatementScope = "required" | "none" | "unknown";
+
+export function statementScope(coverage: { ratio: number | null; unknown: number }): StatementScope {
+  if (coverage.unknown > 0) return "unknown";
+  return coverage.ratio === null ? "none" : "required";
+}
+
+/**
+ * How a closed month is worded (the state keeps its five-state key, D-027):
+ * « entièrement rapproché » only when statements were required and all of
+ * them were imported and reconciled; with no statement required it is closed
+ * « sans relevé requis » (nothing was reconciled, nothing is claimed);
+ * acknowledged limitations stay « avec limites acquittées ».
+ */
+export type ClosedAs = "reconciled" | "no-statements" | "unverified" | "limited";
+
+export function closedAs(quality: "reconciled" | "limited", scope: StatementScope): ClosedAs {
+  if (quality === "limited") return "limited";
+  return scope === "required" ? "reconciled" : scope === "none" ? "no-statements" : "unverified";
+}
+
 /** The five month states (design CLOSING_STATES). */
 export function closingKind(status: MonthStatus, quality: "reconciled" | "limited" | null): ClosingKind {
   if (status === "open") return "open";

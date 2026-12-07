@@ -11,6 +11,12 @@ export const frClosing = {
     revalidate: "À revalider",
     "not-closable": "Non clôturable",
   },
+  closedAs: {
+    reconciled: "Clôturé et entièrement rapproché",
+    "no-statements": "Clôturé · aucun relevé requis",
+    unverified: "Clôturé · relevés non vérifiés",
+    limited: "Clôturé avec limites acquittées",
+  },
   notClosable: {
     "not-over": "Le mois n’est pas terminé.",
     "before-history": "Avant le début de votre historique.",
@@ -166,6 +172,8 @@ export const frClosing = {
   },
   closed: {
     full: "Le mois est clôturé et entièrement rapproché.",
+    noStatements: "Le mois est clôturé. Aucun relevé n’était requis : rien n’a été importé ni rapproché, et les soldes non déclarés restent inconnus.",
+    unverified: "Le mois est clôturé, mais l’obligation de relevé de certaines sources n’est pas déterminée.",
     limited: (n) => `Clôture valide, avec ${n} information${s(n)} manquante${s(n)} acquittée${s(n)} explicitement. Elle${s(n)} figure${n > 1 ? "nt" : ""} dans le rapport.`,
     summary: "Bilan clôturé",
     reports: "Rapport et envoi",

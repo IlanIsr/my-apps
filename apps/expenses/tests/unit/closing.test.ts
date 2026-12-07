@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { CLOSING_STEPS, type ClosingFacts, closingKind, closingProgress, closingQuality, closingSteps, closingWarnings, confirmability } from "@/domain/closing";
+import { CLOSING_STEPS, type ClosingFacts, closedAs, closingKind, closingProgress, closingQuality, closingSteps, closingWarnings, confirmability, statementScope } from "@/domain/closing";
 import { qualityItem } from "@/domain/quality";
 
 const base = (over: Partial<ClosingFacts> = {}): ClosingFacts => ({
@@ -113,3 +113,55 @@ describe("closing steps", () => {
     expect(closingKind("revalidate", "reconciled")).toBe("revalidate");
   });
 });
+
+describe("D-027 — statement applicability, reconciliation and validation apart (FIN-001)", () => {
+  const ack = (f: ClosingFacts) => ({ ...f, acks: closingWarnings(closingSteps(f)).map((w) => ({ key: w.key, fingerprint: w.fingerprint, at: "2026-11-02T10:00:00Z" })) });
+  const outcome = (f: ClosingFacts) => {
+    const steps = closingSteps(f);
+    return { confirm: confirmability(steps, f.closable).ok, as: closedAs(closingQuality(steps), statementScope(f.coverage)) };
+  };
+
+  it("no required statement (cash-only month, no account): confirmable, closed « no statements », never « reconciled »", () => {
+    const f = base({ sources: [], coverage: { ratio: null, missing: 0, unknown: 0 } });
+    expect(statementScope(f.coverage)).toBe("none");
+    expect(state(f, "cards")).toBe("auto");
+    expect(state(f, "banks")).toBe("auto");
+    expect(outcome(f)).toEqual({ confirm: true, as: "no-statements" });
+  });
+
+  it("required statements missing: blocked (no closing at all)", () => {
+    const f = base({ sources: [{ key: "acc:a", name: "Leumi", kind: "bank", deferred: false, missing: 4, unknown: 0, required: true }], coverage: { ratio: 0.87, missing: 4, unknown: 0 } });
+    expect(outcome(f).confirm).toBe(false);
+    expect(state(f, "banks")).toBe("block");
+  });
+
+  it("required statements fully imported and reconciled: closed « reconciled »", () => {
+    expect(outcome(base())).toEqual({ confirm: true, as: "reconciled" });
+  });
+
+  it("unknown applicability (requirement undetermined): a warning to acknowledge, then closed with limitations", () => {
+    const f = base({ sources: [{ key: "acc:a", name: "Leumi", kind: "bank", deferred: false, missing: 0, unknown: 31, required: true }], coverage: { ratio: null, missing: 0, unknown: 31 } });
+    expect(statementScope(f.coverage)).toBe("unknown");
+    expect(outcome(f).confirm).toBe(false);
+    expect(outcome(ack(f))).toEqual({ confirm: true, as: "limited" });
+    // (never « reconciled » nor « no statements » while undetermined)
+    expect(closedAs("reconciled", "unknown")).toBe("unverified");
+  });
+
+  it("missing declared balance: unknown, to acknowledge; the closing then carries the limitation", () => {
+    const f = base({ missingBalances: ["Leumi"] });
+    expect(outcome(f).confirm).toBe(false);
+    expect(outcome(ack(f))).toEqual({ confirm: true, as: "limited" });
+  });
+
+  it("acknowledged limitations with no statement required: still « limited » (the limitation wins)", () => {
+    const f = base({ sources: [], coverage: { ratio: null, missing: 0, unknown: 0 }, awaiting: { names: ["Loyer"], count: 1, amount: 100 } });
+    expect(outcome(ack(f))).toEqual({ confirm: true, as: "limited" });
+  });
+
+  it("the five month states are unchanged", () => {
+    expect(closingKind("closed", "reconciled")).toBe("closed");
+    expect(closingKind("closed", "limited")).toBe("closed_lim");
+  });
+});
+

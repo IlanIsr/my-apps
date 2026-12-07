@@ -205,7 +205,7 @@ Every statistic is a sum of **facts** (`domain/stats/facts.ts`), derived from th
 | Variable expenses (estimate) | spread over the month's days | the month |
 | Probable match, awaiting occurrence, undated settlement | never placed (listed) | — |
 
-Scenarios move estimates only (variable, estimated recurring, estimated income); known and recorded amounts never move. Unknown start or variable estimate → unknown projected liquidity, never 0.
+Scenarios move estimates only (variable, estimated recurring, estimated income); known and recorded amounts never move. Unknown start or variable estimate → unknown projected liquidity, never 0; a month that cannot be computed leaves every later month unknown, and its negative periods are unknown, never « none » (D-027).
 
 
 ## Monthly closing and reports (Phase 10, DECISIONS D-024, D-025)
@@ -217,6 +217,7 @@ Scenarios move estimates only (variable, estimated recurring, estimated income);
 - Position (schema 2): liquidity / cash / savings = Σ month-end values of those accounts, with the counts of estimated and unknown accounts beside; net position = liquidity + savings + receivables − debts (unknown when an input is unknown). Schema-1 versions (before D-025) keep « the latest declaration on or before the month end ».
 - Loans, debts, receivables: outstanding as of the month end (also in the statistics of a past period), principal / interest / fees repaid in the month from the recorded repayments; the last confirmed outstanding is qualified by the configurable freshness thresholds — stale stays shown, as « à confirmer ».
 - **Archiving never rewrites a past month (D-025):** a plan (budget, envelope, goal) archived in month X applies to the months before X; a real object (account, card, commitment) archived in X still counts in X and before.
-- Projection (page 6): the Phase 9 engine as of the confirmation day; estimates marked « ≈ », missing inputs counted, never zero.
-- Coverage, reconciliation completeness and financial validation are three separate indicators.
+- Projection (page 6): the Phase 9 engine as of the confirmation day; estimates marked « ≈ », missing inputs listed item by item (D-027), never zero. Negative periods per horizon: none / some / partly unknown / unknown — never « none » when not computable (D-027).
+- Coverage, reconciliation completeness and financial validation are three separate indicators. **Wording of a closed month (D-027):** « entièrement rapproché » only when statements were required and all reconciled; « aucun relevé requis » when none was required (nothing imported or reconciled is claimed; missing balances stay unknown); acknowledged limitations → « avec limites acquittées ». The statement requirement comes from the user's settings only; a cash-only month closes without inventing an account.
+- **Potential savings (D-027):** amount = income − net expenses, always known once both are (negative allowed); rate = amount ÷ income, only with positive income — otherwise not applicable, never making the amount unknown (`potentialSavings`, used by KPI, snapshot, report, CLI).
 - **Invalidation scope (D-025):** every field that changes a validated figure invalidates its month (amounts, dates, categories, accounts, cards, methods, the merchant of a transaction, commitments, versions…); a note, a store within the same merchant, a counterparty or fuel details do not (no validated figure depends on them); labels are frozen with each version. Later closed months are marked « dependent » at once, then the closing check recomputes them and restores « closed » only when the validated content is identical (content hash).

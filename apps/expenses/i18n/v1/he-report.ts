@@ -5,6 +5,8 @@ export const heReport = {
     title: "דוח כספי חודשי",
     statusFull: "נסגר ומותאם במלואו",
     statusLimits: "נסגר עם מגבלות מאושרות",
+    statusNoStatements: "נסגר · לא נדרש דף חשבון",
+    statusUnverified: "נסגר · דפי חשבון לא אומתו",
     revised: "דוח מתוקן",
     page: "עמוד",
     of: "מתוך",
@@ -46,6 +48,7 @@ export const heReport = {
     deficit: "גירעון",
     surplus: "עודף",
     ofIncome: "מההכנסות",
+    rateNotApplicable: "שיעור לא רלוונטי: אין הכנסות",
     afterLoan: "אחרי הלוואה",
     noBudget: "אין תקציב",
   },
@@ -181,7 +184,71 @@ export const heReport = {
   noLimitations: "אין מגבלות מאושרות.",
   adjustments: { title: "התאמות כספיות משמעותיות", transactionUpdate: "תנועה שונתה", transactionDelete: "תנועה נמחקה", balanceCorrection: "יתרה תוקנה" },
   notesTitle: "הערות סגירה",
-  noNotes: "—",
+  noNotes: "אין הערות סגירה.",
   limitationsTitle: "מגבלות מאושרות",
   special: { none: "ללא קטגוריה", reimbursement: "החזרים שהתקבלו", unknown: "לא ידוע", estimated: "≈" },
+  indicators: {
+    statements: "דפי חשבון",
+    reconciliation: "התאמה",
+    validation: "אימות",
+    accounts: "יתרות חשבונות",
+    stNone: "לא נדרש דף חשבון החודש (לא יובא ולא צפוי)",
+    stFull: "דפי החשבון הנדרשים יובאו לכל ימי החודש",
+    stPartial: (p) => `דפי החשבון הנדרשים מכוסים ב־${p}`,
+    stUnknown: (d) => (d === 1 ? "חובת דף חשבון לא נקבעה ליום אחד" : `חובת דף חשבון לא נקבעה ל־${d} ימים`),
+    recNone: "לא רלוונטי: אין דף חשבון להתאמה",
+    recFull: "כל הפעולות של המקורות הנדרשים הותאמו",
+    recOpen: (o, l) => [o ? (o === 1 ? "פעולה אחת ללא שורת דף חשבון" : `${o} פעולות ללא שורת דף חשבון`) : "", l ? (l === 1 ? "שורת דף חשבון אחת לא נפתרה" : `${l} שורות דף חשבון לא נפתרו`) : ""].filter(Boolean).join(" · "),
+    valClean: "אין מגבלות לאישור",
+    valLimited: (n, pg) => (n === 1 ? `מגבלה אחת אושרה במפורש — פירוט בעמוד ${pg}` : `${n} מגבלות אושרו במפורש — פירוט בעמוד ${pg}`),
+    noAccounts: "לא הוצהר אף חשבון: הנזילות והיתרות אינן ידועות (לעולם לא נספרות כ־0)",
+    accountsUnknown: (n) => (n === 1 ? "חשבון אחד ללא יתרת סוף חודש (לא ידועה, לא נספרת כ־0)" : `${n} חשבונות ללא יתרת סוף חודש (לא ידועות, לא נספרות כ־0)`),
+    accountsKnown: "יתרת סוף החודש ידועה לכל חשבון נזיל",
+  },
+  empty: {
+    income: "לא נרשמו הכנסות החודש.",
+    expenses: "לא נרשמו הוצאות החודש.",
+    merchants: "אין בתי עסק: לא נרשמו הוצאות החודש.",
+    payments: "לא נרשמו תשלומים החודש.",
+    envelopes: "אין מעטפות לחודש זה.",
+    accounts: "לא הוגדר חשבון: היתרות אינן ידועות.",
+    commitments: "לא נרשמו הלוואה, חוב, חוב לקבל או עסקת תשלומים.",
+    projection: "התחזית אינה זמינה לסגירה זו.",
+    notApplicable: "לא רלוונטי",
+    noEnd: "לא נקבע",
+    noReason: "ללא סיבה",
+  },
+  negatives: {
+    none: "אין",
+    unknown: "לא ידוע: לא ניתן לחשב את התחזית",
+    partial: (m) => `אין בחודשים שניתן לחשב; לא ידוע עבור ${m}`,
+    alsoUnknown: (m) => `לא ידוע עבור ${m}`,
+  },
+  missing: {
+    title: "מידע חסר והנחות",
+    item: (m, money) => {
+      switch (m.kind) {
+        case "undeclared-account":
+          return `לחשבון „${m.name}” אין יתרה מוצהרת: אינו נכלל בנקודת ההתחלה.`;
+        case "old-balance":
+          return `יתרת „${m.name}” הוצהרה לפני ${m.ageDays} ימים: יש לבדוק.`;
+        case "stale-balance":
+          return `יתרת „${m.name}” הוצהרה לפני ${m.ageDays} ימים: לא אמינה.`;
+        case "history":
+          return `אין מספיק היסטוריה שמישה (${m.usable} מתוך ${m.minMonths} חודשים נדרשים): ${m.fallback === "budget" ? "ההוצאות המשתנות הוערכו לפי התקציבים" : "ההוצאות המשתנות אינן ידועות"}.`;
+        case "estimated-amounts":
+          return m.count === 1 ? "סכום מתוכנן אחד מוערך (סכום משתנה)." : `${m.count} סכומים מתוכננים מוערכים (סכום משתנה).`;
+        case "undated":
+          return `${m.count === 1 ? "פעולה אחת" : `${m.count} פעולות`} ללא תאריך חיוב (${money(m.amount)}): מחוץ לתחזית.`;
+        case "probable":
+          return `${m.count === 1 ? "פעולה סבירה אחת" : `${m.count} פעולות סבירות`} שלא אושרו (${money(m.amount)}).`;
+        case "awaiting":
+          return `${m.count === 1 ? "פעולה מתוכננת אחת" : `${m.count} פעולות מתוכננות`} באיחור שלא אושרו (${money(m.amount)}): חשיפה מחוץ לתחזית.`;
+        case "assumed-payment-day":
+          return `יום התשלום של „${m.name}” הונח (תאריך יום השנה).`;
+        case "irregular-income":
+          return "הכנסות לא סדירות: אינן נכללות בתחזית.";
+      }
+    },
+  },
 } as const satisfies ReportTexts;

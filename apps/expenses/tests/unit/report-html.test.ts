@@ -47,7 +47,7 @@ describe("report document", () => {
     expect(fr).toContain("au-dessus du budget");
     expect(fr).toContain(v1Dictionary("fr").categories.names.groceries);
     expect(render("en")).toContain(v1Dictionary("en").categories.names.groceries);
-    expect(fr).toContain("2 limites acquittées explicitement à la clôture — détail en page 6.");
+    expect(fr).toContain("2 limites acquittées explicitement — détail en page 6");
     // revised version: second badge and the reason as written
     const v2 = render("fr", { meta: { ...meta, revision: 2, reason: "achat <oublié>" } });
     expect(v2).toMatch(/aria-label="↻">[^]*?<\/svg> Rapport révisé · v2/);
@@ -133,3 +133,99 @@ describe("report fonts (D-026)", () => {
     }
   });
 });
+
+/** The acceptance month (D-027): one cash expense, no income, no account, no statement source, nothing to acknowledge. */
+const cashOnly = () =>
+  sampleSnapshot({
+    indicators: { coverage: { ratio: null, missing: 0, unknown: 0 }, reconciliation: { unresolvedLines: 0, unreconciled: 0, unreconciledAmount: 0, billResiduals: 0 }, validation: "reconciled" },
+    figures: { income: 0, gross: 15_000, refunds: 0, reimbursements: 0, net: 15_000, thirdParty: 0, purchases: 1, principal: 0, interest: 0, fees: 0, netFlow: -15_000, potentialSavings: -15_000, budgetBalance: null },
+    previous: null,
+    income: [],
+    payments: [{ kind: "cash", name: null, amount: 15_000 }],
+    budgets: [],
+    envelopes: [],
+    accounts: [],
+    position: { liquidity: null, cash: null, savings: null, receivables: null, debt: null, net: null, undeclared: 0, estimated: 0 },
+    loans: [],
+    debts: [],
+    installments: [],
+    limitations: [],
+    projection: {
+      asOf: "2026-12-06",
+      scenario: "realistic",
+      start: null,
+      startComplete: false,
+      income: 0,
+      variable: null,
+      loans: 0,
+      horizons: [3, 6, 12].map((h) => ({ months: h, end: null, low: null, lowMonth: null, negative: [], unknown: Array.from({ length: h + 1 }, (_, i) => `2027-${String(i + 1).padStart(2, "0")}`) })),
+      missing: 1,
+      missingInputs: [{ kind: "history", usable: 1, minMonths: 2, fallback: "none" }],
+      endings: [],
+      reliability: "unreliable",
+    },
+  });
+const reconciledMeta = { ...meta, quality: "reconciled" as const };
+
+describe("D-027 — closing status, potential savings and negative periods (FIN-001/002/003)", () => {
+  it("FIN-001: a cash-only month is « closed · no statement required », never « entièrement rapproché », and claims no import", () => {
+    const fr = render("fr", { snapshot: cashOnly(), meta: reconciledMeta });
+    expect(fr).toContain("Clôturé · aucun relevé requis");
+    expect(fr).not.toContain("entièrement rapproché");
+    expect(fr).not.toContain("importés et rapprochés");
+    expect(fr).toContain("aucun relevé requis pour ce mois (aucun relevé importé ni attendu)");
+    expect(fr).toContain("non applicable : aucun relevé à rapprocher");
+    expect(fr).toContain("aucun compte déclaré : liquidités et soldes inconnus");
+    expect(render("en", { snapshot: cashOnly(), meta: reconciledMeta })).toContain("Closed · no statement required");
+    expect(render("he", { snapshot: cashOnly(), meta: reconciledMeta })).toContain("נסגר · לא נדרש דף חשבון");
+  });
+
+  it("FIN-001: required statements fully reconciled → « entièrement rapproché »; acknowledged limitations stay « avec limites »", () => {
+    const full = sampleSnapshot({ indicators: { coverage: { ratio: 1, missing: 0, unknown: 0 }, reconciliation: { unresolvedLines: 0, unreconciled: 0, unreconciledAmount: 0, billResiduals: 0 }, validation: "reconciled" }, limitations: [] });
+    const fr = render("fr", { snapshot: full, meta: reconciledMeta });
+    expect(fr).toContain("Clôturé et entièrement rapproché");
+    expect(fr).toContain("relevés requis importés pour tous les jours du mois");
+    expect(fr).toContain("toutes les opérations des sources requises sont rapprochées");
+    const lim = render("fr");
+    expect(lim).toContain("Clôturé avec limites acquittées");
+    expect(lim).toContain("obligation de relevé indéterminée pour 1 jour");
+    expect(lim).toContain("2 opérations sans ligne de relevé");
+  });
+
+  it("FIN-002: with no income the potential savings amount stays known (−150 ₪); only its rate is not applicable", () => {
+    const fr = render("fr", { snapshot: cashOnly(), meta: reconciledMeta });
+    expect(fr).toContain(formatMoney(-15_000, "fr", { sign: "always" }));
+    expect(fr).toContain("taux non applicable : aucun revenu");
+    // with income: amount and rate
+    const withIncome = render("fr");
+    expect(withIncome).toContain(formatMoney(627_433, "fr", { sign: "always" }));
+    expect(withIncome).toMatch(/\d+(,\d+)?\s?% des revenus/);
+  });
+
+  it("FIN-003: an uncomputable projection never reports « no negative period »; partial and known horizons say so", () => {
+    const fr = render("fr", { snapshot: cashOnly(), meta: reconciledMeta });
+    expect(fr).not.toContain(">aucune<");
+    expect(fr).toContain("inconnues : projection non calculable");
+    const base = cashOnly().projection!;
+    const partial = render("fr", { snapshot: sampleSnapshot({ projection: { ...base, horizons: [{ months: 3, end: null, low: 120_000, lowMonth: "2027-01", negative: [], unknown: ["2027-03"] }] } }) });
+    expect(partial).toContain("aucune sur les mois calculables ; inconnues pour mars 2027");
+    const known = render("fr", { snapshot: sampleSnapshot({ projection: { ...base, horizons: [{ months: 3, end: 500_000, low: 120_000, lowMonth: "2027-01", negative: [], unknown: [] }] } }) });
+    expect(known).toMatch(/<td class="rp-n">aucune<\/td>/);
+    // a snapshot frozen before D-027 (no `unknown`): an unknown end is not « none »
+    const legacy = render("fr", { snapshot: sampleSnapshot({ projection: { ...base, horizons: [{ months: 3, end: null, low: null, lowMonth: null, negative: [] }] } }) });
+    expect(legacy).toContain("inconnues : projection non calculable");
+  });
+
+  it("PDF-001 / PDF-002 / PDF-004: explicit empty states, no orphaned table header, missing projection inputs explained", () => {
+    const fr = render("fr", { snapshot: cashOnly(), meta: reconciledMeta });
+    expect(fr).toContain("Aucun revenu enregistré ce mois.");
+    expect(fr).toContain("Aucun compte configuré : soldes inconnus.");
+    expect(fr).not.toContain(">Solde fin de mois<");
+    expect(fr).toContain("Aucune enveloppe pour ce mois.");
+    expect(fr).toContain("Aucun prêt, dette, créance ni achat en plusieurs fois enregistré.");
+    expect(fr).toContain("Historique utilisable insuffisant (1 mois sur 2 requis) : dépenses variables inconnues.");
+    expect(fr).not.toMatch(/<p class="rp-muted">—<\/p>/);
+    for (const l of ["en", "he"] as const) expect(render(l, { snapshot: cashOnly(), meta: reconciledMeta })).not.toMatch(/<p class="rp-muted">—<\/p>/);
+  });
+});
+

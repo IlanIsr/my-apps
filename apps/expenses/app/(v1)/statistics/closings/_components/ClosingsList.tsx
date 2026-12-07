@@ -5,7 +5,7 @@
 import { FileText, Lock } from "lucide-react";
 import Link from "next/link";
 
-import type { ClosingKind } from "@/domain/closing";
+import type { ClosedAs, ClosingKind } from "@/domain/closing";
 import { formatDay, formatMonth, formatPercent } from "@/domain/format";
 
 import { useClosingTexts } from "../../../_ui/closing-texts";
@@ -24,11 +24,13 @@ export const KIND_TONE: Record<ClosingKind | "not-closable", "neutral" | "info" 
   "not-closable": "outline",
 };
 
-export function StateBadge({ kind }: { kind: ClosingKind | "not-closable" }) {
+/** A month's state; a closed month is worded by `as` (D-027: « entièrement rapproché » only when statements were required). */
+export function StateBadge({ kind, as }: { kind: ClosingKind | "not-closable"; as?: ClosedAs | null }) {
   const t = useClosingTexts();
+  const closed = kind === "closed" || kind === "closed_lim";
   return (
-    <Badge tone={KIND_TONE[kind]} icon={kind === "closed" || kind === "closed_lim" ? <Lock className="ex-ic ex-ic--sm" aria-hidden /> : undefined}>
-      {t.states[kind]}
+    <Badge tone={KIND_TONE[kind]} icon={closed ? <Lock className="ex-ic ex-ic--sm" aria-hidden /> : undefined}>
+      {closed && as ? t.closedAs[as] : t.states[kind]}
     </Badge>
   );
 }
@@ -78,7 +80,7 @@ export function ClosingsList({ months, today, pendingJobs = 0 }: { months: Closi
                     )}
                   </td>
                   <td>
-                    <StateBadge kind={m.kind} />
+                    <StateBadge kind={m.kind} as={m.closedAs} />
                   </td>
                   <td className="ex-subtle" style={{ fontSize: 13 }}>
                     {m.closedAt ? t.list.closedOn(day(m.closedAt)) : m.reason ? t.notClosable[m.reason] : t.list.open}

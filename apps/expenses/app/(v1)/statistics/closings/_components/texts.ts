@@ -3,7 +3,7 @@
  * data exports (Phase 10). Read on the client through `useClosingTexts`
  * (T-016); dictionaries in i18n/v1/{fr,en,he}-closing.ts.
  */
-import type { BlockKind, ClosingKind, StepKey, StepState, WarningKind } from "@/domain/closing";
+import type { BlockKind, ClosedAs, ClosingKind, StepKey, StepState, WarningKind } from "@/domain/closing";
 import type { QualityKind, ReviewCategory, ReviewSeverity } from "@/domain/quality";
 
 export interface QualityParams {
@@ -14,6 +14,8 @@ export interface QualityParams {
 
 export interface ClosingTexts {
   states: Record<ClosingKind | "not-closable", string>;
+  /** D-027: how a closed month is worded (statements required and reconciled, none required, undetermined, limitations). */
+  closedAs: Record<ClosedAs, string>;
   notClosable: Record<"not-over" | "before-history" | "partial-history", string>;
   list: {
     title: string;
@@ -123,6 +125,8 @@ export interface ClosingTexts {
   };
   closed: {
     full: string;
+    noStatements: string;
+    unverified: string;
     limited: (n: number) => string;
     summary: string;
     reports: string;

@@ -39,7 +39,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         figure={v1Dictionary(s.locale).common.figures}
         analyses={analyses.map((a) => ({ id: a.id, name: a.name, pinned: a.pinned }))}
         pinned={pinned}
-        projection={proj ? { scenario: proj.scenario, reliability: proj.reliability, firstNegative: proj.firstNegative, start: proj.start.amount, rows: proj.rows.map((r) => ({ month: r.month, partial: r.partial, liquidityEnd: r.liquidityEnd, low: r.low })) } : null}
+        projection={proj ? { scenario: proj.scenario, reliability: proj.reliability, firstNegative: proj.firstNegative, outlook: { status: proj.outlook.status, unknownMonths: proj.outlook.unknownMonths }, start: proj.start.amount, rows: proj.rows.map((r) => ({ month: r.month, partial: r.partial, liquidityEnd: r.liquidityEnd, low: r.low })) } : null}
       />
     </div>
   );

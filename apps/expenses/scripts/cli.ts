@@ -32,6 +32,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import type { Locale } from "@/domain/format";
 import { snapshotContent } from "@/domain/closing-snapshot";
 import { REVIEW_STEPS, type ReviewStep } from "@/domain/closing";
+import { potentialSavings } from "@/domain/savings";
 import * as closing from "@/server/closing";
 import type { Ctx, FinDb } from "@/server/core";
 import { ServiceError, audit } from "@/server/core";
@@ -130,8 +131,8 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<nu
     const figures = amounts ? await validatedFigures(db, owner) : new Map<string, unknown>();
     if (amounts) await financial("status", {});
     out(
-      { ...(amounts ? money : {}), months: list.map((m) => ({ month: m.month, state: m.kind, revision: m.revision, coverage: m.coverage, report: m.report?.status ?? null, ...(amounts ? { validated: figures.get(`${m.month}#${m.revision}`) ?? null } : {}) })) },
-      list.map((m) => `${m.month}  ${m.kind}${m.revision ? ` v${m.revision}` : ""}${m.report ? ` report:${m.report.status}` : ""}`).join("\n"),
+      { ...(amounts ? money : {}), months: list.map((m) => ({ month: m.month, state: m.kind, closedAs: m.closedAs, revision: m.revision, coverage: m.coverage, report: m.report?.status ?? null, ...(amounts ? { validated: figures.get(`${m.month}#${m.revision}`) ?? null } : {}) })) },
+      list.map((m) => `${m.month}  ${m.kind}${m.closedAs ? ` (${m.closedAs})` : ""}${m.revision ? ` v${m.revision}` : ""}${m.report ? ` report:${m.report.status}` : ""}`).join("\n"),
     );
     return 0;
   }
@@ -335,7 +336,9 @@ async function validatedFigures(db: FinDb, owner: string) {
   return new Map(
     rows.map((r) => {
       const f = (r.snapshot as { figures: Record<string, number | null> }).figures;
-      return [`${r.month}#${r.revision}`, { quality: r.quality, income: f.income, net: f.net, netFlow: f.netFlow, potentialSavings: f.potentialSavings, budgetBalance: f.budgetBalance }] as const;
+      // (canonical: the amount always; the rate only with income — D-027)
+      const ps = potentialSavings(f.income ?? 0, f.net ?? 0);
+      return [`${r.month}#${r.revision}`, { quality: r.quality, income: f.income, net: f.net, netFlow: f.netFlow, potentialSavings: f.potentialSavings, savingsRate: ps.rate, budgetBalance: f.budgetBalance }] as const;
     }),
   );
 }

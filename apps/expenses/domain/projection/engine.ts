@@ -150,6 +150,12 @@ export interface MonthRow {
   low: { amount: Agorot; date: IsoDate } | null;
   /** Days with a negative projected balance, as ranges. */
   negative: { from: IsoDate; to: IsoDate }[];
+  /**
+   * Whether the month's daily balance was computed (start and variable
+   * expenses known): when false, `negative` being empty proves nothing — the
+   * month's negative periods are unknown (D-027).
+   */
+  negativeKnown: boolean;
   /** Accounting projection: income and expenses recognised in the month; potential savings. */
   accounting: { income: Agorot; expense: Agorot | null; potentialSavings: Agorot | null };
   /** Flow ids behind each row (drill-down). */
@@ -191,6 +197,8 @@ export interface ProjectionResult {
   reliability: Reliability;
   /** First day with a negative projected balance, if any. */
   firstNegative: IsoDate | null;
+  /** Negative periods over the horizon: none, some, unknown or partly unknown — never « none » when not calculable (D-027). */
+  outlook: NegativeOutlook;
   /** Overdue planned operations awaiting confirmation: unresolved exposure, outside the main projection. */
   exposure: { count: number; calculable: Agorot; uncalculable: number; items: ExposureItem[] };
   assumptions: {
@@ -203,6 +211,28 @@ export interface ProjectionResult {
     /** V1 simplifications and exclusions, always disclosed (D-022). */
     limitations: ("uniform-daily" | "immediate-settlement" | "irregular-income" | "envelope-allocations")[];
   };
+}
+
+/**
+ * What the projection establishes about negative periods (D-027):
+ * - `some`: at least one negative day (`months`; other months may be unknown);
+ * - `none`: every month computed, none negative;
+ * - `partial`: none among the computed months, others not calculable;
+ * - `unknown`: no month computed (unknown start or variable expenses).
+ */
+export interface NegativeOutlook {
+  status: "none" | "some" | "partial" | "unknown";
+  first: IsoDate | null;
+  months: IsoMonth[];
+  unknownMonths: IsoMonth[];
+}
+
+export function negativeOutlook(rows: readonly Pick<MonthRow, "month" | "negative" | "negativeKnown">[]): NegativeOutlook {
+  const months = rows.filter((r) => r.negative.length > 0).map((r) => r.month);
+  const unknownMonths = rows.filter((r) => !r.negativeKnown).map((r) => r.month);
+  const first = rows.flatMap((r) => r.negative)[0]?.from ?? null;
+  const status = months.length ? "some" : !rows.length || unknownMonths.length === rows.length ? "unknown" : unknownMonths.length ? "partial" : "none";
+  return { status, first, months, unknownMonths };
 }
 
 const neg = (x: Agorot) => (x === 0 ? 0 : -x);
@@ -275,6 +305,7 @@ function run(input: ProjectionInput, scenario: Scenario) {
     const perDay = monthVariable === null ? null : largestRemainder(monthVariable, Array.from({ length: days }, () => 1));
     let low: MonthRow["low"] = null;
     const negative: MonthRow["negative"] = [];
+    const known = balance !== null && perDay !== null;
     for (let i = 0, d = m.from; i < days; i++, d = addDays(d, 1)) {
       if (balance === null || perDay === null) break;
       balance += (byDay.get(d) ?? 0) - perDay[i]!;
@@ -286,6 +317,8 @@ function run(input: ProjectionInput, scenario: Scenario) {
         else negative.push({ from: d, to: d });
       }
     }
+    // a month that cannot be computed leaves every later balance unknown (never carried over as if it were spent-free)
+    if (!known) balance = null;
     const datedNet = inMonth.reduce((s, f) => s + f.amount, 0);
     const accIncome = inMonth.reduce((s, f) => s + (f.accounting?.income ?? 0), 0) + (m.partial ? input.currentMonth.income : 0);
     const accExpenseKnown = inMonth.reduce((s, f) => s + (f.accounting?.expense ?? 0), 0) + (m.partial ? input.currentMonth.expense : 0);
@@ -309,6 +342,7 @@ function run(input: ProjectionInput, scenario: Scenario) {
       liquidityIfSettled: balance === null || perDay === null || !exposure.items.some((x) => x.cash !== null) ? null : balance + exposure.calculable,
       low,
       negative,
+      negativeKnown: known,
       accounting: { income: accIncome, expense: accExpense, potentialSavings: accExpense === null ? null : accIncome - accExpense },
       sources: {
         income: ids((f) => f.kind === "income"),
@@ -394,6 +428,7 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
     missing,
     reliability,
     firstNegative: main.firstNegative,
+    outlook: negativeOutlook(main.rows),
     exposure: exposureOf(input),
     assumptions: {
       method: input.settings.method,

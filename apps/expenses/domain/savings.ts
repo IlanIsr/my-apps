@@ -21,8 +21,19 @@ export function allocatedSavings(entries: readonly { month: IsoMonth; amount: nu
   return entries.filter((e) => e.month <= upTo).reduce((s, e) => s + e.amount, 0);
 }
 
+/**
+ * Potential savings of a period (canonical, D-027): the amount is income −
+ * net expenses and is always known once both are; the rate (amount ÷ income)
+ * is only defined with positive income — with no income it is not
+ * applicable, which never makes the amount unknown.
+ */
+export function potentialSavings(income: number, netExpense: number): { amount: number; rate: number | null } {
+  const amount = income - netExpense;
+  return { amount, rate: income > 0 ? amount / income : null };
+}
+
 export function savingsIndicators(i: { income: number; netExpense: number; allocated: number; actual: number | null }) {
-  return { potential: i.income - i.netExpense, allocated: i.allocated, actual: i.actual };
+  return { potential: potentialSavings(i.income, i.netExpense).amount, allocated: i.allocated, actual: i.actual };
 }
 
 export interface CashSavingsGoal {

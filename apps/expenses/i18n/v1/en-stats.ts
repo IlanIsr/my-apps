@@ -422,6 +422,8 @@ export const enStats: StatsTexts = {
     negative: (f, t) => (f === t ? `negative on ${f}` : `negative ${f} to ${t}`),
     firstNegative: (d) => `Projected balance below zero from ${d} (estimate).`,
     noNegative: "No negative balance projected over the horizon.",
+    negativeUnknown: "Negative periods unknown: the projection cannot be computed (unknown starting point or variable expenses).",
+    negativePartial: (m) => `No negative balance in the calculable months; unknown for ${m}.`,
     chartCaption: "Projected liquidity by scenario",
     legend: { selected: "Chosen scenario (estimate)", others: "Other scenarios", start: "Starting point", negative: "Negative zone" },
     endings: { title: "Commitments ending", none: "No commitment ends.", freed: (x) => `${x} / month freed afterwards`, outside: "Beyond the horizon", ends: (d) => `ends on ${d}` },

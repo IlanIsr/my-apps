@@ -18,11 +18,13 @@ import { z } from "zod";
 import { auditLog, closingVersions, emailDeliveries, jobs, monthClosings, reportVersions } from "@/db/fin";
 import type { ClosingAck } from "@/db/fin";
 import {
+  type ClosedAs,
   type ClosingFacts,
   type ClosingKind,
   type ReviewStep,
   PREPARATION_STEPS,
   REVIEW_STEPS,
+  closedAs,
   closingKind,
   closingProgress,
   closingQuality,
@@ -30,12 +32,15 @@ import {
   closingWarnings,
   confirmability,
   isAcknowledged,
+  statementScope,
 } from "@/domain/closing";
 import { type ClosingSnapshot, SNAPSHOT_SCHEMA, snapshotContent, snapshotDiff } from "@/domain/closing-snapshot";
 import { objectActiveIn } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, compareDates, daysBetween, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import type { Resolution } from "@/domain/envelopes";
+import { negativeOutlook } from "@/domain/projection/engine";
 import { CATEGORY_OF, type QualityItem } from "@/domain/quality";
+import { potentialSavings } from "@/domain/savings";
 import type { StatsQuery } from "@/domain/stats/query";
 
 import { budgetMonth } from "./budgets";
@@ -267,7 +272,8 @@ export async function buildSnapshot(
       const slice = rows.slice(0, h + 1);
       const lows = slice.filter((r) => r.low !== null);
       const low = lows.length ? lows.reduce((a, r) => (r.low!.amount < a.low!.amount ? r : a)) : null;
-      return { months: h, end: slice[h]!.liquidityEnd, low: low?.low?.amount ?? null, lowMonth: low?.month ?? null, negative: slice.filter((r) => r.negative.length > 0).map((r) => r.month) };
+      const o = negativeOutlook(slice);
+      return { months: h, end: slice[h]!.liquidityEnd, low: low?.low?.amount ?? null, lowMonth: low?.month ?? null, negative: o.months, unknown: o.unknownMonths };
     });
   const next = rows[1];
   return {
@@ -293,7 +299,7 @@ export async function buildSnapshot(
       interest: loans.reduce((s, c) => s + repaidOf(c, "interest"), 0),
       fees: loans.reduce((s, c) => s + repaidOf(c, "fees"), 0),
       netFlow: f.income - f.netExpense - principal,
-      potentialSavings: f.income - f.netExpense,
+      potentialSavings: potentialSavings(f.income, f.netExpense).amount,
       budgetBalance: top.length ? top.reduce((s, l) => s + (l.amount - l.spent), 0) : null,
     },
     previous: exp.compare && exp.frame.quality?.state === "comparable" && exp.frame.comparison ? { month: monthOf(exp.frame.comparison.from), net: exp.compare.netExpense, income: exp.compare.income } : null,
@@ -356,6 +362,7 @@ export async function buildSnapshot(
           loans: next?.loans ?? 0,
           horizons,
           missing: proj.result.missing.length,
+          missingInputs: proj.result.missing,
           endings: proj.result.endings.filter((e) => e.within).map((e) => ({ name: e.name, date: e.endDate })),
           reliability: proj.result.reliability,
         }
@@ -436,11 +443,14 @@ export async function closingView(db: Executor, ctx: Ctx, m: IsoMonth, today: Is
         .orderBy(desc(reportVersions.revision), asc(reportVersions.locale))
     : [];
   const kind: ClosingKind = closingKind(facts.status, current?.quality ?? null);
+  // D-027: how the version in force is worded, from its frozen coverage
+  const currentAs: ClosedAs | null = current ? closedAs(current.quality, statementScope((current.snapshot as ClosingSnapshot).indicators.coverage)) : null;
   return {
     month: m,
     today,
     row: row ? { status: row.status, revision: row.revision, dataRev: row.dataRev, startedAt: row.startedAt.toISOString(), closedAt: row.closedAt?.toISOString() ?? null, confirmedAt: row.confirmedAt?.toISOString() ?? null, invalidatedAt: row.invalidatedAt?.toISOString() ?? null, invalidation: row.invalidation, sources: row.invalidationSources, notes: row.notes, reason: row.reason, resolutions: row.resolutions } : null,
     kind,
+    closedAs: currentAs,
     facts,
     steps,
     progress: closingProgress(steps),
@@ -475,6 +485,8 @@ export interface ClosingListItem {
   confirmedAt: string | null;
   revision: number;
   coverage: number | null;
+  /** D-027: wording of the version in force (closed months), from its frozen coverage. */
+  closedAs: ClosedAs | null;
   report: { id: string; status: string } | null;
 }
 
@@ -483,7 +495,10 @@ export async function listClosings(db: Executor, ctx: Ctx, today: IsoDate, count
   const [start, rows, versions, reports, cov] = await Promise.all([
     historyStart(db, ctx),
     db.select().from(monthClosings).where(eq(monthClosings.ownerId, ctx.ownerId)),
-    db.select({ month: closingVersions.month, revision: closingVersions.revision, quality: closingVersions.quality }).from(closingVersions).where(eq(closingVersions.ownerId, ctx.ownerId)),
+    db
+      .select({ month: closingVersions.month, revision: closingVersions.revision, quality: closingVersions.quality, coverage: sql<{ ratio: number | null; unknown: number }>`${closingVersions.snapshot}->'indicators'->'coverage'` })
+      .from(closingVersions)
+      .where(eq(closingVersions.ownerId, ctx.ownerId)),
     db.select({ id: reportVersions.id, month: reportVersions.month, revision: reportVersions.revision, status: reportVersions.status }).from(reportVersions).where(eq(reportVersions.ownerId, ctx.ownerId)),
     coverageInputs(db, ctx),
   ]);
@@ -506,6 +521,7 @@ export async function listClosings(db: Executor, ctx: Ctx, today: IsoDate, count
       confirmedAt: r?.confirmedAt?.toISOString() ?? null,
       revision: r?.revision ?? 0,
       coverage: covM.ratio,
+      closedAs: v && r?.status === "closed" ? closedAs(v.quality, statementScope(v.coverage)) : null,
       report: rep ? { id: rep.id, status: rep.status } : null,
     });
   }

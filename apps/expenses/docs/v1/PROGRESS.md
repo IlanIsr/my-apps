@@ -19,8 +19,9 @@ The continuation point for every session; update it at the end of each work bloc
 | 7: Statement imports and reconciliation | ✅ approved (2026-12-03), with the D-019 corrections |
 | 8: Statistics, dashboard, custom analysis | ✅ approved (2026-12-03), with the D-021 clarifications |
 | 9: Financial projections | ✅ approved (2026-12-04), with the D-023 clarifications |
-| 10: Closing, reports, delivery, CLI, exports | ✅ functionally approved (2026-12-06); acceptance corrections D-025 done — final acceptance gate: the manual infrastructure checks below |
-| 11–13 | ⬜ — Phase 11 does not start before the user says so |
+| 10: Closing, reports, delivery, CLI, exports | ✅ accepted: infrastructure checks passed on the Preview (user, 2026-12-07); final corrections D-027 (FIN-001/002/003) done |
+| 11: Integration, UI quality, final audit | 🚧 in progress (started 2026-12-07 after D-027) |
+| 12–13 | ⬜ — Phase 12 does not start before the user approves |
 
 ## Phase 0: audit and preparation (done)
 
@@ -299,6 +300,12 @@ The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own v
 ### Before the production cutover (Phase 13 checklist additions)
 
 - Delete `app/api/reports/diagnostic/` (and its `outputFileTracingIncludes` entry in `next.config.js`). Until then it answers 404 on any Vercel environment other than Preview (`diagnosticEnabled`, unit-tested), requires the signed-in owner, prints only the synthetic sample report, and returns only runtime facts (Node, region, environment, memory, the email link base) and PDF facts (pages, size, hash, Chromium version, times, fonts, blocked requests) — no owner data, no secret, errors as codes.
+
+## Phase 10 final acceptance (2026-12-07)
+
+**Verified by the user on the deployed Preview:** Resend domain and DNS, `RESEND_API_KEY` (Preview only), redeployment, region `fra1`, Chromium PDF in FR / EN / HE, recipient verification, a real transaction, a real monthly closing, report generation and download, automatic report email received, report opened from the email link, anonymous access blocked by Vercel authentication.
+
+**Findings corrected (D-027):** FIN-001 closing status wording (statement applicability, reconciliation and validation apart), FIN-002 potential savings amount vs rate, FIN-003 unknown negative periods (and the engine's stale balance after an uncomputable month); with them PDF-001 / PDF-002 / PDF-004. Version 1 of the acceptance month stays archived as it was.
 
 ## Open items for the user
 

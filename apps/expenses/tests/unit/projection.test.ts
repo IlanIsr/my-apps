@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { PROJECTION_DEFAULTS, type ProjectionSettings } from "@/domain/projection-settings";
-import { type Flow, type ProjectionInput, applyLoanInterest, project, projectionMonths } from "@/domain/projection/engine";
+import { type Flow, type ProjectionInput, applyLoanInterest, negativeOutlook, project, projectionMonths } from "@/domain/projection/engine";
 import { variableBase } from "@/domain/projection/history";
 
 const settings: ProjectionSettings = PROJECTION_DEFAULTS;
@@ -217,3 +217,44 @@ describe("D-022 clarifications", () => {
   });
 });
 
+
+describe("negative periods: known, unknown, partly known (D-027, FIN-003)", () => {
+  it("known: every month computed, none negative → « none »", () => {
+    const r = project(input({ start: [{ ...input().start[0]!, estimated: 5000000 }] }));
+    expect(r.rows.every((x) => x.negativeKnown)).toBe(true);
+    expect(r.outlook).toEqual({ status: "none", first: null, months: [], unknownMonths: [] });
+  });
+
+  it("unknown start: no month computed → « unknown », never « none »", () => {
+    const r = project(input({ start: [{ ...input().start[0]!, declared: null, estimated: null, freshness: { status: "never", ageDays: null } }] }));
+    expect(r.rows.every((x) => !x.negativeKnown && x.negative.length === 0 && x.liquidityEnd === null)).toBe(true);
+    expect(r.outlook.status).toBe("unknown");
+    expect(r.outlook.unknownMonths).toEqual(r.rows.map((x) => x.month));
+  });
+
+  it("unknown variable expenses (no history, no budget) → « unknown »", () => {
+    const r = project(input({ variable: { ...input().variable, monthly: null, source: "none" } }));
+    expect(r.outlook.status).toBe("unknown");
+  });
+
+  it("partly known: a month that cannot be computed leaves every later month unknown (the balance is not carried over as if nothing were spent)", () => {
+    const v = { ...input().variable, source: "budget" as const, monthly: 100000, byMonth: { "2026-11": 20000, "2026-12": 100000, "2027-02": 100000 } };
+    const r = project(input({ variable: v }));
+    expect(r.rows.map((x) => x.liquidityEnd === null)).toEqual([false, false, true, true]);
+    expect(r.rows.map((x) => x.negativeKnown)).toEqual([true, true, false, false]);
+    expect(r.outlook).toEqual({ status: "partial", first: null, months: [], unknownMonths: ["2027-01", "2027-02"] });
+  });
+
+  it("a negative month stays reported even when later months are unknown", () => {
+    const v = { ...input().variable, source: "budget" as const, monthly: 0, byMonth: { "2026-11": 0, "2026-12": 0, "2027-02": 0 } };
+    const r = project(input({ start: [{ ...input().start[0]!, estimated: 100000 }], variable: v, flows: [flow({ date: "2026-12-03", amount: -400000 })] }));
+    expect(r.outlook.status).toBe("some");
+    expect(r.outlook.months).toEqual(["2026-12"]);
+    expect(r.outlook.first).toBe("2026-12-03");
+    expect(r.outlook.unknownMonths).toEqual(["2027-01", "2027-02"]);
+  });
+
+  it("no rows → unknown", () => {
+    expect(negativeOutlook([]).status).toBe("unknown");
+  });
+});

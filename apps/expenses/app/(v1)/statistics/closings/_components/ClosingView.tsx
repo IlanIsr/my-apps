@@ -123,7 +123,7 @@ export function ClosingView({ v, c, names, recipient, pendingJobs = 0 }: { v: Cl
         <h1 className="title-lg" style={{ flex: 1 }}>
           {t.page.title(monthLabel)}
         </h1>
-        <StateBadge kind={v.facts.closable.ok || v.row ? v.kind : "not-closable"} />
+        <StateBadge kind={v.facts.closable.ok || v.row ? v.kind : "not-closable"} as={v.closedAs} />
       </div>
       <p className="ex-subtle" style={{ margin: "4px 0 10px", fontSize: 13 }}>
         {!v.facts.closable.ok ? t.notClosable[v.facts.closable.reason] : v.row?.closedAt && v.kind !== "progress" ? t.page.subClosed(day(v.row.closedAt)) : v.row ? t.page.subProgress(day(v.row.startedAt)) : t.page.startHelp}
@@ -771,7 +771,7 @@ function ClosedView({ v, head, fig, names, c }: { v: ClosingViewData; head: Reac
   return (
     <div className="ex-stack">
       {head}
-      <Alert severity="success" title={v.kind === "closed" ? t.closed.full : t.states.closed_lim}>
+      <Alert severity="success" title={v.closedAs ? t.closedAs[v.closedAs] : t.states[v.kind]}>
         {v.kind === "closed_lim" ? (
           <>
             {t.closed.limited(snap.limitations.length)}
@@ -784,6 +784,10 @@ function ClosedView({ v, head, fig, names, c }: { v: ClosingViewData; head: Reac
               ))}
             </ul>
           </>
+        ) : v.closedAs === "no-statements" ? (
+          t.closed.noStatements
+        ) : v.closedAs === "unverified" ? (
+          t.closed.unverified
         ) : null}
       </Alert>
       <Section id="clo-sum" title={t.closed.summary} summary={t.closed.version(v.current!.revision)}>

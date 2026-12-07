@@ -7,6 +7,8 @@ export const frReport = {
     title: "Rapport financier mensuel",
     statusFull: "Clôturé et entièrement rapproché",
     statusLimits: "Clôturé avec limites acquittées",
+    statusNoStatements: "Clôturé · aucun relevé requis",
+    statusUnverified: "Clôturé · relevés non vérifiés",
     revised: "Rapport révisé",
     page: "Page",
     of: "sur",
@@ -48,6 +50,7 @@ export const frReport = {
     deficit: "déficit",
     surplus: "excédent",
     ofIncome: "des revenus",
+    rateNotApplicable: "taux non applicable : aucun revenu",
     afterLoan: "après prêt",
     noBudget: "aucun budget",
   },
@@ -183,7 +186,71 @@ export const frReport = {
   noLimitations: "Aucune limite acquittée.",
   adjustments: { title: "Ajustements financiers importants", transactionUpdate: "Transaction modifiée", transactionDelete: "Transaction supprimée", balanceCorrection: "Solde corrigé" },
   notesTitle: "Notes de clôture",
-  noNotes: "—",
+  noNotes: "Aucune note de clôture.",
   limitationsTitle: "Limites acquittées",
   special: { none: "Sans catégorie", reimbursement: "Remboursements reçus", unknown: "Inconnu", estimated: "≈" },
+  indicators: {
+    statements: "Relevés",
+    reconciliation: "Rapprochement",
+    validation: "Validation",
+    accounts: "Soldes des comptes",
+    stNone: "aucun relevé requis pour ce mois (aucun relevé importé ni attendu)",
+    stFull: "relevés requis importés pour tous les jours du mois",
+    stPartial: (p) => `relevés requis couverts à ${p}`,
+    stUnknown: (d) => `obligation de relevé indéterminée pour ${d} jour${s(d)}`,
+    recNone: "non applicable : aucun relevé à rapprocher",
+    recFull: "toutes les opérations des sources requises sont rapprochées",
+    recOpen: (o, l) => [o ? `${o} opération${s(o)} sans ligne de relevé` : "", l ? `${l} ligne${s(l)} de relevé non résolue${s(l)}` : ""].filter(Boolean).join(" · "),
+    valClean: "aucune limite à acquitter",
+    valLimited: (n, pg) => `${n} limite${s(n)} acquittée${s(n)} explicitement — détail en page ${pg}`,
+    noAccounts: "aucun compte déclaré : liquidités et soldes inconnus (jamais comptés comme 0)",
+    accountsUnknown: (n) => `${n} compte${s(n)} sans solde de fin de mois (inconnu${s(n)}, jamais compté${s(n)} comme 0)`,
+    accountsKnown: "solde de fin de mois connu pour chaque compte de liquidités",
+  },
+  empty: {
+    income: "Aucun revenu enregistré ce mois.",
+    expenses: "Aucune dépense enregistrée ce mois.",
+    merchants: "Aucun commerçant : aucune dépense enregistrée ce mois.",
+    payments: "Aucun paiement enregistré ce mois.",
+    envelopes: "Aucune enveloppe pour ce mois.",
+    accounts: "Aucun compte configuré : soldes inconnus.",
+    commitments: "Aucun prêt, dette, créance ni achat en plusieurs fois enregistré.",
+    projection: "Projection non disponible pour cette clôture.",
+    notApplicable: "n. a.",
+    noEnd: "non définie",
+    noReason: "sans motif",
+  },
+  negatives: {
+    none: "aucune",
+    unknown: "inconnues : projection non calculable",
+    partial: (m) => `aucune sur les mois calculables ; inconnues pour ${m}`,
+    alsoUnknown: (m) => `inconnues pour ${m}`,
+  },
+  missing: {
+    title: "Informations manquantes et hypothèses",
+    item: (m, money) => {
+      switch (m.kind) {
+        case "undeclared-account":
+          return `Compte « ${m.name} » sans solde déclaré : non compté dans le point de départ.`;
+        case "old-balance":
+          return `Solde de « ${m.name} » déclaré il y a ${m.ageDays} jours : à vérifier.`;
+        case "stale-balance":
+          return `Solde de « ${m.name} » déclaré il y a ${m.ageDays} jours : peu fiable.`;
+        case "history":
+          return `Historique utilisable insuffisant (${m.usable} mois sur ${m.minMonths} requis) : ${m.fallback === "budget" ? "dépenses variables estimées d’après les budgets" : "dépenses variables inconnues"}.`;
+        case "estimated-amounts":
+          return `${m.count} montant${s(m.count)} prévu${s(m.count)} estimé${s(m.count)} (montant variable).`;
+        case "undated":
+          return `${m.count} opération${s(m.count)} sans date de débit (${money(m.amount)}) : hors projection.`;
+        case "probable":
+          return `${m.count} opération${s(m.count)} probable${s(m.count)} non confirmée${s(m.count)} (${money(m.amount)}).`;
+        case "awaiting":
+          return `${m.count} opération${s(m.count)} prévue${s(m.count)} en retard non confirmée${s(m.count)} (${money(m.amount)}) : exposition hors projection.`;
+        case "assumed-payment-day":
+          return `Jour de paiement de « ${m.name} » supposé (date anniversaire).`;
+        case "irregular-income":
+          return "Revenus irréguliers : non projetés.";
+      }
+    },
+  },
 } as const satisfies ReportTexts;
