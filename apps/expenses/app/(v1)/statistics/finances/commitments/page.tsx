@@ -1,7 +1,7 @@
 import { HandCoins, Handshake, Landmark, Split } from "lucide-react";
 import Link from "next/link";
 
-import { formatRate } from "@/domain/commitments";
+import { commitmentDisplayName, formatRate } from "@/domain/commitments";
 import { freshness } from "@/domain/balances";
 import { formatDay } from "@/domain/format";
 import { listCommitments } from "@/server/commitments";
@@ -16,7 +16,7 @@ import { ShowArchived } from "../_components/ShowArchived";
 
 /** Statistiques › Finances › Prêts, dettes et créances (design FPAGES.commitments). */
 export default async function CommitmentsPage({ searchParams }: { searchParams: Promise<{ archived?: string }> }) {
-  const [{ s, t, fig, x }, sp] = await Promise.all([financeContext(), searchParams]);
+  const [{ s, t, fig, x, all }, sp] = await Promise.all([financeContext(), searchParams]);
   const showArchived = sp.archived === "1";
   const { commitments } = await listCommitments(s.db, s.ctx, s.today);
   const shown = commitments.filter((c) => showArchived || !c.archived);
@@ -24,6 +24,8 @@ export default async function CommitmentsPage({ searchParams }: { searchParams: 
   const debts = shown.filter((c) => c.type === "debt" || c.type === "receivable");
   const plans = shown.filter((c) => c.type === "installment");
   const day = (d: string, year = false) => formatDay(d, s.locale, { today: s.today, year });
+  // QA11-08: a name the system generated is shown in the screen's language
+  const planName = (n: string) => commitmentDisplayName(n, all.quickAdd.kinds.installment.label, (iso) => day(iso, true)).text;
   const thresholds = { attentionDays: s.prefs.freshness.balanceAttentionDays, unreliableDays: s.prefs.freshness.balanceUnreliableDays };
   const k = t.commitments;
   return (
@@ -114,7 +116,7 @@ export default async function CommitmentsPage({ searchParams }: { searchParams: 
           <Link key={p.id} href={`/statistics/finances/commitments/${p.id}`} className="ov-li">
             <Split className="ex-ic" aria-hidden />
             <span className="ov-li__main">
-              <span className="ov-li__t">{p.name}</span>
+              <span className="ov-li__t">{planName(p.name)}</span>
               <span className="ex-subtle" style={{ fontSize: 12 }}>
                 <Amount value={p.purchase?.amount ?? null} t={fig} /> {k.installmentLine(p.installments?.count ?? 0, p.installments?.lines.filter((x) => x.state === "settled").length ?? 0)}
               </span>

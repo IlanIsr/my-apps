@@ -274,7 +274,7 @@ export const frTransactions = {
     groupLabels: { week: "Semaine du {date}", today: "Aujourd’hui", yesterday: "Hier", unknownDate: "Date de débit inconnue", noCategory: "Sans catégorie", noMerchant: "Sans commerçant", all: "Toutes les opérations" },
     operations: "{n, plural, one {# opération} other {# opérations}}",
     shown: "{shown, plural, one {# opération affichée} other {# opérations affichées}} sur {total}",
-    byPerspective: { transaction: "groupées par date d’achat", settlement: "groupées par date de débit · achats en plusieurs fois remplacés par leurs échéances" },
+    byPerspective: { transaction: "Perspective : date d’achat", settlement: "Perspective : date de débit · les achats en plusieurs fois apparaissent par échéance" },
     loadMore: "Afficher plus",
     row: {
       select: "Sélectionner {name}",

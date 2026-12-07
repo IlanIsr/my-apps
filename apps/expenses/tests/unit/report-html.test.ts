@@ -217,7 +217,7 @@ describe("D-027 — closing status, potential savings and negative periods (FIN-
     const partial = render("fr", { snapshot: sampleSnapshot({ projection: { ...base, horizons: [{ months: 3, end: null, low: 120_000, lowMonth: "2027-01", negative: [], unknown: ["2027-03"] }] } }) });
     expect(partial).toContain("aucune sur les mois calculables ; inconnues pour mars 2027");
     const known = render("fr", { snapshot: sampleSnapshot({ projection: { ...base, horizons: [{ months: 3, end: 500_000, low: 120_000, lowMonth: "2027-01", negative: [], unknown: [] }] } }) });
-    expect(known).toMatch(/<td class="rp-n">aucune<\/td>/);
+    expect(known).toMatch(/<td>aucune<\/td>/);
     // a snapshot frozen before D-027 (no `unknown`): an unknown end is not « none »
     const legacy = render("fr", { snapshot: sampleSnapshot({ projection: { ...base, horizons: [{ months: 3, end: null, low: null, lowMonth: null, negative: [] }] } }) });
     expect(legacy).toContain("inconnues : projection non calculable");
@@ -236,3 +236,30 @@ describe("D-027 — closing status, potential savings and negative periods (FIN-
   });
 });
 
+
+describe("QA11-08 / I18N-002 system labels and unknown values in the report's language", () => {
+  it("an instalment purchase named by the system is localized; a typed name stays as typed", async () => {
+    const { commitmentDisplayName } = await import("@/domain/commitments");
+    const fmt = (iso: string) => `[${iso}]`;
+    expect(commitmentDisplayName("Achat en plusieurs fois · 2027-01-10", "Instalment purchase", fmt)).toEqual({ text: "Instalment purchase · [2027-01-10]", system: true });
+    expect(commitmentDisplayName("Achat en plusieurs fois · 2027-01-10", "רכישה בתשלומים", fmt)).toEqual({ text: "רכישה בתשלומים · [2027-01-10]", system: true });
+    expect(commitmentDisplayName("Canapé Achat en plusieurs fois", "Instalment purchase", fmt)).toEqual({ text: "Canapé Achat en plusieurs fois", system: false });
+  });
+  it("unknown starting point and variable expenses agree in each language and drop « per month »", async () => {
+    const [{ heReport }, { frReport }, { enReport }] = await Promise.all([import("@/i18n/v1/he-report"), import("@/i18n/v1/fr-report"), import("@/i18n/v1/en-report")]);
+    const p = { scenario: "x", start: null, date: "d", income: "1", variable: null, loans: "0" };
+    expect(heReport.rps.proj(p)).toContain("נקודת התחלה לא ידועה");
+    expect(heReport.rps.proj(p)).toContain("הוצאות משתנות משוערות לא ידועות");
+    expect(frReport.rps.proj(p)).toContain("dépenses variables estimées inconnues");
+    expect(enReport.rps.proj(p)).not.toMatch(/unknown \/ month/);
+  });
+});
+
+describe("QA11-09 projection table layout (Hebrew page 6)", () => {
+  it("the horizon never breaks inside « n months », headings may wrap instead of being cut, the negative-period cell is text", () => {
+    const he = render("he");
+    expect(he).toMatch(/<td class="rp-nw">\d+ חודשים<\/td>/);
+    expect(REPORT_CSS).toContain(".rp-t th.rp-n { white-space: normal;");
+    expect(REPORT_CSS).toContain(".rp-t .rp-nw { white-space: nowrap; }");
+  });
+});

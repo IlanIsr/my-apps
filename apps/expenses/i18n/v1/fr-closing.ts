@@ -42,7 +42,7 @@ export const frClosing = {
     start: "Commencer la clôture",
     startHelp: "La clôture vérifie les relevés, les rapprochements, les soldes et les engagements du mois, puis fige un instantané et génère le rapport. Aucune transaction n’est créée.",
     progress: "Progression",
-    progressNote: (d, t) => `${d} étapes sur ${t} avant confirmation · rapport et e-mail ensuite`,
+    progressNote: (d, t) => `${d} étape${d > 1 ? "s" : ""} sur ${t} avant confirmation · rapport et e-mail ensuite`,
     blocking: (n) => `${n} bloquante${s(n)}`,
     ready: "Prête à confirmer",
     legend: "Bloquant : incohérence financière à corriger. Avertissement : information manquante que vous pouvez acquitter — la clôture et le rapport indiqueront qu’elle manque.",

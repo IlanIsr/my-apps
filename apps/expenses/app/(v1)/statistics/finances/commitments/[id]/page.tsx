@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { freshness } from "@/domain/balances";
-import { formatRate } from "@/domain/commitments";
+import { commitmentDisplayName, formatRate } from "@/domain/commitments";
 import { formatDay } from "@/domain/format";
 import { getCommitment } from "@/server/commitments";
 
@@ -20,7 +20,7 @@ const UUID = /^[0-9a-f-]{36}$/;
 export default async function CommitmentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!UUID.test(id)) notFound();
-  const { s, t, fig, x } = await financeContext();
+  const { s, t, fig, x, all } = await financeContext();
   const got = await getCommitment(s.db, s.ctx, id, s.today).catch(() => null);
   if (!got) notFound();
   const { commitment: c, references } = got;
@@ -300,10 +300,12 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
   // instalment purchase (P14)
   const I = t.installment;
   const sc = c.installments;
+  // QA11-08: a name the system generated is shown in the screen's language
+  const planName = commitmentDisplayName(c.name, all.quickAdd.kinds.installment.label, (iso) => day(iso, true)).text;
   const settled = sc?.lines.filter((l) => l.state === "settled").length ?? 0;
   return (
     <div className="ex-page">
-      <PageHead back={back} crumbs={crumbs} title={c.name} icon={Split} sub={c.purchase ? day(c.purchase.date, true) : undefined} />
+      <PageHead back={back} crumbs={crumbs} title={planName} icon={Split} sub={c.purchase ? day(c.purchase.date, true) : undefined} />
       <Alert severity="info" title={I.rule}>
         {I.ruleText}
       </Alert>
@@ -353,7 +355,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
         <Section id="fin:in-pur" title={I.purchase} iconNode={<ReceiptText className="ex-ic ex-ic--sm" aria-hidden />} flush>
           <div className="ov-li">
             <span className="ov-li__main">
-              <span className="ov-li__t">{c.name}</span>
+              <span className="ov-li__t">{planName}</span>
               <span className="ex-subtle" style={{ fontSize: 12 }}>
                 {day(c.purchase.date, true)}
               </span>

@@ -274,7 +274,7 @@ export const enTransactions = {
     groupLabels: { week: "Week of {date}", today: "Today", yesterday: "Yesterday", unknownDate: "Unknown debit date", noCategory: "Uncategorised", noMerchant: "No merchant", all: "All operations" },
     operations: "{n, plural, one {# operation} other {# operations}}",
     shown: "{shown, plural, one {# operation shown} other {# operations shown}} of {total}",
-    byPerspective: { transaction: "grouped by purchase date", settlement: "grouped by debit date · instalment purchases replaced by their instalments" },
+    byPerspective: { transaction: "Perspective: purchase date", settlement: "Perspective: debit date · instalment purchases appear as their instalments" },
     loadMore: "Show more",
     row: {
       select: "Select {name}",

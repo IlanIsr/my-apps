@@ -11,7 +11,7 @@ export const frImports: ImportTexts = {
     emptyText: "Exportez un relevé CSV ou XLSX depuis votre banque ou votre émetteur de carte. Aucune connexion bancaire : vous gardez la main sur chaque ligne.",
     cols: { date: "Importé le", source: "Compte ou carte", file: "Fichier", period: "Période couverte", lines: "Lignes", status: "État" },
     status: { draft: "Brouillon", applied: "Appliqué", rolled_back: "Annulé" },
-    counts: (m, c, l, a) => [m ? `${m} rapprochées` : "", c ? `${c} créées` : "", l ? `${l} à revoir` : "", a ? `${a} déjà importées` : ""].filter(Boolean).join(" · ") || "—",
+    counts: (m, c, l, a) => [m ? `${m} rapprochée${m > 1 ? "s" : ""}` : "", c ? `${c} créée${c > 1 ? "s" : ""}` : "", l ? `${l} à revoir` : "", a ? `${a} déjà importée${a > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") || "—",
   },
   coverage: {
     title: "Couverture des relevés",
@@ -290,7 +290,7 @@ export const frImports: ImportTexts = {
     keepHelp: "Elle reste avec vos modifications ; seul son lien à cet import est retiré.",
     closed: (m) => `Clôtures concernées : ${m}.`,
     confirm: "Annuler l’import",
-    done: (u, k) => `Import annulé · ${u} effets annulés${k ? ` · ${k} conservés` : ""}`,
+    done: (u, k) => `Import annulé · ${u} effet${u > 1 ? "s" : ""} annulé${u > 1 ? "s" : ""}${k ? ` · ${k} conservé${k > 1 ? "s" : ""}` : ""}`,
   },
   rules: {
     title: "Règles d’import",

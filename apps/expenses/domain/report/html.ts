@@ -19,6 +19,7 @@
 import { type ClosingSnapshot, type Named, horizonNegatives } from "../closing-snapshot";
 import { type WarningKind, closedAs, statementScope } from "../closing";
 import type { MissingInput } from "../projection/engine";
+import { commitmentDisplayName } from "../commitments";
 import { potentialSavings } from "../savings";
 import { type Locale, formatDay, formatMoney, formatMonth, formatPercent } from "../format";
 
@@ -152,7 +153,10 @@ export interface ReportTexts {
     noLim: string;
     revised: (reason: string | null) => string;
     rev: string;
-    proj: (p: { scenario: string; start: string; date: string; income: string; variable: string; loans: string }) => string;
+    /** QA11-08: the label of an instalment purchase named by the system (« Achat en plusieurs fois »). */
+  installmentLabel: string;
+    /** `start` / `variable` null = unknown: each language words it in agreement and drops « per month » (I18N-002). */
+    proj: (p: { scenario: string; start: string | null; date: string; income: string; variable: string | null; loans: string }) => string;
     startPartial: string;
     est: string;
     miss: (n: number) => string;
@@ -272,6 +276,11 @@ export function renderReport(input: ReportInput): string {
     if (n.key === "#none") return esc(t.special.none);
     if (n.key === "#reimbursement") return esc(t.special.reimbursement);
     return esc((n.key && input.categoryNames[n.key]) || t.special.unknown);
+  };
+  // QA11-08: a name the system generated is written in the report's language; a name the user typed stays as typed
+  const installmentName = (name: string) => {
+    const d = commitmentDisplayName(name, t.rps.installmentLabel, (iso) => day(iso));
+    return d.system ? esc(d.text) : user(name);
   };
   const user = (x: string) => `<bdi dir="auto">${esc(x)}</bdi>`;
   const gen = time(meta.generatedAt);
@@ -449,7 +458,7 @@ export function renderReport(input: ReportInput): string {
           )
         : "") +
         (s.debts.length ? table([t.sections.debts, t.col.direction, t.col.outstanding, t.col.expectedEnd], s.debts.map((d) => `<tr>${td(user(d.name))}${td(esc(d.direction === "owe" ? t.col.iOwe : t.col.owedToMe))}${td(money(d.outstanding) + (d.freshness === "old" || d.freshness === "never" ? `<div class="rp-muted">${esc(t.balance.stale(d.asOf ? day(d.asOf) : null))}</div>` : d.freshness === "attention" && d.asOf ? `<div class="rp-muted">${esc(t.balance.attention(day(d.asOf)))}</div>` : ""), true)}${td(d.end ? esc(day(d.end)) : esc(t.empty.noEnd), true)}</tr>`)) : "") +
-        (s.installments.length ? table([t.sections.installments, t.col.total, t.col.outstanding, t.col.expectedEnd], s.installments.map((i) => `<tr>${td(user(i.name))}${td(money(i.total), true)}${td(money(i.remaining), true)}${td(i.end ? esc(day(i.end)) : esc(t.empty.noEnd), true)}</tr>`)) : "") +
+        (s.installments.length ? table([t.sections.installments, t.col.total, t.col.outstanding, t.col.expectedEnd], s.installments.map((i) => `<tr>${td(installmentName(i.name))}${td(money(i.total), true)}${td(money(i.remaining), true)}${td(i.end ? esc(day(i.end)) : esc(t.empty.noEnd), true)}</tr>`)) : "") +
         (!s.loans.length && !s.debts.length && !s.installments.length ? `<p class="rp-muted">${esc(t.empty.commitments)}</p>` : ""),
     );
 
@@ -469,10 +478,10 @@ export function renderReport(input: ReportInput): string {
     ? `<p>${esc(
         t.rps.proj({
           scenario: t.scenarios[pr.scenario] ?? pr.scenario,
-          start: pr.start === null ? t.special.unknown : formatMoney(pr.start, locale),
+          start: pr.start === null ? null : formatMoney(pr.start, locale),
           date: day(pr.asOf),
           income: formatMoney(pr.income, locale),
-          variable: pr.variable === null ? t.special.unknown : `≈ ${formatMoney(pr.variable, locale)}`,
+          variable: pr.variable === null ? null : `≈ ${formatMoney(pr.variable, locale)}`,
           loans: formatMoney(pr.loans, locale),
         }),
       )}${pr.startComplete ? "" : ` ${esc(t.rps.startPartial)}`}</p>` +
@@ -480,7 +489,8 @@ export function renderReport(input: ReportInput): string {
         [t.col.horizon, t.col.projected, t.col.lowPoint, t.col.negative],
         pr.horizons.map(
           (h) =>
-            `<tr>${td(esc(t.col.months(h.months)))}${td(money(h.end, { est: true }), true)}${td(money(h.low, { est: true }) + (h.lowMonth ? `<div class="rp-muted">${esc(formatMonth(h.lowMonth, locale))}</div>` : ""), true)}${td(negCell(h), true)}</tr>`,
+            // QA11-09: the horizon never breaks inside « 3 mois / חודשים »; the negative-period cell is text (wraps), not a figure
+            `<tr><td class="rp-nw">${esc(t.col.months(h.months))}</td>${td(money(h.end, { est: true }), true)}${td(money(h.low, { est: true }) + (h.lowMonth ? `<div class="rp-muted">${esc(formatMonth(h.lowMonth, locale))}</div>` : ""), true)}${td(negCell(h))}</tr>`,
         ),
       ) +
       `<p class="rp-muted">${esc(t.rps.asOf(day(pr.asOf)))} ${esc(t.rps.est)} ${pr.missing ? esc(t.rps.miss(pr.missing)) : ""} ${pr.endings.length ? esc(t.rps.endings(pr.endings.map((e) => `${e.name} (${formatMonth(e.date.slice(0, 7), locale)})`).join(", "))) : ""} · ${esc(t.reliability[pr.reliability] ?? pr.reliability)}</p>` +
@@ -557,6 +567,9 @@ html, body { margin: 0; background: #fff; }
 .rp-t tr { break-inside: avoid; }
 .rp-t tfoot td { font-weight: 600; border-top: 0.75pt solid var(--rp-ink); border-bottom: 0; }
 .rp-t .rp-n { text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* QA11-09: headings may wrap (a long heading is never cut at the page edge); values keep their line */
+.rp-t th.rp-n { white-space: normal; overflow-wrap: normal; hyphens: manual; }
+.rp-t .rp-nw { white-space: nowrap; }
 .rp-half { width: 60%; }
 .rp-small { font-size: 7.8pt; }
 .rp-sub td { color: var(--rp-muted); font-size: 8.2pt; padding-top: .8mm; padding-bottom: .8mm; }

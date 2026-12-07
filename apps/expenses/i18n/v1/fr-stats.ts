@@ -139,7 +139,7 @@ export const frStats: StatsTexts = {
     openAnalysis: "Ouvrir l’analyse",
     unpin: "Désépingler",
     others: (n) => `Autres (${n})`,
-    more: (n) => `+ ${n} autres dans l’analyse`,
+    more: (n) => `+ ${n} autre${n > 1 ? "s" : ""} dans l’analyse`,
     tableToggle: "Tableau",
     chartToggle: "Graphique",
     allBudgets: "Tous les budgets",

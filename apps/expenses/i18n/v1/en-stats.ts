@@ -361,7 +361,7 @@ export const enStats: StatsTexts = {
     text: "Cash projections over 3, 6 or 12 months, by scenario.",
     disclaimer: "Projections are estimates, not guaranteed results. No transaction is created and no declared balance changes. Simulations (new loan, big purchase, early repayment) come with V2.",
     horizon: "Horizon",
-    months: (n) => `${n} months`,
+    months: (n) => `${n} month${n > 1 ? "s" : ""}`,
     scenario: "Scenario",
     scenarios: { optimistic: "Optimistic", realistic: "Realistic", conservative: "Conservative" },
     settings: "Change the assumptions",
