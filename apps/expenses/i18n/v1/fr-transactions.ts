@@ -132,6 +132,9 @@ export const frTransactions = {
     advanced: {
       more: "Plus d’options",
       debitDate: "Date de débit",
+      debitImmediate: "Paiement immédiat : débité le jour de l’opération.",
+      debitManual: "Date saisie à la main ; « Auto » revient au calcul.",
+      debitNotApplicable: "Sans objet : payé par un tiers, rien n’est débité de vos comptes.",
       auto: "Auto",
       computed: "Calculée : débit différé, le {day} du mois suivant (estimation jusqu’au relevé).",
       accountCard: "Compte · carte",
@@ -210,6 +213,9 @@ export const frTransactions = {
       save: "Enregistrer",
       added: "Opération ajoutée",
       saved: "Opération enregistrée",
+      view: "Voir l’opération",
+      favoriteSaved: "Favori « {name} » enregistré",
+      favoriteNameMissing: "Donnez un nom au favori, ou décochez « Enregistrer comme favori ».",
     },
   },
   register: {

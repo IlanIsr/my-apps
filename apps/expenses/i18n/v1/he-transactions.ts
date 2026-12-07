@@ -132,6 +132,9 @@ export const heTransactions = {
     advanced: {
       more: "אפשרויות נוספות",
       debitDate: "תאריך חיוב",
+      debitImmediate: "תשלום מיידי: מחויב ביום הפעולה.",
+      debitManual: "תאריך שהוזן ידנית; „אוטומטי” חוזר לחישוב.",
+      debitNotApplicable: "לא רלוונטי: שולם על ידי אחר, דבר אינו מחויב מהחשבונות שלך.",
       auto: "אוטומטי",
       computed: "חושב: חיוב נדחה, ב־{day} בחודש הבא (הערכה עד דף החשבון).",
       accountCard: "חשבון · כרטיס",
@@ -210,6 +213,9 @@ export const heTransactions = {
       save: "שמירה",
       added: "הפעולה נוספה",
       saved: "הפעולה נשמרה",
+      view: "הצגת הפעולה",
+      favoriteSaved: "המועדף „{name}” נשמר",
+      favoriteNameMissing: "תנו שם למועדף, או בטלו את הסימון „שמירה כמועדף”.",
     },
   },
   register: {

@@ -27,7 +27,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { Dropdown } from "@repo/ui/dropdown";
+import { Dropdown, MenuPopover } from "@repo/ui/dropdown";
 
 import { addDays, compareDates, daysInMonth, isoWeekday, monthOf, shiftMonth } from "@/domain/dates";
 import { type Locale, formatDay, formatMonth } from "@/domain/format";
@@ -247,7 +247,7 @@ export function PlannedView({
                   <Dropdown.Trigger className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" aria-label={t.more}>
                     <Ellipsis className="ex-ic ex-ic--sm" aria-hidden />
                   </Dropdown.Trigger>
-                  <Dropdown.Popover>
+                  <MenuPopover>
                     <Dropdown.Menu
                       aria-label={t.more}
                       onAction={(k) => {
@@ -275,7 +275,7 @@ export function PlannedView({
                         </span>
                       </Dropdown.Item>
                     </Dropdown.Menu>
-                  </Dropdown.Popover>
+                  </MenuPopover>
                 </Dropdown>
               </>
             ) : o.state === "ignored" ? (

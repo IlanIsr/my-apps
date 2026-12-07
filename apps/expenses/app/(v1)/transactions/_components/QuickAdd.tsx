@@ -10,12 +10,12 @@
  * builder as the server validates the form (`domain/entry.ts`).
  */
 
-import { formatMoney, plural } from "@/domain/format";
+import { formatDay, formatMoney, plural } from "@/domain/format";
 import { ChevronDown, Coins, Fuel, List, Plus, Split, Star, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { Dropdown } from "@repo/ui/dropdown";
+import { Dropdown, MenuPopover } from "@repo/ui/dropdown";
 import { ModalActions } from "@repo/ui/modal-actions";
 import { SimpleModal } from "@repo/ui/modal";
 
@@ -31,6 +31,7 @@ import {
   MAIN_ENTRY_KINDS,
   buildEntry,
   draftFromFavorite,
+  debitDateOf,
   emptyDraft,
   entryDirection,
   fuelAmount,
@@ -144,6 +145,10 @@ export interface QuickAddTexts {
   };
   advanced: {
     more: string;
+    /** UI-031: how the debit date was obtained. */
+    debitImmediate: string;
+    debitManual: string;
+    debitNotApplicable: string;
     debitDate: string;
     auto: string;
     computed: string;
@@ -175,7 +180,7 @@ export interface QuickAddTexts {
   };
   effects: { title: string; rows: Record<EffectKey, string>; byKind: Record<EntryKind, Record<EffectKey, string>>; directions: Record<"in" | "out" | "neutral" | "none", string> };
   errors: Record<EntryError, string>;
-  footer: { saveFavorite: string; favoriteName: string; favoriteKeep: string; keep: Record<FavoriteField, string>; cancel: string; addMore: string; add: string; save: string; added: string; saved: string };
+  footer: { saveFavorite: string; favoriteName: string; favoriteKeep: string; keep: Record<FavoriteField, string>; cancel: string; addMore: string; add: string; save: string; added: string; saved: string; view: string; favoriteSaved: string; favoriteNameMissing: string };
 }
 
 const ic = "ex-ic ex-ic--sm";
@@ -288,6 +293,8 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
     setTried(true);
     setServerError(null);
     if (!d || !result?.ok) return;
+    // UI-026: a favourite asked for needs its name — never silently skipped
+    if (!edit && saveFav.on && !saveFav.name.trim()) return setServerError(t.footer.favoriteNameMissing);
     setBusy(true);
     const merchantName = d.merchantId ? null : merchantText.trim() || null;
     const r = edit
@@ -300,7 +307,11 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
         );
     setBusy(false);
     if (!r.ok) return setServerError(c.errors[r.error]);
-    toast(edit ? t.footer.saved : t.footer.added);
+    // UI-025: the same confirmation for Add and Add and continue, seen and announced even while the dialog stays open, with a link to the operation
+    const fav = "favoriteSaved" in r.data ? (r.data as unknown as { favoriteSaved: string | null; favoriteError: string | null }) : null;
+    const favNote = fav?.favoriteSaved ? ` · ${plural(t.footer.favoriteSaved, { name: fav.favoriteSaved }, locale)}` : fav?.favoriteError ? ` · ${c.errors[fav.favoriteError as keyof typeof c.errors] ?? c.errors.unknown}` : "";
+    toast((edit ? t.footer.saved : t.footer.added) + favNote, edit ? undefined : { action: { label: t.footer.view, href: `/transactions?open=${r.data.id}` } });
+    if (fav?.favoriteSaved) setSaveFav({ on: false, name: "", keep: saveFav.keep });
     window.dispatchEvent(new CustomEvent(ENTRY_CHANGED_EVENT, { detail: { id: r.data.id } }));
     router.refresh();
     if (more && opts) {
@@ -315,6 +326,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
   // ── pieces ──
   // UI-029 / UI-030: one shared choice control (selected = mark + accent, kept on hover); the custom date beside it when room allows
   const dateField = d && opts && (
+    <div className="cm-wide">
     <Field label={t.fields.date}>
       <div className="en-date">
         <Chips
@@ -337,6 +349,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
         ) : null}
       </div>
     </Field>
+    </div>
   );
 
   const categoryField = (kind: "expense" | "income", label = t.fields.category) =>
@@ -373,9 +386,10 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
       </div>
     ) : null;
 
+  // UI-033 / UI-037: merchant and store always share one row (whatever else the form shows)
   const merchantFields =
     d && opts ? (
-      <>
+      <div className="cm-wide en-pair">
         <Field label={t.fields.merchant} optional={c.optional} help={!d.merchantId && merchantText.trim() ? plural(t.fields.newMerchant, { name: merchantText.trim() }, locale) : undefined}>
           <Combo
             aria-label={t.fields.merchant}
@@ -401,7 +415,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
             options={[{ key: "", label: t.fields.noStore }, ...(merchant?.stores.map((s) => ({ key: s.id, label: s.name })) ?? [])]}
           />
         </Field>
-      </>
+      </div>
     ) : null;
 
   const accountField = (label: string, key: "accountId" | "toAccountId" = "accountId") =>
@@ -459,12 +473,15 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
           </>
         );
       case "transfer":
+        // UI-022: source and destination side by side, the date on its own row
         return (
           <>
-            {accountField(t.fields.from)}
-            <Field label={t.fields.to} error={err("accounts")}>
-              <Select aria-label={t.fields.to} value={d.toAccountId ?? ""} onChange={(v) => set({ toAccountId: v || null })} options={accountOptions()} />
-            </Field>
+            <div className="cm-wide en-pair">
+              {accountField(t.fields.from)}
+              <Field label={t.fields.to} error={err("accounts")}>
+                <Select aria-label={t.fields.to} value={d.toAccountId ?? ""} onChange={(v) => set({ toAccountId: v || null })} options={accountOptions()} />
+              </Field>
+            </div>
             {dateField}
           </>
         );
@@ -581,24 +598,29 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
           <>
             {merchantFields}
             {categoryField("expense")}
-            <Field label={t.fields.installmentCount} error={err("installments")}>
-              <TextInput value={inst.count} onChange={(v) => setInst({ count: v.replace(/\D/g, "").slice(0, 3) })} inputMode="numeric" dir="ltr" placeholder="12" aria-label={t.fields.installmentCount} />
-            </Field>
-            <Field label={t.fields.card} error={err("payment")}>
-              <Select
-                aria-label={t.fields.card}
-                value={d.payment.startsWith("card:") ? d.payment : ""}
-                onChange={(v) => set({ payment: v })}
-                options={[{ key: "", label: t.fields.chooseAccount }, ...opts.cards.map((x) => ({ key: `card:${x.id}`, label: x.label }))]}
-              />
-            </Field>
-            <Field label={t.fields.firstDebit}>
-              <TextInput type="date" value={inst.first} onChange={(v) => v && setInst({ first: v })} aria-label={t.fields.firstDebit} />
-            </Field>
+            {/* UI-037: count and card, purchase date and first debit, fees with their explanation — in pairs */}
+            <div className="cm-wide en-pair">
+              <Field label={t.fields.installmentCount} error={err("installments")}>
+                <TextInput value={inst.count} onChange={(v) => setInst({ count: v.replace(/\D/g, "").slice(0, 3) })} inputMode="numeric" dir="ltr" placeholder="12" aria-label={t.fields.installmentCount} />
+              </Field>
+              <Field label={t.fields.card} error={err("payment")}>
+                <Select
+                  aria-label={t.fields.card}
+                  value={d.payment.startsWith("card:") ? d.payment : ""}
+                  onChange={(v) => set({ payment: v })}
+                  options={[{ key: "", label: t.fields.chooseAccount }, ...opts.cards.map((x) => ({ key: `card:${x.id}`, label: x.label }))]}
+                />
+              </Field>
+            </div>
             {dateField}
-            <Field label={t.fields.financingFees} optional={c.optional} help={t.fields.financingHelp}>
-              <TextInput value={inst.fees} onChange={(v) => setInst({ fees: v })} inputMode="decimal" dir="ltr" placeholder="0,00" aria-label={t.fields.financingFees} />
-            </Field>
+            <div className="cm-wide en-pair">
+              <Field label={t.fields.firstDebit}>
+                <TextInput type="date" value={inst.first} onChange={(v) => v && setInst({ first: v })} aria-label={t.fields.firstDebit} />
+              </Field>
+              <Field label={t.fields.financingFees} optional={c.optional} help={t.fields.financingHelp}>
+                <TextInput value={inst.fees} onChange={(v) => setInst({ fees: v })} inputMode="decimal" dir="ltr" placeholder="0,00" aria-label={t.fields.financingFees} />
+              </Field>
+            </div>
             {built && built.transaction.settlements.length ? (
               <div className="cm-wide">
                 <div className="title-sm" style={{ marginBottom: 4 }}>
@@ -770,9 +792,11 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
       </div>
     );
     if (!folds) return k === "adjust" ? null : notes;
-    const s = built?.transaction.settlements[0];
+    // UI-031: the debit date from the date and the payment method only — shown whether or not the rest of the form is complete
+    const debit = debitDateOf(d, opts.cards);
+    const debitDay = (iso: string | null) => (iso ? formatDay(iso, locale, { today: opts.today }) : "—");
     const summary = [
-      k === "thirdparty" ? t.advanced.summaryNoDebit : card?.debitType === "deferred" && s?.date ? plural(t.advanced.summaryDeferred, { date: s.date }, locale) : k === "income" ? null : t.advanced.summaryImmediate,
+      debit.kind === "not_applicable" ? t.advanced.summaryNoDebit : k === "income" ? null : debit.kind === "immediate" ? t.advanced.summaryImmediate : plural(t.advanced.summaryDeferred, { date: debitDay(debit.date) }, locale),
       d.fixedVariable === "fixed" ? t.advanced.fixed.toLowerCase() : t.advanced.variable.toLowerCase(),
       d.recurring || recurrence ? t.advanced.summaryRecurring : null,
     ]
@@ -788,18 +812,35 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
         </div>
         {adv ? (
           <div className="en-adv cm-wide en-grid">
-            {(k === "expense" || k === "refund") && s ? (
-              <Field label={t.advanced.debitDate} help={card?.debitType === "deferred" && !d.settlementDate ? plural(t.advanced.computed, { day: card.debitDay ?? "" }, locale) : undefined}>
-                <div className="ex-row" style={{ gap: 6 }}>
-                  <div style={{ width: 170 }}>
-                    <TextInput type="date" value={d.settlementDate ?? s.date ?? ""} onChange={(v) => set({ settlementDate: v || null })} aria-label={t.advanced.debitDate} />
+            {k === "expense" || k === "refund" || k === "thirdparty" ? (
+              <Field
+                label={t.advanced.debitDate}
+                help={
+                  debit.kind === "estimated" && card?.debitDay
+                    ? plural(t.advanced.computed, { day: card.debitDay }, locale)
+                    : debit.kind === "immediate"
+                      ? t.advanced.debitImmediate
+                      : debit.kind === "manual"
+                        ? t.advanced.debitManual
+                        : t.advanced.debitNotApplicable
+                }
+              >
+                {debit.kind === "not_applicable" ? (
+                  <div className="ex-input en-readonly" data-testid="debit-date">
+                    {t.advanced.summaryNoDebit}
                   </div>
-                  {d.settlementDate ? (
-                    <Button variant="ghost" size="sm" onClick={() => set({ settlementDate: null })}>
-                      {t.advanced.auto}
-                    </Button>
-                  ) : null}
-                </div>
+                ) : (
+                  <div className="ex-row" style={{ gap: 6 }} data-testid="debit-date" data-debit={debit.kind}>
+                    <div style={{ width: 170 }}>
+                      <TextInput type="date" value={debit.date ?? ""} onChange={(v) => set({ settlementDate: v || null })} aria-label={t.advanced.debitDate} />
+                    </div>
+                    {d.settlementDate ? (
+                      <Button variant="ghost" size="sm" onClick={() => set({ settlementDate: null })}>
+                        {t.advanced.auto}
+                      </Button>
+                    ) : null}
+                  </div>
+                )}
               </Field>
             ) : null}
             {(k === "expense" || k === "installment") && built?.transaction.accountId ? (
@@ -854,11 +895,12 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
               </Field>
             ) : null}
             {k === "expense" && !edit ? (
-              <Field label={t.advanced.installments} optional={c.optional}>
+              // UI-036: an action, not a field: its own row, so no label wraps next to the recurrence
+              <div className="cm-wide">
                 <Button variant="secondary" size="sm" onClick={() => set({ kind: "installment", installments: { count: "", first: opts.today, fees: "" }, payment: d.payment.startsWith("card:") ? d.payment : (opts.cards[0] ? `card:${opts.cards[0].id}` : d.payment) })}>
                   {t.advanced.switchToInstallment}
                 </Button>
-              </Field>
+              </div>
             ) : null}
             {notes}
           </div>
@@ -954,7 +996,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
             {isOther ? t.kinds[k].label : t.other}
             <ChevronDown className={ic} aria-hidden />
           </Dropdown.Trigger>
-          <Dropdown.Popover>
+          <MenuPopover>
             <Dropdown.Menu
               aria-label={t.other}
               selectionMode="single"
@@ -976,7 +1018,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
                 </Dropdown.Item>
               ))}
             </Dropdown.Menu>
-          </Dropdown.Popover>
+          </MenuPopover>
         </Dropdown>
       </div>
       {favName ? <Alert severity="info">{plural(t.favoriteBanner, { name: favName }, locale) + (d.amount ? "" : ` · ${t.favoriteBannerAmount}`)}</Alert> : null}
@@ -1031,10 +1073,12 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
     <SimpleModal
       isOpen={open}
       onClose={close}
-      size="lg"
+      // UI-019: the same width for every operation type, about 720 px on a desktop (two columns of fields)
+      size="xl"
       title={edit ? t.editTitle : t.newTitle}
       isDismissable={!busy}
       footer={
+        // UI-019 / UI-042: favourite at the start, Cancel then Add and continue · Add at the end — one line when there is room, two compact rows on a phone
         <ModalActions
           start={
             !edit ? (
@@ -1043,10 +1087,12 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
               </Checkbox>
             ) : undefined
           }
+          cancel={
+            <Button variant="ghost" onClick={close} disabled={busy}>
+              {t.footer.cancel}
+            </Button>
+          }
         >
-          <Button variant="ghost" onClick={close} disabled={busy}>
-            {t.footer.cancel}
-          </Button>
           {!edit ? (
             <Button variant="secondary" onClick={() => void save(true)} disabled={busy || (tried && errors.size > 0)}>
               {t.footer.addMore}

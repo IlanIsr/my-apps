@@ -245,7 +245,6 @@ button.ov-li:hover { background: var(--surface-hover); }
 .en-favs { gap: 6px; flex-wrap: wrap; }
 .en-types { top: 40px; inset-inline-start: 0; width: 340px; max-height: 420px; overflow: auto; }
 .en-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.en-grid > .ex-field:first-child:not(:only-child) { grid-column: 1 / -1; }
 .en-split { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .en-split .ex-amount-input { height: 44px; }
 .en-split .ex-amount-input input { font-size: 18px; line-height: 44px; }

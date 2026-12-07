@@ -19,7 +19,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { Button } from "@repo/ui/button";
-import { Dropdown } from "@repo/ui/dropdown";
+import { Dropdown, MenuPopover } from "@repo/ui/dropdown";
 
 import { OVERLAY_SELECTOR, resolveShortcut, TYPING_SELECTOR } from "@/domain/shortcuts";
 
@@ -93,7 +93,7 @@ function PrivacyControls({ t, compact }: { t: ShellTexts; compact?: boolean }) {
         <Dropdown.Trigger className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" aria-label={t.privacy.level} ref={titleRef(t.privacy.level)}>
           <ChevronDown className="ex-ic ex-ic--sm" aria-hidden />
         </Dropdown.Trigger>
-        <Dropdown.Popover>
+        <MenuPopover>
           <Dropdown.Menu
             aria-label={t.privacy.level}
             selectionMode="single"
@@ -110,7 +110,7 @@ function PrivacyControls({ t, compact }: { t: ShellTexts; compact?: boolean }) {
               </Dropdown.Item>
             ))}
           </Dropdown.Menu>
-        </Dropdown.Popover>
+        </MenuPopover>
       </Dropdown>
     </span>
   );

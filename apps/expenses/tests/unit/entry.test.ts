@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { postingsOf, totals, validateOperation } from "@/domain/accounting";
 import { parseShekels } from "@/domain/money";
-import { type EntryContext, type EntryDraft, buildEntry, fuelAmount, draftFromFavorite, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
+import { type EntryContext, type EntryDraft, buildEntry, debitDateOf, fuelAmount, draftFromFavorite, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
 
 const ctx: EntryContext = {
   today: "2026-11-18",
@@ -424,5 +424,25 @@ describe("direct debit / transfer from an account (method « bank »)", () => {
     expect(t.settlements).toEqual([{ date: "2026-11-18", amount: 18000, status: "confirmed", accountId: "leumi" }]);
     const bad = buildEntry(draft({ amount: "180", categoryId: "g", payment: "bank:wallet" }), ctx);
     expect(bad.ok ? [] : bad.errors).toEqual(["payment"]);
+  });
+});
+
+describe("UI-031 debit date shown while entering, from the date and payment method only", () => {
+  const cards = [
+    { id: "def", debitType: "deferred" as const, debitDay: 10 },
+    { id: "imm", debitType: "immediate" as const, debitDay: null },
+  ];
+  const base = { kind: "expense" as const, date: "2026-11-18", settlementDate: null };
+  it("deferred card: estimated; immediate card, cash: the same day; manual: as typed; third party: not applicable — without a category", () => {
+    expect(debitDateOf({ ...base, payment: "card:def" }, cards)).toEqual({ kind: "estimated", date: "2026-12-10" });
+    expect(debitDateOf({ ...base, payment: "card:imm" }, cards)).toEqual({ kind: "immediate", date: "2026-11-18" });
+    expect(debitDateOf({ ...base, payment: "cash" }, cards)).toEqual({ kind: "immediate", date: "2026-11-18" });
+    expect(debitDateOf({ ...base, payment: "card:def", settlementDate: "2026-12-02" }, cards)).toEqual({ kind: "manual", date: "2026-12-02" });
+    expect(debitDateOf({ ...base, kind: "thirdparty", payment: "cash" }, cards)).toEqual({ kind: "not_applicable", date: null });
+    // the same as the amount the entry would book
+    for (const payment of ["card:visa", "card:debit", "cash"]) {
+      const t = ok(draft({ amount: "40", categoryId: "groceries", payment })).transaction;
+      expect(t.settlements[0]!.date).toBe(debitDateOf({ ...base, payment }, ctx.cards).date);
+    }
   });
 });

@@ -14,7 +14,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
-import { Dropdown } from "@repo/ui/dropdown";
+import { Dropdown, MenuPopover } from "@repo/ui/dropdown";
 import { Input } from "@repo/ui/input";
 
 import { addDays } from "@/domain/dates";
@@ -558,7 +558,7 @@ export function RegisterView({
               <Bookmark className={ic} aria-hidden />
               {t.views.title}
             </Dropdown.Trigger>
-            <Dropdown.Popover>
+            <MenuPopover>
               <Dropdown.Menu
                 aria-label={t.views.title}
                 onAction={(key) => {
@@ -587,7 +587,7 @@ export function RegisterView({
                   </Dropdown.Item>,
                 ]}
               </Dropdown.Menu>
-            </Dropdown.Popover>
+            </MenuPopover>
           </Dropdown>
         </div>
       </div>

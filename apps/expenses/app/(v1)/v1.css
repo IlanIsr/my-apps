@@ -235,3 +235,13 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 /* UI-030 — date of the operation: the choice chips, then the custom date beside them when there is room (wraps intentionally below). */
 .ex-app .en-date { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ex-app .en-date__input { flex: 0 1 180px; min-width: 150px; }
+
+/* UI-022 / UI-033 / UI-037 — fields that belong together share a row (two columns when there is room, one on a phone); UI-036 — controls of a row start aligned. */
+.ex-app .en-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.ex-app .en-grid, .ex-app .en-adv { align-items: start; }
+.ex-app .en-readonly { display: flex; align-items: center; background: var(--surface-sunken); color: var(--ink-muted); }
+@media (max-width: 719px) { .ex-app .en-pair { grid-template-columns: minmax(0, 1fr); } }
+
+/* UI-025 — confirmation toast: its own class (strict privacy hides value tooltips, never a confirmation), readable size, room for one action. */
+.ex-toast { background: var(--surface-inverse); color: var(--on-inverse); border-radius: var(--radius-sm); box-shadow: var(--shadow-2); display: inline-flex; align-items: center; gap: 12px; max-width: min(36rem, 100%); padding: 10px 14px; font-size: 14px; line-height: 20px; }
+.ex-toast__action { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }

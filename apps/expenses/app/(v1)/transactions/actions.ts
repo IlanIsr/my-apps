@@ -14,6 +14,7 @@ import { addDays, monthOf } from "@/domain/dates";
 import { type EntryDraft, type FavoriteField, type FavoriteTemplate, favoriteFromDraft } from "@/domain/entry";
 import { v1Dictionary } from "@/i18n/v1";
 import { type ActionResult, runAction } from "@/lib/v1/action";
+import { ServiceError } from "@/server/core";
 import { getPreferences } from "@/server/preferences";
 import * as bulk from "@/server/bulk";
 import { categoryUsage } from "@/server/categories";
@@ -139,14 +140,23 @@ export async function createEntryAction(
   return runAction(async ({ db, ctx, today }) => {
     const t = v1Dictionary((await getPreferences(db, ctx)).locale);
     const fallback = `${t.quickAdd.kinds.installment.label} · ${draft.date}`;
+    // UI-026: the favourite's name is checked first — a taken or empty name refuses before anything is created
+    if (favorite) await favs.assertFavoriteName(db, ctx, favorite.name);
     const r = recurrence
       ? await createEntryWithRule(db, ctx, { draft, merchantName }, today, recurrence, merchantName ?? t.quickAdd.kinds[draft.kind].label)
       : await createEntry(db, ctx, { draft, merchantName }, today, fallback);
+    // the operation is created: a favourite that still fails is reported, never turned into an error that invites a duplicate retry
+    let favoriteSaved: string | null = null;
+    let favoriteError: string | null = null;
     if (favorite) {
       const merchantId = r.transaction.transaction.merchantId;
-      await favs.createFavorite(db, ctx, favorite.name, favoriteFromDraft({ ...draft, merchantId }, favorite.keep));
+      try {
+        favoriteSaved = (await favs.createFavorite(db, ctx, favorite.name, favoriteFromDraft({ ...draft, merchantId }, favorite.keep))).name;
+      } catch (e) {
+        favoriteError = e instanceof ServiceError ? e.code : "unknown";
+      }
     }
-    return { id: r.transaction.transaction.id };
+    return { id: r.transaction.transaction.id, favoriteSaved, favoriteError };
   });
 }
 

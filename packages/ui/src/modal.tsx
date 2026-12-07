@@ -29,7 +29,11 @@ export type SimpleModalProps = {
   footer?: ReactNode;
   /** `false` while something is in flight: Escape / backdrop do nothing. */
   isDismissable?: boolean;
-  size?: "xs" | "sm" | "md" | "lg" | "full";
+  /**
+   * HeroUI's sizes, plus `xl` (UI-019): about 720 px on a desktop for a form
+   * that needs two columns, never wider than the screen.
+   */
+  size?: "xs" | "sm" | "md" | "lg" | "xl" | "full";
   children?: ReactNode;
 };
 
@@ -50,8 +54,8 @@ export function SimpleModal({
       isDismissable={isDismissable}
       isKeyboardDismissDisabled={!isDismissable}
     >
-      <Modal.Container size={size}>
-        <Modal.Dialog>
+      <Modal.Container size={size === "xl" ? "lg" : size}>
+        <Modal.Dialog className={size === "xl" ? "max-w-[min(45rem,100%)]" : undefined}>
           <Modal.Header>
             <Modal.Heading>{title}</Modal.Heading>
             {/* HeroUI's `--muted` is a text colour in every app; Tailwind's

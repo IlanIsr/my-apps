@@ -80,6 +80,18 @@ async function owned(db: Executor, ctx: Ctx, favId: string) {
   return r;
 }
 
+/**
+ * UI-026 — a favourite asked for with a new operation is checked before the
+ * operation is created: its name is valid and not taken (so a failure never
+ * leaves an operation created behind an error, retried into a duplicate).
+ */
+export async function assertFavoriteName(db: Executor, ctx: Ctx, rawName: string): Promise<void> {
+  const name = parse(nameInput, rawName);
+  const key = nameKey(name) || name.toLowerCase();
+  const [clash] = await db.select({ id: favorites.id }).from(favorites).where(and(eq(favorites.ownerId, ctx.ownerId), eq(favorites.nameKey, key)));
+  if (clash) throw new ServiceError("conflict", "favorite-name");
+}
+
 export async function createFavorite(db: FinDb, ctx: Ctx, rawName: string, rawTemplate: unknown): Promise<FavoriteRow> {
   const name = parse(nameInput, rawName);
   const template = parse(favoriteTemplate, rawTemplate);

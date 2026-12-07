@@ -670,3 +670,22 @@ export function draftFromFavorite(f: FavoriteTemplate, today: IsoDate, defaultPa
   d.envelopeId = f.envelopeId ?? null;
   return d;
 }
+
+/**
+ * UI-031 — the debit date to show for an operation being entered, from its
+ * date and payment method only (never from the rest of the form): a manual
+ * date, a deferred card's estimated date (its debit day of the next month), the
+ * purchase day for an immediate payment, or nothing for a purchase paid by
+ * someone else.
+ */
+export function debitDateOf(
+  d: Pick<EntryDraft, "kind" | "date" | "payment" | "settlementDate">,
+  cards: readonly { id: string; debitType: "immediate" | "deferred"; debitDay: number | null }[],
+): { kind: "manual" | "estimated" | "immediate" | "not_applicable"; date: IsoDate | null } {
+  if (d.kind === "thirdparty") return { kind: "not_applicable", date: null };
+  if (d.settlementDate) return { kind: "manual", date: d.settlementDate };
+  if (!isIsoDate(d.date)) return { kind: "immediate", date: null };
+  const card = d.payment.startsWith("card:") ? cards.find((c) => c.id === d.payment.slice(5)) : null;
+  if (card?.debitType === "deferred" && card.debitDay !== null) return { kind: "estimated", date: deferredDebitDate(d.date, card.debitDay) };
+  return { kind: "immediate", date: d.date };
+}

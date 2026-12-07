@@ -132,6 +132,9 @@ export const enTransactions = {
     advanced: {
       more: "More options",
       debitDate: "Debit date",
+      debitImmediate: "Immediate payment: debited on the operation's day.",
+      debitManual: "Date entered by hand; “Auto” goes back to the calculation.",
+      debitNotApplicable: "Not applicable: paid by someone else, nothing is debited from your accounts.",
       auto: "Auto",
       computed: "Computed: deferred debit on the {day} of the next month (estimate until the statement).",
       accountCard: "Account · card",
@@ -210,6 +213,9 @@ export const enTransactions = {
       save: "Save",
       added: "Operation added",
       saved: "Operation saved",
+      view: "View the operation",
+      favoriteSaved: "Favourite “{name}” saved",
+      favoriteNameMissing: "Name the favourite, or untick “Save as favourite”.",
     },
   },
   register: {
