@@ -14,6 +14,7 @@ import writeXlsxFile from "write-excel-file/node";
 import * as fin from "@/db/fin";
 import { accounts, cards, categories, merchants, paymentMethods, statementLines, stores, transactionSettlements, transactions } from "@/db/fin";
 import { type IsoDate, compareDates, daysBetween, isIsoDate } from "@/domain/dates";
+import { EXPORT_COLUMNS, auditExportValue } from "@/domain/export-schema";
 import { safeText, shekels, toCsv } from "@/domain/exports";
 import type { Locale } from "@/domain/format";
 import { v1Dictionary } from "@/i18n/v1";
@@ -23,25 +24,27 @@ import { listTransactionViews } from "./transactions";
 
 export const EXPORT_FORMAT = "expenses-export/1";
 
-/** Tables never exported (internal queue) and columns never exported (secrets, binary). */
-const SKIP_TABLES = new Set(["jobs"]);
-const SKIP_COLUMNS: Record<string, string[]> = { email_recipients: ["tokenHash", "tokenExpiresAt", "sentInWindow", "windowStart"], report_versions: ["pdf"] };
-
-/** Every owner-scoped table of the fin schema, as JSON-ready rows. */
+/**
+ * Every owner-scoped table of the fin schema, as JSON-ready rows — only the
+ * columns of the explicit allowlist (`EXPORT_COLUMNS`, QA11-10); the audit
+ * trail without its technical keys (secrets, the merge-preview fingerprint).
+ */
 export async function exportJson(db: Executor, ctx: Ctx, now: Date = new Date()) {
   const tables: Record<string, unknown[]> = {};
   for (const t of Object.values(fin)) {
     if (!is(t, PgTable)) continue;
     const name = getTableName(t);
+    const allowed = EXPORT_COLUMNS[name];
     const cols = t as unknown as Record<string, unknown> & { ownerId?: unknown };
-    if (SKIP_TABLES.has(name) || !cols.ownerId) continue;
+    if (!allowed || !cols.ownerId) continue;
     const rows = await db.select().from(t).where(eq(cols.ownerId as never, ctx.ownerId));
-    const skip = SKIP_COLUMNS[name] ?? [];
     tables[name] = rows.map((r) => {
+      const row = r as Record<string, unknown>;
       const out: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(r as Record<string, unknown>)) {
-        if (skip.includes(k) || k === "ownerId" || v instanceof Uint8Array) continue;
-        out[k] = v instanceof Date ? v.toISOString() : v;
+      for (const k of allowed) {
+        const v = row[k];
+        if (v instanceof Uint8Array) continue;
+        out[k] = v instanceof Date ? v.toISOString() : name === "audit_log" && (k === "before" || k === "after") ? auditExportValue(v) : v;
       }
       return out;
     });

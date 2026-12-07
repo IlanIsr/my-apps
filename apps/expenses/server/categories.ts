@@ -695,7 +695,10 @@ export async function mergeCategories(
       .set({ mergedIntoId: targetId, archivedAt: now })
       .where(and(eq(categories.ownerId, ctx.ownerId), eq(categories.id, sourceId)));
     if ((await ownerAllocatedTotal(tx, ctx)) !== totalBefore) throw new Error("merge changed the allocated total");
-    await audit(tx, ctx, { entity: "category", entityId: sourceId, action: "merge", after: { ...plan, choices }, months: plan.months });
+    // the preview fingerprint is a concurrency check, not audit content (QA11-10)
+    const audited: Partial<CategoryMergePreview> = { ...plan };
+    delete audited.token;
+    await audit(tx, ctx, { entity: "category", entityId: sourceId, action: "merge", after: { ...audited, choices }, months: plan.months });
     return plan;
   });
 }

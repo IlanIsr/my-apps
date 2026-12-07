@@ -23,7 +23,7 @@ import { nameKey } from "@/domain/references";
 import { Button, Checkbox, Field, Segmented, Select, TextInput } from "../../../_ui/controls";
 import { Alert, Badge } from "../../../_ui/feedback";
 import { useImportTexts } from "../../../_ui/import-texts";
-import { Amount, type FigureTexts, usePrivacy } from "../../../_ui/privacy";
+import { Amount, type FigureTexts, RawText, rawLabel, usePrivacy } from "../../../_ui/privacy";
 import { useToast } from "../../../_ui/Toast";
 import type { CommonTexts } from "../../../settings/_components/common";
 import { applyImportAction, deleteDraftAction, manualCandidatesAction, previewImportAction, updateDraftAction } from "../actions";
@@ -76,7 +76,7 @@ export function ImportWizard({ draft, opts, c, fig }: { draft: DraftData; opts: 
   const t = useImportTexts();
   const router = useRouter();
   const toast = useToast();
-  const { locale } = usePrivacy();
+  const { locale, level } = usePrivacy();
   const [step, setStep] = useState<Step>(draft.periodFrom ? "header" : "period");
   const [revision, setRevision] = useState(draft.revision);
   const [from, setFrom] = useState(draft.periodFrom ?? draft.guess.from ?? opts.today);
@@ -196,8 +196,8 @@ export function ImportWizard({ draft, opts, c, fig }: { draft: DraftData; opts: 
     body = (
       <div className="ex-stack">
         <span className="ex-help">{t.header.help}</span>
-        <Select aria-label={t.header.label} value={String(headerRow)} onChange={(v) => setHeaderRow(Number(v))} options={draft.rows.slice(0, 15).map((r, i) => ({ key: String(i), label: `${t.header.row(i + 1)} · ${r.filter(Boolean).slice(0, 4).join(" | ")}` }))} />
-        <RowsTable rows={draft.rows.slice(0, 8)} highlight={headerRow} />
+        <Select aria-label={t.header.label} value={String(headerRow)} onChange={(v) => setHeaderRow(Number(v))} options={draft.rows.slice(0, 15).map((r, i) => ({ key: String(i), label: `${t.header.row(i + 1)} · ${rawLabel(r.filter(Boolean).slice(0, 4).join(" | "), level, fig.masked)}` }))} />
+        <RowsTable rows={draft.rows.slice(0, 8)} highlight={headerRow} fig={fig} />
       </div>
     );
   } else if (step === "columns") {
@@ -427,7 +427,7 @@ export function ImportWizard({ draft, opts, c, fig }: { draft: DraftData; opts: 
   );
 }
 
-function RowsTable({ rows, highlight }: { rows: string[][]; highlight: number }) {
+function RowsTable({ rows, highlight, fig }: { rows: string[][]; highlight: number; fig: FigureTexts }) {
   return (
     <div style={{ overflowX: "auto" }}>
       <table className="ex-table cm-raw">
@@ -436,7 +436,9 @@ function RowsTable({ rows, highlight }: { rows: string[][]; highlight: number })
             <tr key={i} style={i === highlight ? { background: "var(--brand-soft)", fontWeight: 600 } : undefined}>
               <td className="ex-subtle">{i + 1}</td>
               {r.slice(0, 10).map((cell, j) => (
-                <td key={j}>{cell}</td>
+                <td key={j}>
+                  <RawText text={cell} t={fig} />
+                </td>
               ))}
             </tr>
           ))}

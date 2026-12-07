@@ -10,8 +10,10 @@ import "server-only";
 import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { auditLog, monthClosings } from "@/db/fin";
-import { HISTORY_ORIGINS, changesOf } from "@/domain/history";
+import { accounts, auditLog, cards, categories, commitments, envelopes, merchants, monthClosings, paymentMethods, products, stores } from "@/db/fin";
+import type { Locale } from "@/domain/format";
+import { HISTORY_ORIGINS, presentChanges, referencedIds } from "@/domain/history";
+import { v1Dictionary } from "@/i18n/v1";
 
 import type { Ctx, Executor } from "./core";
 import { parseInput as parse } from "./validate";
@@ -31,7 +33,22 @@ export const historyFilter = z
   .strict();
 export type HistoryFilter = z.input<typeof historyFilter>;
 
-export async function historyList(db: Executor, ctx: Ctx, raw: HistoryFilter) {
+/** Names of the owner's records referenced by the listed entries (categories with their translated default name). */
+async function referenceNames(db: Executor, ctx: Ctx, ids: string[], locale: Locale): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  if (!ids.length) return names;
+  const dict = v1Dictionary(locale).categories.names as Record<string, string>;
+  const named = [accounts, cards, merchants, stores, envelopes, products, commitments, paymentMethods] as const;
+  const [cats, ...rest] = await Promise.all([
+    db.select({ id: categories.id, name: categories.name, defaultKey: categories.defaultKey }).from(categories).where(and(eq(categories.ownerId, ctx.ownerId), inArray(categories.id, ids))),
+    ...named.map((t) => db.select({ id: t.id, name: t.name }).from(t as typeof accounts).where(and(eq(t.ownerId, ctx.ownerId), inArray(t.id, ids)))),
+  ]);
+  for (const c of cats) names.set(c.id, c.name ?? (c.defaultKey ? (dict[c.defaultKey] ?? c.defaultKey) : ""));
+  for (const list of rest) for (const r of list) if (r.name) names.set(r.id, r.name);
+  return names;
+}
+
+export async function historyList(db: Executor, ctx: Ctx, raw: HistoryFilter, locale: Locale = "fr") {
   const f = parse(historyFilter, raw);
   const where = and(
     eq(auditLog.ownerId, ctx.ownerId),
@@ -50,6 +67,7 @@ export async function historyList(db: Executor, ctx: Ctx, raw: HistoryFilter) {
   ]);
   const closed = new Map(closings.map((c) => [c.month, c.status]));
   const page = rows.slice(0, f.limit);
+  const names = await referenceNames(db, ctx, referencedIds(...page.flatMap((r) => [r.before, r.after])), locale);
   return {
     rows: page.map((r) => ({
       id: r.id,
@@ -62,7 +80,8 @@ export async function historyList(db: Executor, ctx: Ctx, raw: HistoryFilter) {
       months: r.months,
       /** Months of the entry that were closed (or to revalidate) when listed. */
       closedMonths: r.months.filter((m) => closed.has(m)).map((m) => ({ month: m, status: closed.get(m)! })),
-      changes: changesOf(r.before, r.after),
+      /** Typed values only — the raw before/after never reaches the browser (QA11-01/10). */
+      ...presentChanges(r.before, r.after, { names }),
     })),
     next: rows.length > f.limit ? page.at(-1)!.id : null,
     entities: entities.map((e) => e.entity),

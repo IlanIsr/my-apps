@@ -29,7 +29,12 @@ describe("modification history (FW-18 / SET-19)", () => {
     const upd = tx.rows.find((r) => r.action === "update")!;
     expect(upd.months).toContain("2026-11");
     expect(upd.reason).toBe("achat corrigé");
-    expect(upd.changes.some((c) => c.money && c.before === 15000 && c.after === 17000)).toBe(true);
+    // QA11-01: the amounts of the operation, of its category lines and of its debits are all typed money — none is a raw JSON text
+    const money = upd.changes.filter((c) => c.before?.k === "money" && c.before.v === 15000 && c.after?.k === "money" && c.after.v === 17000).map((c) => c.path.join("/"));
+    expect(money).toEqual(expect.arrayContaining(["transaction/amount", "allocations/#1/amount", "settlements/#1/amount"]));
+    for (const c of [...upd.changes, ...upd.technical]) for (const v of [c.before, c.after]) if (v && (v.k === "text" || v.k === "code")) expect(v.v).not.toMatch(/15000|17000|150|170/);
+    // the category reference is resolved to its name
+    expect(JSON.stringify(upd)).not.toContain('"categoryId"');
     expect((await historyList(db, ctx, { month: "2026-10" })).rows.filter((r) => r.entity === "transaction")).toEqual([]);
     expect((await historyList(db, ctx, { origin: "import" })).rows).toEqual([]);
     const p1 = await historyList(db, ctx, { limit: 1 });

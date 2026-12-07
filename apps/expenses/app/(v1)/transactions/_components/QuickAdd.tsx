@@ -10,7 +10,7 @@
  * builder as the server validates the form (`domain/entry.ts`).
  */
 
-import { plural } from "@/domain/format";
+import { formatMoney, plural } from "@/domain/format";
 import { ChevronDown, Coins, Fuel, List, Plus, Split, Star, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -195,7 +195,7 @@ function contextOf(o: EntryOptions, d: EntryDraft): EntryContext {
 }
 
 export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
-  const { locale } = usePrivacy();
+  const { locale, level: privacyLevel } = usePrivacy();
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -474,7 +474,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
                   aria-label={t.fields.original}
                   value={d.linkedTo ?? ""}
                   onChange={(v) => set({ linkedTo: v || null })}
-                  options={[{ key: "", label: t.fields.chooseOriginal }, ...opts.purchases.map((p) => ({ key: p.id, label: `${p.date} · ${p.label} · ${(p.amount / 100).toFixed(2)}` }))]}
+                  options={[{ key: "", label: t.fields.chooseOriginal }, ...opts.purchases.map((p) => ({ key: p.id, label: `${p.date} · ${p.label} · ${privacyLevel === "visible" ? formatMoney(p.amount, locale) : c.figures.masked}` }))]}
                 />
               </Field>
             </div>

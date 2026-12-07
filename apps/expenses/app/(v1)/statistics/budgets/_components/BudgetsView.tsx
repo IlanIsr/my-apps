@@ -16,7 +16,7 @@ import { useState } from "react";
 import type { IsoMonth } from "@/domain/dates";
 import { shiftMonth } from "@/domain/dates";
 import type { Resolution } from "@/domain/envelopes";
-import { type Locale, formatDay, formatMonth } from "@/domain/format";
+import { type Locale, formatDay, formatMoney, formatMonth } from "@/domain/format";
 import type { budgetMonth } from "@/server/budgets";
 import type { envelopeMonthView } from "@/server/envelopes";
 import type { goalsView, savingsView } from "@/server/savings";
@@ -24,7 +24,7 @@ import type { goalsView, savingsView } from "@/server/savings";
 import { Button, Field, Segmented, Select, TextInput } from "../../../_ui/controls";
 import { Alert, Badge, ConfirmDialog, EmptyState } from "../../../_ui/feedback";
 import { usePlanningTexts } from "../../../_ui/planning-texts";
-import { Amount, type FigureTexts, Percent } from "../../../_ui/privacy";
+import { Amount, type FigureTexts, Percent, usePrivacy } from "../../../_ui/privacy";
 import { Section } from "../../../_ui/Section";
 import type { CommonTexts } from "../../../settings/_components/common";
 import { Kpi } from "../../finances/_components/head";
@@ -351,6 +351,7 @@ function EnvelopesSection({ envelopes, month, locale, fig, c, t }: BudgetsViewPr
 
 function CloseDialog({ envelopes: e, monthName, onClose, t, c, fig, locale }: { envelopes: Envelopes; monthName: string; onClose: () => void; t: BudgetingTexts; c: CommonTexts; fig: FigureTexts; locale: Locale }) {
   const k = t.envelopes.closeDialog;
+  const { level } = usePrivacy();
   const [res, setRes] = useState<Record<string, Resolution>>({});
   const [result, setResult] = useState<string | null>(null);
   const { run, error } = useRun(c);
@@ -396,7 +397,7 @@ function CloseDialog({ envelopes: e, monthName, onClose, t, c, fig, locale }: { 
       ]}
     >
       {e.preview.needsResolution.map((n) => (
-        <Field key={n.envelopeId} label={k.resolution(e.envelopes.find((x) => x.id === n.envelopeId)?.name ?? "—")} help={k.resolutionText(String(n.deficit / 100), String(n.available / 100))}>
+        <Field key={n.envelopeId} label={k.resolution(e.envelopes.find((x) => x.id === n.envelopeId)?.name ?? "—")} help={k.resolutionText(level === "visible" ? formatMoney(n.deficit, locale) : fig.masked, level === "visible" ? formatMoney(n.available, locale) : fig.masked)}>
           <Select
             value={res[n.envelopeId] ?? ""}
             onChange={(v) => setRes({ ...res, [n.envelopeId]: v as Resolution })}

@@ -158,3 +158,15 @@ export function plural(template: string, values: Record<string, number | string>
   }
   return out;
 }
+
+/**
+ * Text read from a file (a statement cell) that looks like an amount:
+ * digits with optional thousands separators, decimals, sign or currency —
+ * not a date. Such cells are masked when privacy is on (QA11-01).
+ */
+export function looksLikeAmount(text: string): boolean {
+  const s = text.trim();
+  if (!s || !/\d/.test(s)) return false;
+  if (/^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}$/.test(s)) return false; // a date
+  return /^[-+−(]?\s*[₪$€£]?\s*[-+−]?\s*\d{1,3}(?:[,.\s\u00a0\u202f']\d{3})*(?:[.,]\d{1,2})?\s*[₪$€£]?\s*[-+−)]?$|^[-+−(]?\s*[₪$€£]?\s*[-+−]?\d+(?:[.,]\d{1,2})?\s*[₪$€£]?\s*[-+−)]?$/.test(s);
+}

@@ -99,6 +99,6 @@ describe("JSON export", () => {
     expect((x.tables.transactions as { amount: number }[]).map((t) => t.amount)).toEqual([1250]);
     const text = JSON.stringify(x);
     expect(text).not.toContain(other.ctx.ownerId);
-    expect(text).not.toMatch(/tokenHash|"pdf"/);
+    expect(text).not.toMatch(/tokenHash|"pdf"|idempotencyKey|"token"/);
   });
 });

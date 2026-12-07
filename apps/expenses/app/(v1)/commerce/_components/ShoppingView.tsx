@@ -62,7 +62,7 @@ export function ShoppingView({
   const s = t.shopping;
   const router = useRouter();
   const toast = useToast();
-  const { locale } = usePrivacy();
+  const { locale, level } = usePrivacy();
   const [mode, setMode] = useState<ShoppingMode>(config.mode);
   const [group, setGroup] = useState<"aisle" | "store" | "none">("aisle");
   const [text, setText] = useState("");
@@ -275,7 +275,7 @@ export function ShoppingView({
               </>
             )}
             <span className="ex-help">
-              {s.config(config.maxStores, formatMoney(config.minSaving, locale), config.maxAgeDays, t.settings.refs[config.ref])}
+              {s.config(config.maxStores, level === "visible" ? formatMoney(config.minSaving, locale) : fig.masked, config.maxAgeDays, t.settings.refs[config.ref])}
             </span>
           </div>
         </section>

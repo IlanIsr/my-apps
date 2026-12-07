@@ -12,6 +12,6 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const cursor = Number(str(sp.cursor));
   const filter = { from: str(sp.from), to: str(sp.to), entity: str(sp.entity), origin: str(sp.origin), month: str(sp.month), cursor: Number.isInteger(cursor) && cursor > 0 ? cursor : null };
   // an invalid filter in the URL shows everything rather than an error page
-  const data = await historyList(s.db, s.ctx, filter).catch((e: unknown) => (e instanceof ServiceError ? historyList(s.db, s.ctx, {}) : Promise.reject(e)));
+  const data = await historyList(s.db, s.ctx, filter, s.locale).catch((e: unknown) => (e instanceof ServiceError ? historyList(s.db, s.ctx, {}, s.locale) : Promise.reject(e)));
   return <HistoryView data={data} today={s.today} {...s.chrome} fig={s.t.common.figures} />;
 }

@@ -12,14 +12,14 @@ import { Lock } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-import { formatDay, plural } from "@/domain/format";
-import { HISTORY_ORIGINS } from "@/domain/history";
+import { formatDay, formatMonth, plural } from "@/domain/format";
+import { HISTORY_ORIGINS, type HistoryChange, type HistoryValue } from "@/domain/history";
 import type { historyList } from "@/server/history";
 
 import { useClosingTexts } from "../../_ui/closing-texts";
 import { Field, Select, TextInput } from "../../_ui/controls";
-import { Badge, EmptyState } from "../../_ui/feedback";
-import { Amount, type FigureTexts, usePrivacy } from "../../_ui/privacy";
+import { Badge, Collapsible, EmptyState } from "../../_ui/feedback";
+import { Amount, type FigureTexts, Sensitive, usePrivacy } from "../../_ui/privacy";
 import type { CommonTexts } from "./common";
 import type { ChangeKind } from "./registry";
 import type { SettingsNavTexts } from "./SettingsNav";
@@ -41,7 +41,67 @@ export function HistoryView({ data, today, c, nav, kinds, fig }: { data: Data; t
     router.replace(`${path}${q.toString() ? `?${q}` : ""}`);
   };
   const time = (iso: string) => `${formatDay(iso.slice(0, 10), locale, { today })} ${new Intl.DateTimeFormat(locale === "he" ? "he-IL" : locale === "fr" ? "fr-FR" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jerusalem" }).format(new Date(iso))}`;
-  const value = (v: string | number | boolean | null, money: boolean) => (v === null ? <span className="ex-subtle">{t.empty}</span> : money && typeof v === "number" ? <Amount value={v} t={fig} /> : typeof v === "boolean" ? (v ? t.yes : t.no) : <bdi dir="auto">{String(v)}</bdi>);
+  const { level } = usePrivacy();
+  const num = (n: number, digits = 0) => new Intl.NumberFormat(locale === "he" ? "he-IL" : locale === "fr" ? "fr-FR" : "en-GB", { maximumFractionDigits: digits }).format(n);
+  const masked = <span className="ex-amt ex-amt--masked" role="img" aria-label={fig.masked} />;
+  // QA11-01: every value is typed on the server; figures never render as text when privacy is on
+  const value = (v: HistoryValue) => {
+    if (v === null) return <span className="ex-subtle">{t.empty}</span>;
+    switch (v.k) {
+      case "money":
+        return <Amount value={v.v} t={fig} />;
+      case "qty":
+        return <Sensitive t={fig}>{num(v.v / 1000, 3)}</Sensitive>;
+      case "count":
+        return <Sensitive t={fig}>{num(v.v)}</Sensitive>;
+      case "figure":
+        return level === "visible" ? num(v.v, 4) : masked;
+      case "plain":
+        return num(v.v);
+      case "bool":
+        return v.v ? t.yes : t.no;
+      case "date":
+        return formatDay(v.v, locale, { today });
+      case "month":
+        return formatMonth(v.v, locale);
+      case "time":
+        return time(v.v);
+      case "code":
+        return t.values[v.v] ?? <code>{v.v}</code>;
+      case "id":
+      case "hash":
+        return <code className="ex-subtle">{v.v}</code>;
+      default:
+        return <bdi dir="auto">{v.v}</bdi>;
+    }
+  };
+  const label = (path: string[]) =>
+    path
+      .map((seg) => (seg.startsWith("#") ? t.line(Number(seg.slice(1))) : seg.startsWith("@") ? `…${seg.slice(1)}` : (t.fields[seg] ?? seg)))
+      .join(" › ");
+  const table = (rows: HistoryChange[]) => (
+    <div className="ov-tablewrap">
+      <table className="ex-table" style={{ fontSize: 13 }}>
+        <thead>
+          <tr>
+            <th>{t.field}</th>
+            <th>{t.before}</th>
+            <th>{t.after}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((ch) => (
+            <tr key={ch.path.join("/")}>
+              <td className="ex-subtle">{label(ch.path)}</td>
+              <td style={{ overflowWrap: "anywhere" }}>{value(ch.before)}</td>
+              <td style={{ overflowWrap: "anywhere" }}>{value(ch.after)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+  const SHOWN = 8;
   const next = data.next ? `${path}?${new URLSearchParams({ ...Object.fromEntries(sp.entries()), cursor: String(data.next) })}` : null;
   return (
     <div>
@@ -82,28 +142,18 @@ export function HistoryView({ data, today, c, nav, kinds, fig }: { data: Data; t
                     {time(r.at)}
                   </span>
                 </div>
-                {r.changes.length ? (
-                  <div className="ov-tablewrap">
-                  <table className="ex-table" style={{ fontSize: 13 }}>
-                    <thead>
-                      <tr>
-                        <th>{t.field}</th>
-                        <th>{t.before}</th>
-                        <th>{t.after}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {r.changes.map((ch) => (
-                        <tr key={ch.field}>
-                          <td className="ex-subtle">{t.fields[ch.field] ?? ch.field}</td>
-                          <td style={{ overflowWrap: "anywhere" }}>{value(ch.before, ch.money)}</td>
-                          <td style={{ overflowWrap: "anywhere" }}>{value(ch.after, ch.money)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                {r.changes.length ? table(r.changes.slice(0, SHOWN)) : null}
+                {r.changes.length > SHOWN ? (
+                  <div data-testid="history-more">
+                    <Collapsible title={t.more(r.changes.length - SHOWN)}>{table(r.changes.slice(SHOWN))}</Collapsible>
                   </div>
                 ) : null}
+                {r.technical.length ? (
+                  <div data-testid="history-technical">
+                    <Collapsible title={t.technical(r.technical.length)}>{table(r.technical)}</Collapsible>
+                  </div>
+                ) : null}
+                {r.omitted ? <div className="ex-subtle" style={{ fontSize: 12 }}>{t.omitted(r.omitted)}</div> : null}
                 <div className="ex-row" style={{ gap: 6, flexWrap: "wrap", fontSize: 12 }}>
                   {r.reason ? (
                     <span>

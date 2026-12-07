@@ -14,7 +14,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, useTransition } from "react";
 
-import { type Locale, type MoneyOptions, formatMoney, formatPercent } from "@/domain/format";
+import { type Locale, type MoneyOptions, formatMoney, formatPercent, looksLikeAmount } from "@/domain/format";
 import type { Agorot } from "@/domain/money";
 import { PRIVACY_ATTR, type PrivacyLevel } from "@/domain/preferences";
 
@@ -150,4 +150,19 @@ export function Sensitive({ children, t }: { children: React.ReactNode; t: Figur
   const { level } = usePrivacy();
   if (level === "strict") return <span className="ex-sensitive ex-pct--masked" role="img" aria-label={t.masked} />;
   return <span className="ex-sensitive">{children}</span>;
+}
+
+/**
+ * Text read from a file or typed elsewhere (a statement cell): shown as is,
+ * except an amount-like value, masked as soon as privacy is on (QA11-01).
+ */
+export function RawText({ text, t }: { text: string; t: FigureTexts }) {
+  const { level } = usePrivacy();
+  if (level !== "visible" && looksLikeAmount(text)) return <span className="ex-amt ex-amt--masked" role="img" aria-label={t.masked} />;
+  return <bdi dir="auto">{text}</bdi>;
+}
+
+/** The same rule for plain-text places (option labels): an amount-like part is replaced by the masked word. */
+export function rawLabel(text: string, level: PrivacyLevel, masked: string): string {
+  return level === "visible" ? text : text.split(" | ").map((part) => (looksLikeAmount(part) ? masked : part)).join(" | ");
 }

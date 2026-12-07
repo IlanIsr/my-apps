@@ -23,7 +23,7 @@ import { useImportTexts } from "../../../_ui/import-texts";
 import { Button, Field, Select } from "../../../_ui/controls";
 import { Alert, Badge, ConfirmDialog } from "../../../_ui/feedback";
 import { PageHeader } from "../../../_ui/PageHeader";
-import { Amount, type FigureTexts, usePrivacy } from "../../../_ui/privacy";
+import { Amount, type FigureTexts, RawText, usePrivacy } from "../../../_ui/privacy";
 import { useToast } from "../../../_ui/Toast";
 import { resolvePendingLineAction } from "../actions";
 
@@ -120,7 +120,7 @@ export function PendingLineView({ view, today, fig, cancel, kinds, categories }:
                 <ol className="pl-raw">
                   {raw.map((cell, i) => (
                     <li key={i}>
-                      <bdi dir="auto">{cell}</bdi>
+                      <RawText text={cell} t={fig} />
                     </li>
                   ))}
                 </ol>

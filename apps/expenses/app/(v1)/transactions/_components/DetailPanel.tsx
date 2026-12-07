@@ -22,7 +22,7 @@ import type { CommonTexts } from "../../settings/_components/common";
 import { Button, Checkbox, Field, TextInput } from "../../_ui/controls";
 import { Alert, Badge, ConfirmDialog } from "../../_ui/feedback";
 import { useIsMobile } from "../../_ui/media";
-import { Amount, usePrivacy } from "../../_ui/privacy";
+import { Amount, Sensitive, usePrivacy } from "../../_ui/privacy";
 import { useToast } from "../../_ui/Toast";
 import { createFavoriteAction, deleteTransactionAction, transactionDetailAction } from "../actions";
 import { type QuickAddTexts, openQuickAdd, ENTRY_CHANGED_EVENT } from "./QuickAdd";
@@ -191,7 +191,12 @@ export function DetailPanel({
               )}
           {s.cashRounding ? row(t.rounding, <Amount value={s.cashRounding} t={c.figures} sign="always" />) : null}
           {s.litersMilli && s.pricePerLiter
-            ? row(t.liters, `${(s.litersMilli / 1000).toString().replace(".", ",")} L × ${(s.pricePerLiter / 100).toFixed(2).replace(".", ",")} ₪`)
+            ? row(
+                t.liters,
+                <>
+                  <Sensitive t={c.figures}>{`${(s.litersMilli / 1000).toString().replace(".", ",")} L`}</Sensitive> × <Amount value={s.pricePerLiter} t={c.figures} />
+                </>,
+              )
             : null}
         </div>
       </section>

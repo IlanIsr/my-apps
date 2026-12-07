@@ -17,6 +17,8 @@ import { createCategory, ensureDefaultCategories, mergeCategories, previewCatego
 import type { Ctx, FinDb } from "@/server/core";
 import { createEntry } from "@/server/entry";
 import { createEnvelope } from "@/server/envelopes";
+import { exportJson } from "@/server/exports";
+import { historyList } from "@/server/history";
 
 import { createTestDb, newOwner } from "../support/pglite";
 
@@ -75,6 +77,10 @@ describe("SET-06 budget conflict", () => {
     expect(await versionsOf(ctx, a.id)).toEqual({ archived: true, versions: [["2026-08", 30000], ["2027-02", 40000]] });
     const audits = await db.select().from(auditLog).where(and(eq(auditLog.ownerId, ctx.ownerId), eq(auditLog.action, "merge")));
     expect(audits.map((x) => x.entity).sort()).toEqual(["budget", "category"]);
+    // QA11-10: the preview fingerprint is not audit content — neither stored, nor in the history, nor in the export
+    expect(JSON.stringify(audits.map((x) => x.after))).not.toContain(pv.token);
+    expect(JSON.stringify(await historyList(db, ctx, {}))).not.toContain(pv.token);
+    expect(JSON.stringify(await exportJson(db, ctx))).not.toContain(pv.token);
   });
 
   it("keep the target: unchanged, the source's future versions listed as not applied", async () => {

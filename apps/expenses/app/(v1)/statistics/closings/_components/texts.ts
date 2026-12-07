@@ -266,7 +266,14 @@ export interface ClosingTexts {
     origins: Record<"user" | "import" | "reconciliation" | "script" | "claude_cli" | "closing" | "restore", string>;
     entities: Record<string, string>;
     actions: Record<string, string>;
+    /** Labels of the audited fields (QA11-11); an unknown field shows its technical name. */
     fields: Record<string, string>;
+    /** Labels of coded values (operation kinds, payment methods, policies…). */
+    values: Record<string, string>;
+    line: (n: number) => string;
+    more: (n: number) => string;
+    technical: (n: number) => string;
+    omitted: (n: number) => string;
   };
   /** Settings › Centre de données (SET-17). */
   hub: {
