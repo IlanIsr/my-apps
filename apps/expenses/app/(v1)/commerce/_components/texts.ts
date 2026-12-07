@@ -7,7 +7,7 @@ import type { MissingReason, ShoppingMode } from "@/domain/shopping";
 
 export interface CommerceTexts {
   tabs: { label: string; stores: string; products: string; shopping: string };
-  crumbs: { commerce: string; stores: string; receipts: string; products: string; shopping: string };
+  crumbs: { commerce: string; stores: string; receipts: string; products: string; shopping: string; transactions: string; operation: string };
   /** Saved views of the catalogue and the receipts list (P7-04). */
   views: SavedViewsTexts;
   stores: {

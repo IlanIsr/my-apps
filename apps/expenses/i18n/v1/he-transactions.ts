@@ -70,8 +70,8 @@ export const heTransactions = {
     fromLiters: "חושב לפי הליטרים.",
     tools: { liters: "ליטרים", lines: "פירוט", split: "פיצול" },
     liters: { quantity: "כמות (ל׳)", price: "מחיר לליטר", computed: "סכום מחושב" },
-    lines: { title: "שורות פירוט · הוצאה אחת", label: "תיאור", amount: "סכום", add: "הוספת שורה", remove: "הסרת השורה", rest: "נותר לפרט:", complete: "הפירוט מלא" },
-    split: { title: "פיצול · פעולה אחת", total: "סה״כ", allocated: "הפיצול מלא", remaining: "נותר לפצל:", category: "קטגוריה", amount: "סכום", add: "הוספת קטגוריה", remove: "הסרה", ignored: "מפוצלת: הקטגוריה הראשית מתעלמת." },
+    lines: { title: "שורות פירוט · הוצאה אחת", label: "תיאור", amount: "סכום", add: "הוספת שורה", remove: "הסרת השורה", rest: "נותר לפרט:", excess: "חריגה:", complete: "הפירוט מלא" },
+    split: { title: "פיצול · פעולה אחת", total: "סה״כ", allocated: "הפיצול מלא", excess: "חריגה:", missingCategories: "הסכום חולק במלואו · בחרו קטגוריה לכל שורה", remaining: "נותר לפצל:", category: "קטגוריה", amount: "סכום", add: "הוספת קטגוריה", remove: "הסרה", ignored: "פוצלה: הקטגוריה הראשית לא נלקחת בחשבון." },
     cashRounding: "תשלום במזומן מעוגל ל־0.10 ₪: שולם {paid} (עיגול {diff}) · זה סכום ההוצאה.",
     fields: {
       category: "קטגוריה",

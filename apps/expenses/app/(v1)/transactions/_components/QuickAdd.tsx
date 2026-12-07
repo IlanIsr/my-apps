@@ -31,6 +31,7 @@ import {
   MAIN_ENTRY_KINDS,
   buildEntry,
   draftFromFavorite,
+  allocationState,
   debitDateOf,
   emptyDraft,
   entryDirection,
@@ -84,8 +85,8 @@ export interface QuickAddTexts {
   fromLiters: string;
   tools: { liters: string; lines: string; split: string };
   liters: { quantity: string; price: string; computed: string };
-  lines: { title: string; label: string; amount: string; add: string; remove: string; rest: string; complete: string };
-  split: { title: string; total: string; allocated: string; remaining: string; category: string; amount: string; add: string; remove: string; ignored: string };
+  lines: { title: string; label: string; amount: string; add: string; remove: string; rest: string; complete: string; excess: string };
+  split: { title: string; total: string; allocated: string; remaining: string; excess: string; missingCategories: string; category: string; amount: string; add: string; remove: string; ignored: string };
   cashRounding: string;
   fields: {
     category: string;
@@ -720,7 +721,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
               <b style={{ flex: 1, fontSize: 13 }}>
                 <List className={ic} aria-hidden /> {t.lines.title}
               </b>
-              <LinesRest rows={d.lines.map((x) => x.amount)} total={d.amount} t={t} c={c} />
+              <LinesRest rows={d.lines.map((x) => ({ amount: x.amount }))} total={d.amount} t={t} c={c} />
             </div>
             {d.lines.map((row, i) => (
               <div className="en-line" key={i}>
@@ -741,7 +742,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
               <b style={{ flex: 1, fontSize: 13 }}>
                 <Split className={ic} aria-hidden /> {t.split.title}
               </b>
-              <LinesRest rows={d.split.map((x) => x.amount)} total={d.amount} t={t} c={c} split />
+              <LinesRest rows={d.split.map((x) => ({ amount: x.amount, categoryId: x.categoryId }))} total={d.amount} t={t} c={c} split />
             </div>
             {d.split.map((row, i) => (
               <div className="en-line" key={i}>
@@ -1110,17 +1111,22 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
 }
 
 /** Remaining amount to detail / allocate (lines and split share it). */
-function LinesRest({ rows, total, t, c, split }: { rows: string[]; total: string; t: QuickAddTexts; c: CommonTexts; split?: boolean }) {
-  const tot = parseShekels(total) ?? 0;
-  const sum = rows.reduce((s, r) => s + (parseShekels(r) ?? 0), 0);
-  const rest = tot - sum;
-  return rest === 0 ? (
-    <span className="ex-subtle" style={{ fontSize: 12 }}>
-      {split ? t.split.allocated : t.lines.complete}
-    </span>
-  ) : (
-    <span className="ex-error" style={{ fontSize: 12 }}>
-      {split ? t.split.remaining : t.lines.rest} <Amount value={rest} t={c.figures} sign="always" />
+function LinesRest({ rows, total, t, c, split }: { rows: { amount: string; categoryId?: string | null }[]; total: string; t: QuickAddTexts; c: CommonTexts; split?: boolean }) {
+  // UI-032 / UI-034 / UI-035: positive amounts, an excess said as such, complete only when nothing is missing
+  const r = allocationState(total, rows, { categories: !!split });
+  if (r.state === "no_total") return null;
+  const ok = r.state === "complete";
+  const text =
+    r.state === "remaining" ? (split ? t.split.remaining : t.lines.rest) : r.state === "excess" ? (split ? t.split.excess : t.lines.excess) : r.state === "missing_categories" ? t.split.missingCategories : split ? t.split.allocated : t.lines.complete;
+  return (
+    <span className={ok ? "ex-subtle" : "ex-error"} style={{ fontSize: 12 }} role="status" data-testid="allocation-state" data-state={r.state}>
+      {text}
+      {r.amount ? (
+        <>
+          {" "}
+          <Amount value={r.amount} t={c.figures} />
+        </>
+      ) : null}
     </span>
   );
 }

@@ -4,7 +4,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 export const enCommerce: CommerceTexts = {
   tabs: { label: "Commerce", stores: "Stores", products: "Products", shopping: "Shopping list" },
-  crumbs: { commerce: "Commerce", stores: "Stores", receipts: "Receipts", products: "Products", shopping: "Shopping list" },
+  crumbs: { commerce: "Commerce", stores: "Stores", receipts: "Receipts", products: "Products", shopping: "Shopping list", transactions: "Operations", operation: "Operation" },
   views: { views: "Saved views", open: "Open a saved view", save: "Save the view", name: "View name", saved: "View saved", manage: "Manage", conflict: "A view already has this name.", cancel: "Cancel" },
   stores: {
     filters: { kind: "Type", allKinds: "All types", kinds: { supermarket: "Supermarket", pharmacy: "Pharmacy", fuel: "Fuel", cafe: "Café", restaurant: "Restaurant", online_delivery: "Online delivery", market: "Market", department_store: "Department store", other: "Other" }, place: "Place", places: { all: "All", physical: "Physical", online: "Online" }, sort: "Sort", sorts: { spending: "Spending", name: "Name", last: "Last purchase", frequency: "Frequency" } },

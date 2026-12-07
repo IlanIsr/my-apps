@@ -70,8 +70,8 @@ export const frTransactions = {
     fromLiters: "Calculé depuis les litres.",
     tools: { liters: "Litres", lines: "Détailler", split: "Ventiler" },
     liters: { quantity: "Quantité (L)", price: "Prix par litre", computed: "Montant calculé" },
-    lines: { title: "Lignes de détail · une seule dépense", label: "Libellé", amount: "Montant", add: "Ajouter une ligne", remove: "Retirer la ligne", rest: "Reste à détailler :", complete: "Détail complet" },
-    split: { title: "Ventilation · une seule opération", total: "Total", allocated: "Ventilation complète", remaining: "Reste à ventiler :", category: "Catégorie", amount: "Montant", add: "Ajouter une catégorie", remove: "Retirer", ignored: "Ventilée : la catégorie principale est ignorée." },
+    lines: { title: "Lignes de détail · une seule dépense", label: "Libellé", amount: "Montant", add: "Ajouter une ligne", remove: "Retirer la ligne", rest: "Reste à détailler :", excess: "Dépassement :", complete: "Détail complet" },
+    split: { title: "Ventilation · une seule opération", total: "Total", allocated: "Ventilation complète", excess: "Dépassement :", missingCategories: "Montant entièrement ventilé · choisissez une catégorie pour chaque ligne", remaining: "Reste à ventiler :", category: "Catégorie", amount: "Montant", add: "Ajouter une catégorie", remove: "Retirer", ignored: "Ventilée : la catégorie principale est ignorée." },
     cashRounding: "Paiement en espèces arrondi à 0,10 ₪ : payé {paid} (arrondi {diff}) · c’est le montant de la dépense.",
     fields: {
       category: "Catégorie",

@@ -70,8 +70,8 @@ export const enTransactions = {
     fromLiters: "Computed from the litres.",
     tools: { liters: "Litres", lines: "Itemise", split: "Split" },
     liters: { quantity: "Quantity (L)", price: "Price per litre", computed: "Computed amount" },
-    lines: { title: "Detail lines · one expense", label: "Label", amount: "Amount", add: "Add a line", remove: "Remove the line", rest: "Left to itemise:", complete: "Fully itemised" },
-    split: { title: "Split · one operation", total: "Total", allocated: "Fully split", remaining: "Left to split:", category: "Category", amount: "Amount", add: "Add a category", remove: "Remove", ignored: "Split: the main category is ignored." },
+    lines: { title: "Detail lines · one expense", label: "Label", amount: "Amount", add: "Add a line", remove: "Remove the line", rest: "Left to itemise:", excess: "Over by:", complete: "Fully itemised" },
+    split: { title: "Split · one operation", total: "Total", allocated: "Fully split", excess: "Over by:", missingCategories: "Amount fully allocated · choose a category for each line", remaining: "Left to split:", category: "Category", amount: "Amount", add: "Add a category", remove: "Remove", ignored: "Split: the main category is ignored." },
     cashRounding: "Cash payment rounded to ₪0.10: paid {paid} (rounding {diff}) · that is the expense amount.",
     fields: {
       category: "Category",

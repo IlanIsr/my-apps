@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { postingsOf, totals, validateOperation } from "@/domain/accounting";
 import { parseShekels } from "@/domain/money";
-import { type EntryContext, type EntryDraft, buildEntry, debitDateOf, fuelAmount, draftFromFavorite, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
+import { type EntryContext, type EntryDraft, allocationState, buildEntry, debitDateOf, fuelAmount, draftFromFavorite, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
 
 const ctx: EntryContext = {
   today: "2026-11-18",
@@ -444,5 +444,18 @@ describe("UI-031 debit date shown while entering, from the date and payment meth
       const t = ok(draft({ amount: "40", categoryId: "groceries", payment })).transaction;
       expect(t.settlements[0]!.date).toBe(debitDateOf({ ...base, payment }, ctx.cards).date);
     }
+  });
+});
+
+describe("UI-032 / UI-034 / UI-035 allocation and detail states", () => {
+  it("positive remaining and excess amounts; complete only when amounts match and every split line has a category", () => {
+    const split = { categories: true };
+    expect(allocationState("100", [{ amount: "60", categoryId: "a" }, { amount: "30", categoryId: "b" }], split)).toEqual({ state: "remaining", amount: 1000 });
+    expect(allocationState("100", [{ amount: "70", categoryId: "a" }, { amount: "50", categoryId: "b" }], split)).toEqual({ state: "excess", amount: 2000 });
+    expect(allocationState("100", [{ amount: "70", categoryId: "a" }, { amount: "30", categoryId: null }], split)).toEqual({ state: "missing_categories", amount: 0 });
+    expect(allocationState("100", [{ amount: "70", categoryId: "a" }, { amount: "30", categoryId: "b" }], split)).toEqual({ state: "complete", amount: 0 });
+    // detail lines: no category needed
+    expect(allocationState("10,50", [{ amount: "10,50" }], { categories: false })).toEqual({ state: "complete", amount: 0 });
+    expect(allocationState("", [{ amount: "5" }], { categories: false })).toEqual({ state: "no_total", amount: 0 });
   });
 });

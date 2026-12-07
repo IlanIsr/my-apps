@@ -313,7 +313,16 @@ export function RegisterView({
           }
         }}
       >
-        <span className="tx-cb" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+        {/* UI-016: the whole cell (full row height, up to the row's start edge) is the checkbox's hit area — never a dead zone; the rest of the row opens the detail */}
+        <span
+          className="tx-cb"
+          data-testid="row-select"
+          onClick={(e) => {
+            e.stopPropagation();
+            if (e.target === e.currentTarget) setSelected((s) => toggleSet(s, [l.id], !sel));
+          }}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
           <Checkbox checked={sel} onChange={(v) => setSelected((s) => toggleSet(s, [l.id], v))}>
             <span className="sr-only">{plural(t.row.select, { name: title }, locale)}</span>
           </Checkbox>
@@ -449,7 +458,12 @@ export function RegisterView({
       return (
         <div key={g.key} role="group" aria-label={groupLabel(g.key)}>
           <div className="ex-group tx-group">
-            <span className="tx-cb">
+            <span
+              className="tx-cb"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setSelected((s) => toggleSet(s, ids, !allSel));
+              }}
+            >
               <Checkbox checked={allSel} onChange={(v) => setSelected((s) => toggleSet(s, ids, v))}>
                 <span className="sr-only">{t.row.selectGroup}</span>
               </Checkbox>

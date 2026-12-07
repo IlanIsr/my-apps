@@ -9,7 +9,8 @@
  * refund, create a favourite, delete with impact.
  */
 
-import { Copy, Pencil, Star, Trash2, Undo2 } from "lucide-react";
+import { Copy, Pencil, Receipt, Star, Trash2, Undo2 } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 
 import { Drawer } from "@repo/ui/drawer";
@@ -99,6 +100,14 @@ export function DetailPanel({
   const mobile = useIsMobile();
   const { locale } = usePrivacy();
   const toast = useToast();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  /** UI-018: this page as it is now (filters, view) with this operation open — where the receipt editor comes back to. */
+  const returnTo = (txId: string) => {
+    const q = new URLSearchParams(params.toString());
+    q.set("open", txId);
+    return `${pathname}?${q}`;
+  };
   const [loaded, setLoaded] = useState<{ id: string; data: Detail | null; error: string | null } | null>(null);
   const [actionError, setError] = useState<string | null>(null);
   const data = loaded && loaded.id === id ? loaded.data : null;
@@ -245,7 +254,9 @@ export function DetailPanel({
         </div>
         <div className="ex-row" style={{ gap: 8, flexWrap: "wrap", marginTop: 6 }}>
           {data.canAttachReceipt ? (
-            <Link className="ex-btn ex-btn--ghost ex-btn--sm" href={`/commerce/receipts/new?for=${data.id}`} data-testid="attach-receipt">
+            // UI-017: a visible secondary button (receipt icon, border); UI-018: the editor knows where to come back to
+            <Link className="ex-btn ex-btn--secondary ex-btn--sm" href={`/commerce/receipts/new?for=${data.id}&from=${encodeURIComponent(returnTo(data.id))}`} data-testid="attach-receipt">
+              <Receipt className="ex-ic ex-ic--sm" aria-hidden />
               {t.attachReceipt}
             </Link>
           ) : null}

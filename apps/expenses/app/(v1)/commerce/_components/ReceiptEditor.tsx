@@ -185,7 +185,7 @@ export interface ReceiptLinkTarget {
   storeId: string | null;
 }
 
-export function ReceiptEditor({ opts, initial, c, fig, linkTo = null }: { opts: EditorOptions; initial: EditorInitial | null; c: CommonTexts; fig: FigureTexts; linkTo?: ReceiptLinkTarget | null }) {
+export function ReceiptEditor({ opts, initial, c, fig, linkTo = null, returnTo = null }: { opts: EditorOptions; initial: EditorInitial | null; c: CommonTexts; fig: FigureTexts; linkTo?: ReceiptLinkTarget | null; returnTo?: string | null }) {
   const t = useCommerceTexts();
   const e = t.editor;
   const router = useRouter();
@@ -391,7 +391,8 @@ export function ReceiptEditor({ opts, initial, c, fig, linkTo = null }: { opts: 
     if (o.kind === "entry") return setServerError(e.entryError);
     setDuplicates(null);
     toast(o.receipt.status === "draft" ? e.savedDraft : transaction.mode === "link" ? e.duplicate.linked : e.saved);
-    router.push(`/commerce/receipts/${o.receipt.id}`);
+    // UI-018: entered from an operation, back to it (its detail open, the register as it was)
+    router.push(returnTo && transaction.mode === "link" ? returnTo : `/commerce/receipts/${o.receipt.id}`);
     router.refresh();
   }
 

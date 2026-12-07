@@ -689,3 +689,23 @@ export function debitDateOf(
   if (card?.debitType === "deferred" && card.debitDay !== null) return { kind: "estimated", date: deferredDebitDate(d.date, card.debitDay) };
   return { kind: "immediate", date: d.date };
 }
+
+/**
+ * UI-032 / UI-034 / UI-035 — the state of a split (categories) or of detail
+ * lines against the total, worded with positive amounts: what remains to
+ * allocate, what exceeds the total, a total fully allocated whose lines still
+ * lack a category, or complete. Unparsable lines count as 0; no total, no state.
+ */
+export function allocationState(
+  total: string,
+  rows: readonly { amount: string; categoryId?: string | null }[],
+  opts: { categories: boolean },
+): { state: "no_total" | "remaining" | "excess" | "missing_categories" | "complete"; amount: Agorot } {
+  const tot = parseShekels(total);
+  if (tot === null || tot <= 0) return { state: "no_total", amount: 0 };
+  const sum = rows.reduce((s, r) => s + (parseShekels(r.amount) ?? 0), 0);
+  if (sum < tot) return { state: "remaining", amount: tot - sum };
+  if (sum > tot) return { state: "excess", amount: sum - tot };
+  if (opts.categories && rows.some((r) => !r.categoryId)) return { state: "missing_categories", amount: 0 };
+  return { state: "complete", amount: 0 };
+}
