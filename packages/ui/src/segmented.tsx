@@ -105,6 +105,7 @@ export function Segmented<T extends string>({
           : `segmented inline-flex max-w-full flex-wrap items-stretch gap-0.5 rounded-[var(--field-radius,8px)] border border-[var(--field-border)] bg-[var(--default)] p-0.5 ${fullWidth ? "w-full" : ""} ${className}`
       }
     >
+      {/* (too narrow for one line: the options wrap and each fills its row — never a lone option floating mid-row) */}
       {options.map((o) => (
         <ToggleButton
           key={o.value}
@@ -114,7 +115,7 @@ export function Segmented<T extends string>({
           className={`${OPTION} ${SELECTED} ${height} ${
             chips
               ? "rounded-full border-[var(--field-border)] bg-[var(--segment,var(--background))] font-medium"
-              : `rounded-[calc(var(--field-radius,8px)-2px)] border-transparent bg-transparent font-medium ${fullWidth ? "flex-1" : ""}`
+              : `rounded-[calc(var(--field-radius,8px)-2px)] border-transparent bg-transparent font-medium ${fullWidth ? "flex-1" : "flex-auto"}`
           }`}
         >
           {({ isSelected }: { isSelected: boolean }) => (
