@@ -165,3 +165,16 @@ describe("D-027 — statement applicability, reconciliation and validation apart
   });
 });
 
+
+describe("QA11-07 closing impact of a change (same rule as fin.closing_touch)", () => {
+  it("a touched closed month is direct, later closed months dependent, earlier ones untouched; the structural touch makes every closed month dependent", async () => {
+    const { closingTouchImpact, STRUCTURAL_TOUCH } = await import("@/domain/closing");
+    const closed = ["2026-08", "2026-09", "2026-10", "2026-11"];
+    expect(closingTouchImpact([], closed)).toEqual({ direct: [], dependent: [] });
+    expect(closingTouchImpact(["2026-09"], closed)).toEqual({ direct: ["2026-09"], dependent: ["2026-10", "2026-11"] });
+    expect(closingTouchImpact(["2026-11", "2026-09"], closed)).toEqual({ direct: ["2026-09", "2026-11"], dependent: ["2026-10"] });
+    expect(closingTouchImpact(["2026-12"], closed)).toEqual({ direct: [], dependent: [] });
+    expect(closingTouchImpact([STRUCTURAL_TOUCH], closed)).toEqual({ direct: [], dependent: closed });
+    expect(closingTouchImpact([STRUCTURAL_TOUCH, "2026-10"], closed)).toEqual({ direct: ["2026-10"], dependent: ["2026-08", "2026-09", "2026-11"] });
+  });
+});

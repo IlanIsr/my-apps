@@ -29,6 +29,8 @@ import { type BudgetVersion, PACES, budgetLines, budgetTotals } from "@/domain/b
 import { planActiveIn, versionAt } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, financialToday, monthOf } from "@/domain/dates";
 
+import { STRUCTURAL_TOUCH, closingTouchImpact } from "@/domain/closing";
+
 import { type Ctx, type Executor, type FinDb, type FinTx, ServiceError, audit, inTransaction } from "./core";
 import { uuid } from "./validate";
 
@@ -315,8 +317,8 @@ export interface CategoryMergePreview {
   budgeted: { before: number; after: number | null };
   /** Budgeted sub-categories that, moved under a budgeted target, count inside its budget (never added twice). */
   nested: { categoryId: string; amount: number }[];
-  /** Closed months whose figures change (to revalidate) and the later closed months that depend on them (D-025). */
-  closed: { direct: IsoMonth[]; dependent: IsoMonth[] };
+  /** Closed months whose figures change (to revalidate), the later closed months re-checked automatically (D-025), and whether the change is structural (every closed month re-checked). */
+  closed: { direct: IsoMonth[]; dependent: IsoMonth[]; structural: boolean };
   /** Decisions still missing (the merge is refused until they are made). */
   pending: string[];
   /** Fingerprint of everything the preview shows (data only, not the choices): a stale preview is refused. */
@@ -405,7 +407,9 @@ async function mergePlan(db: Executor, ctx: Ctx, sourceId: string, targetId: str
   const month = monthOf(today);
   const pairList = [{ sourceId, targetId }, ...childMoves.filter((c) => c.into).map((c) => ({ sourceId: c.id, targetId: c.into! }))];
   const cfg = await mergeConfig(db, ctx, pairList, childMoves, month, choices);
-  const closed = await closedAffected(db, ctx, months);
+  // the months the triggers will touch (QA11-07): moved allocations, past budget versions written, sub-categories re-parented
+  const reparented = childMoves.some((c) => !c.into);
+  const closed = await closedAffected(db, ctx, [...months, ...cfg.pastTouches, ...(reparented ? [STRUCTURAL_TOUCH] : [])]);
   const token = createHash("sha256")
     .update(JSON.stringify({ n: r!.n, total: r!.total, months, children: childMoves, refs: references, cfg: cfg.fingerprint }))
     .digest("hex")
@@ -442,15 +446,23 @@ function parseChoices(raw: unknown): MergeChoices {
   return r.data;
 }
 
-/** Closed months among the changed ones (direct) and the later closed months (dependent, D-025). */
-async function closedAffected(db: Executor, ctx: Ctx, months: string[]): Promise<CategoryMergePreview["closed"]> {
-  if (!months.length) return { direct: [], dependent: [] };
+/**
+ * QA11-07 — the closed months the merge will invalidate, computed from the
+ * same touches the database triggers receive (D-025, `closingTouchImpact`):
+ * the months of the moved allocations, a budget version written in a past
+ * month (an archived target budget ended at its archive month), and — a
+ * sub-category moved under the target — the structural touch that marks every
+ * closed month dependent (re-checked automatically). A category's
+ * `merged_into_id` alone touches nothing (migration 0031).
+ */
+async function closedAffected(db: Executor, ctx: Ctx, touches: string[]): Promise<CategoryMergePreview["closed"]> {
+  const structural = touches.includes(STRUCTURAL_TOUCH);
+  if (!touches.length) return { direct: [], dependent: [], structural };
   const rows = await db
     .select({ month: monthClosings.month })
     .from(monthClosings)
-    .where(and(eq(monthClosings.ownerId, ctx.ownerId), eq(monthClosings.status, "closed"), gte(monthClosings.month, months[0]!)));
-  const all = rows.map((x) => x.month).sort();
-  return { direct: all.filter((m) => months.includes(m)), dependent: all.filter((m) => !months.includes(m)) };
+    .where(and(eq(monthClosings.ownerId, ctx.ownerId), eq(monthClosings.status, "closed")));
+  return { ...closingTouchImpact(touches, rows.map((x) => x.month)), structural };
 }
 
 type BudgetRow = { id: string; categoryId: string; archivedAt: Date | null; versions: BudgetVersion[] };
@@ -539,11 +551,19 @@ async function mergeConfig(db: Executor, ctx: Ctx, pairList: { sourceId: string;
       }
     }
   }
+  // QA11-07: a past month the merge writes a budget version in (an archived target budget ended at its archive month, as applyPairConfig does)
+  const pastTouches: IsoMonth[] = [];
+  for (const p of pairs) {
+    const tdef = defs.find((d) => d.categoryId === p.targetId);
+    if (!tdef?.archivedAt || !p.budget.result || JSON.stringify(p.budget.result.versions) === JSON.stringify(p.budget.target)) continue;
+    const am = monthOf(financialToday(tdef.archivedAt));
+    if (am < month && !tdef.versions.some((v) => v.effectiveMonth === am)) pastTouches.push(am);
+  }
   const fingerprint = pairList.map(({ sourceId, targetId }) => ({
     s: defs.filter((d) => d.categoryId === sourceId || d.categoryId === targetId).map((d) => ({ c: d.categoryId, a: d.archivedAt?.toISOString() ?? null, v: d.versions })),
     e: [envOf(sourceId)?.id ?? null, envOf(targetId)?.id ?? null],
   }));
-  return { pairs, pending, budgeted: { before, after }, nested, fingerprint: { month, pairs: fingerprint, kids: childMoves.map((m) => versionAt(defs.find((d) => d.categoryId === m.id)?.versions ?? [], month)?.amount ?? null) } };
+  return { pairs, pending, budgeted: { before, after }, nested, pastTouches, fingerprint: { month, pairs: fingerprint, kids: childMoves.map((m) => versionAt(defs.find((d) => d.categoryId === m.id)?.versions ?? [], month)?.amount ?? null) } };
 }
 
 async function ownerAllocatedTotal(db: Executor, ctx: Ctx): Promise<number> {

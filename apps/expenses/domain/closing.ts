@@ -309,3 +309,23 @@ export function closingKind(status: MonthStatus, quality: "reconciled" | "limite
   if (status === "revalidate") return "revalidate";
   return quality === "limited" ? "closed_lim" : "closed";
 }
+
+/** The structural mark of `fin.closing_touch` ('0000-01'): every closed month becomes dependent. */
+export const STRUCTURAL_TOUCH = "0000-01";
+
+/**
+ * QA11-07 — what a change touching `touches` (months, as `fin.closing_touch`
+ * receives them) does to the closed months, by the same rule as the database
+ * (D-025): a closed month equal to a touched month is invalidated directly;
+ * a later closed month becomes dependent (re-checked automatically, restored
+ * if its validated content is unchanged). Previews use it so they announce
+ * exactly what the triggers will do.
+ */
+export function closingTouchImpact(touches: readonly string[], closed: readonly string[]): { direct: string[]; dependent: string[] } {
+  const ts = [...new Set(touches)];
+  if (!ts.length) return { direct: [], dependent: [] };
+  const first = ts.reduce((a, b) => (a < b ? a : b));
+  const months = [...new Set(closed)].sort();
+  const direct = months.filter((m) => ts.includes(m));
+  return { direct, dependent: months.filter((m) => m > first && !direct.includes(m)) };
+}

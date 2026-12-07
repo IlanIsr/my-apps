@@ -47,6 +47,8 @@ export interface MergeDecisionTexts {
   envOptions: Record<EnvelopeChoice, string>;
   closedDirect: string;
   closedDependent: string;
+  /** QA11-07: why every closed month is re-checked (a sub-category changes parent). */
+  closedStructural: string;
   closedNone: string;
   pending: string;
 }
@@ -76,7 +78,7 @@ export interface MergePreviewData {
   pairs: Pair[];
   budgeted: { before: number; after: number | null };
   nested: { categoryId: string; amount: number }[];
-  closed: { direct: string[]; dependent: string[] };
+  closed: { direct: string[]; dependent: string[]; structural: boolean };
   pending: string[];
 }
 
@@ -244,6 +246,7 @@ export function MergeDecisions({
           <>
             {pv.closed.direct.length ? <div>{plural(t.closedDirect, { list: pv.closed.direct.map((m) => formatMonth(m, locale)).join(", "), n: pv.closed.direct.length }, locale)}</div> : null}
             {pv.closed.dependent.length ? <div className="ex-subtle">{plural(t.closedDependent, { list: pv.closed.dependent.map((m) => formatMonth(m, locale)).join(", "), n: pv.closed.dependent.length }, locale)}</div> : null}
+            {pv.closed.structural ? <div className="ex-subtle" style={{ fontSize: 12 }}>{t.closedStructural}</div> : null}
           </>
         ) : (
           <span className="ex-subtle">{t.closedNone}</span>

@@ -185,11 +185,52 @@ describe("SET-06 one side, parent / child, envelopes, closings", () => {
       { ownerId: ctx.ownerId, month: "2026-10", status: "closed", revision: 1, closedAt, confirmedAt: closedAt },
     ]);
     const pv = await previewCategoryMerge(db, ctx, a.id, b.id, today);
-    expect(pv.closed).toEqual({ direct: ["2026-09"], dependent: ["2026-10"] });
+    expect(pv.closed).toEqual({ direct: ["2026-09"], dependent: ["2026-10"], structural: false });
     await mergeCategories(db, ctx, a.id, b.id, pv, {}, today);
     const rows = await db.select().from(monthClosings).where(eq(monthClosings.ownerId, ctx.ownerId)).orderBy(asc(monthClosings.month));
     expect(rows.map((r) => [r.month, r.status, r.invalidation])).toEqual([
       ["2026-09", "revalidate", "direct"],
+      ["2026-10", "revalidate", "dependent"],
+    ]);
+  });
+
+  it("QA11-07: a merge moving nothing in a closed month invalidates no closed month — preview and mutation agree", async () => {
+    const ctx = ctxOf();
+    const { a, b } = await two(ctx);
+    await budget(ctx, b.id, "2026-08", 11500); // historical target budget
+    await budget(ctx, a.id, "2026-08", 10500);
+    const draft: EntryDraft = { ...emptyDraft("expense", "2026-11-05", "cash"), amount: "30", categoryId: a.id } as EntryDraft;
+    await createEntry(db, ctx, { draft }, "2026-11-05"); // the source's only operation: in the open month
+    const closedAt = new Date("2026-10-05T10:00:00Z");
+    await db.insert(monthClosings).values([
+      { ownerId: ctx.ownerId, month: "2026-09", status: "closed", revision: 2, closedAt, confirmedAt: closedAt },
+      { ownerId: ctx.ownerId, month: "2026-10", status: "closed", revision: 1, closedAt, confirmedAt: closedAt },
+    ]);
+    const choices = { budgets: { [a.id]: { kind: "combine" } } };
+    const pv = await previewCategoryMerge(db, ctx, a.id, b.id, today, choices);
+    expect(pv.closed).toEqual({ direct: [], dependent: [], structural: false });
+    await mergeCategories(db, ctx, a.id, b.id, pv, choices, today);
+    const rows = await db.select().from(monthClosings).where(eq(monthClosings.ownerId, ctx.ownerId)).orderBy(asc(monthClosings.month));
+    expect(rows.map((r) => [r.month, r.status])).toEqual([["2026-09", "closed"], ["2026-10", "closed"]]);
+  });
+
+  it("QA11-07: a sub-category moved under the target is a structural change — every closed month is re-checked (dependent), as the preview says", async () => {
+    const ctx = ctxOf();
+    const { a, b } = await two(ctx);
+    const child = await createCategory(db, ctx, { name: "Fusion A enfant", kind: "expense", parentId: a.id });
+    const draft: EntryDraft = { ...emptyDraft("expense", "2026-09-10", "cash"), amount: "12", categoryId: child.id } as EntryDraft;
+    await createEntry(db, ctx, { draft }, "2026-09-10");
+    const closedAt = new Date("2026-10-05T10:00:00Z");
+    await db.insert(monthClosings).values([
+      { ownerId: ctx.ownerId, month: "2026-09", status: "closed", revision: 1, closedAt, confirmedAt: closedAt },
+      { ownerId: ctx.ownerId, month: "2026-10", status: "closed", revision: 1, closedAt, confirmedAt: closedAt },
+    ]);
+    const pv = await previewCategoryMerge(db, ctx, a.id, b.id, today);
+    expect(pv.closed).toEqual({ direct: [], dependent: ["2026-09", "2026-10"], structural: true });
+    await mergeCategories(db, ctx, a.id, b.id, pv, {}, today);
+    const rows = await db.select().from(monthClosings).where(eq(monthClosings.ownerId, ctx.ownerId)).orderBy(asc(monthClosings.month));
+    expect(rows.map((r) => [r.month, r.status, r.invalidation])).toEqual([
+      ["2026-09", "revalidate", "dependent"],
       ["2026-10", "revalidate", "dependent"],
     ]);
   });
