@@ -45,6 +45,8 @@ export interface DetailLine {
   outcome: "matched" | "created" | "bill" | "bill_created" | "occurrence" | "already" | "ignored" | "later" | null;
   transactionId: string | null;
   state: "draft" | "applied" | "rolled_back" | "superseded";
+  /** QA11-04: left « later », then resolved on its own (the earlier attempt is the row's history). */
+  resolvedLater?: boolean;
 }
 
 type Preview = Extract<Awaited<ReturnType<typeof rollbackPreviewAction>>, { ok: true }>["data"];
@@ -106,7 +108,10 @@ export function ImportDetail({ batch, lines, c, fig, today }: { batch: DetailBat
                     <Amount value={l.amount} t={fig} direction={l.amount > 0 ? "in" : undefined} />
                   </td>
                   <td>{t.kinds[l.kind as keyof typeof t.kinds] ?? l.kind}</td>
-                  <td>{l.outcome ? <Badge tone={l.outcome === "later" ? "warning" : l.outcome === "ignored" || l.outcome === "already" ? "neutral" : "success"}>{t.detail.outcomes[l.outcome]}</Badge> : null}</td>
+                  <td>
+                    {l.outcome ? <Badge tone={l.outcome === "later" ? "warning" : l.outcome === "ignored" || l.outcome === "already" ? "neutral" : "success"}>{t.detail.outcomes[l.outcome]}</Badge> : null}
+                    {l.resolvedLater ? <div className="ex-subtle" style={{ fontSize: 12 }}>{t.detail.resolvedLater}</div> : null}
+                  </td>
                   <td>
                     {l.transactionId && l.state === "applied" ? (
                       <Link href={`/transactions?open=${l.transactionId}`} className="ex-btn ex-btn--link ex-btn--sm">

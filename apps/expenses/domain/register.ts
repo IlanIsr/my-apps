@@ -294,3 +294,15 @@ export function buildRegister(
 export function lineDebitDate(line: Pick<RegisterLine, "date">, nextDebit: IsoDate | null, perspective: "transaction" | "settlement"): IsoDate | null {
   return perspective === "settlement" ? line.date : nextDebit;
 }
+
+/**
+ * QA11-04 — whether an operation is reconciled, one rule for the register,
+ * the detail and the exports: each of its debits is either paid by a card
+ * bill or matched by an applied statement line (the line names the debit, or
+ * names the operation when it has a single debit); with no debit, a matching
+ * line is enough. Lines kept as history (superseded) never count.
+ */
+export function isOperationReconciled(settlements: readonly { id: string; viaCardBillId: string | null }[], matched: { settlements: ReadonlySet<string>; transaction: boolean }): boolean {
+  if (!settlements.length) return matched.transaction;
+  return settlements.every((s) => !!s.viaCardBillId || matched.settlements.has(s.id) || (matched.transaction && settlements.length === 1));
+}

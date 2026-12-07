@@ -16,6 +16,7 @@ import { accounts, cards, categories, merchants, paymentMethods, statementLines,
 import { type IsoDate, compareDates, daysBetween, isIsoDate } from "@/domain/dates";
 import { EXPORT_COLUMNS, auditExportValue } from "@/domain/export-schema";
 import { safeText, shekels, toCsv } from "@/domain/exports";
+import { isOperationReconciled } from "@/domain/register";
 import type { Locale } from "@/domain/format";
 import { v1Dictionary } from "@/i18n/v1";
 
@@ -85,7 +86,7 @@ export async function registerRows(db: Executor, ctx: Ctx, f: RegisterFilter, lo
     db.select({ id: accounts.id, name: accounts.name }).from(accounts).where(eq(accounts.ownerId, ctx.ownerId)),
     db.select({ id: cards.id, name: cards.name, last4: cards.last4 }).from(cards).where(eq(cards.ownerId, ctx.ownerId)),
     db.select({ id: paymentMethods.id, name: paymentMethods.name }).from(paymentMethods).where(eq(paymentMethods.ownerId, ctx.ownerId)),
-    ids.length ? db.select({ transactionId: statementLines.transactionId }).from(statementLines).where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), inArray(statementLines.transactionId, ids))) : Promise.resolve([]),
+    ids.length ? db.select({ transactionId: statementLines.transactionId, settlementId: statementLines.settlementId }).from(statementLines).where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), inArray(statementLines.transactionId, ids))) : Promise.resolve([]),
   ]);
   const names = v1Dictionary(locale).categories.names as Record<string, string>;
   const catName = (id: string | null) => {
@@ -96,7 +97,8 @@ export async function registerRows(db: Executor, ctx: Ctx, f: RegisterFilter, lo
     return parent ? `${parent.name ?? (parent.defaultKey ? (names[parent.defaultKey] ?? parent.defaultKey) : "")} › ${own}` : own;
   };
   const by = <T extends { id: string }>(list: T[], id: string | null) => (id ? list.find((x) => x.id === id) : undefined);
-  const reconciled = new Set(lines.map((l) => l.transactionId));
+  const matchedTx = new Set(lines.map((l) => l.transactionId));
+  const matchedSettlements = new Set(lines.flatMap((l) => (l.settlementId ? [l.settlementId] : [])));
   const rows = views
     .sort((a, b) => a.transaction.date.localeCompare(b.transaction.date) || a.transaction.id.localeCompare(b.transaction.id))
     .flatMap((v) => {
@@ -117,7 +119,8 @@ export async function registerRows(db: Executor, ctx: Ctx, f: RegisterFilter, lo
         payment,
         counterparty: t.counterparty ?? "",
         note: t.note ?? "",
-        reconciled: reconciled.has(t.id) || v.settlements.some((s) => s.viaCardBillId) ? "yes" : "no",
+        // QA11-04: the register's rule (every debit reconciled)
+        reconciled: isOperationReconciled(v.settlements.filter((s) => s.status === "confirmed" || s.status === "expected").map((s) => ({ id: s.id, viaCardBillId: s.viaCardBillId ?? null })), { settlements: matchedSettlements, transaction: matchedTx.has(t.id) }) ? "yes" : "no",
       };
       return v.allocations.length ? v.allocations.map((a) => ({ ...base, category: catName(a.categoryId), amount: a.amount, line: a.label ?? "" })) : [{ ...base, category: "", amount: t.amount, line: "" }];
     });

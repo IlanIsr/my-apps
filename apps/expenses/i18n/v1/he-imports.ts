@@ -258,6 +258,7 @@ export const heImports: ImportTexts = {
       ignored: "הושמטה",
       later: "לבדיקה",
     },
+    resolvedLater: "נדחתה בייבוא ונפתרה לאחר מכן",
     openTx: "פתיחת העסקה",
     file: (n, size, sha) => `${n} · ${size} · טביעה ${sha}`,
     rollback: "ביטול הייבוא…",

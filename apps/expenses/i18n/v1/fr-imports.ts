@@ -258,6 +258,7 @@ export const frImports: ImportTexts = {
       ignored: "Ignorée",
       later: "À revoir",
     },
+    resolvedLater: "Mise de côté à l’import, résolue ensuite",
     openTx: "Ouvrir la transaction",
     file: (n, size, sha) => `${n} · ${size} · empreinte ${sha}`,
     rollback: "Annuler l’import…",

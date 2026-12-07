@@ -24,6 +24,8 @@ import {
   coverageInputs,
   createDraft,
   draftView,
+  importDetail,
+  listImports,
   endRequirement,
   manualCandidates,
   pendingLineList,
@@ -38,6 +40,8 @@ import {
   updateDraft,
 } from "@/server/imports";
 import { deleteTransaction, getTransaction, postingsForRange } from "@/server/transactions";
+import { queryRegister } from "@/server/register";
+import { registerRows } from "@/server/exports";
 
 import { zipSync } from "fflate";
 
@@ -583,6 +587,42 @@ describe("pending lines resolved one by one, without re-importing (Phase 11: FW-
     // another owner sees nothing
     const o = await setup();
     await rejects(pendingLineView(db, o.ctx, pending!.id, today), "not-found");
+  });
+});
+
+describe("QA11-04 — a line deferred then resolved: every read model agrees", () => {
+  it("income matched at import, expense deferred then created on its own: one transaction, nothing to review, both reconciled in the register and the export; one detail line per source row", async () => {
+    const s = await setup();
+    const income = await createEntry(db, s.ctx, { draft: { ...emptyDraft("income", "2026-12-01", "cash"), amount: "300", categoryId: s.cat("salary"), accountId: s.bank.id } }, today);
+    const a = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n01/12/2026,01/12/2026,EMPLOYER,9001,,300.00\n03/12/2026,03/12/2026,KIOSK,9002,19.00,\n`, { 2: { action: "later" } });
+    const plan = a.preview.lines.find((l) => l.line.row === 1)!;
+    const cand = plan.candidates.find((c) => c.transactionId === income.transaction.transaction.id)!;
+    await a.apply({ decisions: [{ row: 1, decision: { action: "match", transactionId: cand.transactionId, settlementId: cand.settlementId } }, { row: 2, decision: { action: "later" } }] });
+    const summaryOf = async () => (await listImports(db, s.ctx)).find((b) => b.id === a.id)!.counts;
+    expect((await summaryOf()).later).toBe(1);
+
+    const [pending] = await pendingLineList(db, s.ctx);
+    const v = await pendingLineView(db, s.ctx, pending!.id, today);
+    const r = await resolvePendingLine(db, s.ctx, pending!.id, { token: v.token, decision: { action: "create", kind: "expense", categoryId: s.cat("groceries"), merchantName: "Kiosk", merchantId: null, counterAccountId: null } }, today);
+    expect(r.outcome).toBe("created");
+    // exactly one 19 ILS expense, nothing pending, nothing left to review in the summary
+    const expenses = (await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "expense")))).filter((t) => t.amount === 1900);
+    expect(expenses).toHaveLength(1);
+    expect(await pendingLineList(db, s.ctx)).toEqual([]);
+    expect(await summaryOf()).toEqual({ matched: 1, created: 1 });
+    // the detail: one line per source row, the deferred attempt kept as that row's history
+    const d = await importDetail(db, s.ctx, a.id);
+    expect(d.lines.map((l) => [l.rowIndex, l.outcome, l.earlier.map((e) => e.outcome)])).toEqual([
+      [1, "matched", []],
+      [2, "created", ["later"]],
+    ]);
+    // register and export say the same: both reconciled
+    const reg = await queryRegister(db, s.ctx, { showIncoming: true }, (c) => c.name ?? c.defaultKey ?? "");
+    const byId = Object.fromEntries(reg.lines.map((l) => [l.id, l.reconciliation]));
+    expect(byId[income.transaction.transaction.id]).toBe("reconciled");
+    expect(byId[r.transactionId!]).toBe("reconciled");
+    const rows = await registerRows(db, s.ctx, { from: "2026-12-01", to: "2026-12-31", perspective: "purchase" }, "fr");
+    expect(Object.fromEntries(rows.map((x) => [x.id, x.reconciled]))).toEqual({ [income.transaction.transaction.id]: "yes", [r.transactionId!]: "yes" });
   });
 });
 

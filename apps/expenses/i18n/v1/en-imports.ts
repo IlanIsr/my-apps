@@ -258,6 +258,7 @@ export const enImports: ImportTexts = {
       ignored: "Ignored",
       later: "To review",
     },
+    resolvedLater: "Left for later at import, resolved afterwards",
     openTx: "Open the transaction",
     file: (n, size, sha) => `${n} · ${size} · fingerprint ${sha}`,
     rollback: "Undo the import…",

@@ -146,6 +146,7 @@ export default async function ImportPage({
         outcome: l.outcome,
         transactionId: l.transactionId,
         state: l.state,
+        resolvedLater: l.earlier.some((e) => e.outcome === "later"),
       }))}
     />
   );

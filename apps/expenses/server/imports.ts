@@ -1200,10 +1200,11 @@ export async function pendingLineList(db: Executor, ctx: Ctx) {
 
 export async function listImports(db: Executor, ctx: Ctx) {
   const rows = await db.select().from(importBatches).where(eq(importBatches.ownerId, ctx.ownerId)).orderBy(desc(importBatches.createdAt)).limit(200);
+  // QA11-04: a line resolved later is counted once, by its current outcome (the superseded « later » row is history)
   const counts = await db
     .select({ batchId: statementLines.batchId, outcome: statementLines.outcome, n: sql<number>`count(*)::int` })
     .from(statementLines)
-    .where(eq(statementLines.ownerId, ctx.ownerId))
+    .where(and(eq(statementLines.ownerId, ctx.ownerId), ne(statementLines.state, "superseded")))
     .groupBy(statementLines.batchId, statementLines.outcome);
   return rows.map((r) => ({
     ...r,
@@ -1212,9 +1213,19 @@ export async function listImports(db: Executor, ctx: Ctx) {
   }));
 }
 
+/**
+ * An import's lines in their current state, one per source row (QA11-04): a
+ * line left « later » then resolved on its own appears once, with its
+ * resolution; the earlier attempt is kept as that row's history (immutable),
+ * never shown as a line still to review.
+ */
 export async function importDetail(db: Executor, ctx: Ctx, id: string) {
   const b = await batchOf(db, ctx, id);
-  const lines = await db.select().from(statementLines).where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.batchId, id))).orderBy(asc(statementLines.rowIndex));
+  const all = await db.select().from(statementLines).where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.batchId, id))).orderBy(asc(statementLines.rowIndex), asc(statementLines.createdAt));
+  const history = all.filter((l) => l.state === "superseded");
+  const lines = all
+    .filter((l) => l.state !== "superseded")
+    .map((l) => ({ ...l, earlier: history.filter((h) => h.rowIndex === l.rowIndex && h.sourceKey === l.sourceKey).map((h) => ({ outcome: h.outcome, decidedAt: h.decidedAt?.toISOString() ?? null })) }));
   return { batch: { ...b, headers: undefined }, lines };
 }
 

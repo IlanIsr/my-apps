@@ -13,10 +13,10 @@ import "server-only";
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import { z } from "zod";
 
-import { accounts, cards, categories, merchants, paymentMethods, stores, transactionAllocations, transactionLinks, transactionSettlements, transactions } from "@/db/fin";
+import { accounts, cards, categories, merchants, paymentMethods, statementLines, stores, transactionAllocations, transactionLinks, transactionSettlements, transactions } from "@/db/fin";
 import { isIsoDate } from "@/domain/dates";
 import { ENTRY_KINDS, entryKindOf } from "@/domain/entry";
-import { type GroupBy, type LineKind, type RegisterLine, type RegisterPage, type SortKey, buildRegister, lineDirection } from "@/domain/register";
+import { type GroupBy, type LineKind, type RegisterLine, type RegisterPage, type SortKey, buildRegister, isOperationReconciled, lineDirection } from "@/domain/register";
 
 import type { Ctx, Executor } from "./core";
 
@@ -99,13 +99,20 @@ export async function queryRegister(
     db.select({ id: paymentMethods.id, name: paymentMethods.name }).from(paymentMethods).where(eq(paymentMethods.ownerId, ctx.ownerId)),
   ]);
   const txIds = txs.map((t) => t.id);
-  const [allocs, setts, links] = txIds.length
+  const [allocs, setts, links, matchedLines] = txIds.length
     ? await Promise.all([
         db.select().from(transactionAllocations).where(and(eq(transactionAllocations.ownerId, ctx.ownerId), inArray(transactionAllocations.transactionId, txIds))).orderBy(asc(transactionAllocations.position)),
         db.select().from(transactionSettlements).where(and(eq(transactionSettlements.ownerId, ctx.ownerId), inArray(transactionSettlements.transactionId, txIds))),
         db.select().from(transactionLinks).where(eq(transactionLinks.ownerId, ctx.ownerId)),
+        // QA11-04: statement lines currently applied (a superseded line is history)
+        db
+          .select({ transactionId: statementLines.transactionId, settlementId: statementLines.settlementId })
+          .from(statementLines)
+          .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), inArray(statementLines.transactionId, txIds))),
       ])
-    : [[], [], []];
+    : [[], [], [], []];
+  const matchedTx = new Set(matchedLines.map((l) => l.transactionId));
+  const matchedSettlements = new Set(matchedLines.flatMap((l) => (l.settlementId ? [l.settlementId] : [])));
 
   const catById = new Map(cats.map((c) => [c.id, c]));
   const label = (id: string | null) => {
@@ -139,7 +146,7 @@ export async function queryRegister(
     const primary = [...a].sort((x, y) => y.amount - x.amount || x.position - y.position)[0]?.categoryId ?? null;
     const payment = t.cardId ? `card:${t.cardId}` : t.paymentMethodId ? `pm:${t.paymentMethodId}` : t.method === "cash" || t.method === "cibus" || t.method === "bank" ? t.method : null;
     const reconcilable = s.some((x) => x.accountId && !["cash", "cibus"].includes(accountType.get(x.accountId) ?? "")) || !!t.cardId;
-    const reconciled = s.length > 0 && s.every((x) => !!x.viaCardBillId);
+    const reconciled = isOperationReconciled(s, { settlements: matchedSettlements, transaction: matchedTx.has(t.id) });
     const settlementOf = (xs: typeof s): RegisterLine["settlement"] =>
       xs.length === 0
         ? kind === "thirdparty" || kind === "adjust" || t.status === "pending"

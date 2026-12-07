@@ -165,6 +165,7 @@ export interface ImportTexts {
   detail: {
     lines: string;
     outcomes: Record<"matched" | "created" | "bill" | "bill_created" | "occurrence" | "already" | "ignored" | "later", string>;
+    resolvedLater: string;
     openTx: string;
     file: (name: string, size: string, sha: string) => string;
     rollback: string;
