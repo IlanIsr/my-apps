@@ -221,6 +221,8 @@ export interface ClosingTexts {
     modes: { link: string; attachment: string };
     optIn: string;
     optInHelp: string;
+    /** Subtitle of each email-content choice card (UI-002). */
+    modeHelp: Record<"link" | "attachment", string>;
     language: string;
     sameAsApp: string;
     save: string;

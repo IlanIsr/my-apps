@@ -31,7 +31,7 @@ async function signIn(page: Page) {
 const seg = (scope: Page | Locator, group: string, option: string) => scope.getByRole("radiogroup", { name: group }).getByRole("radio", { name: option, exact: true });
 
 async function pick(scope: Page | Locator, page: Page, index: number, option: string) {
-  await scope.locator(".ex-select").nth(index).click();
+  await scope.locator(".ex-trigger").nth(index).click();
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 

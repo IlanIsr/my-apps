@@ -12,7 +12,7 @@ import { useState } from "react";
 import type { Preferences } from "@/domain/preferences";
 
 import { useClosingTexts } from "../../_ui/closing-texts";
-import { Button, Checkbox, Field, Segmented, Select, TextInput, Toggle } from "../../_ui/controls";
+import { Button, Checkbox, ChoiceCards, Field, Select, TextInput, Toggle } from "../../_ui/controls";
 import { Alert, Badge } from "../../_ui/feedback";
 import { Section } from "../../_ui/Section";
 import { removeRecipientAction, saveReportPrefsAction, setRecipientAction } from "../../statistics/closings/actions";
@@ -90,13 +90,19 @@ export function ReportSettingsView({
       </Section>
       <Section id="set:rep-send" title={t.auto}>
         <div className="ex-stack" style={{ gap: 12 }}>
-          <Toggle checked={cfg.autoSend} onChange={(v) => setCfg({ ...cfg, autoSend: v })}>
+          <Toggle checked={cfg.autoSend} onChange={(v) => setCfg({ ...cfg, autoSend: v })} pending={pending}>
             {t.auto}
           </Toggle>
           <span className="ex-help">{t.autoHelp}</span>
-          <Field label={t.mode}>
-            <Segmented aria-label={t.mode} value={cfg.mode} onChange={(v) => setCfg({ ...cfg, mode: v, attachOptIn: v === "attachment" ? cfg.attachOptIn : false })} options={(["link", "attachment"] as const).map((m) => ({ value: m, label: t.modes[m] }))} />
-          </Field>
+          <div className="ex-field">
+            <span className="ex-label">{t.mode}</span>
+            <ChoiceCards
+              aria-label={t.mode}
+              value={cfg.mode}
+              onChange={(v) => setCfg({ ...cfg, mode: v, attachOptIn: v === "attachment" ? cfg.attachOptIn : false })}
+              options={(["link", "attachment"] as const).map((m) => ({ value: m, label: t.modes[m], description: t.modeHelp[m] }))}
+            />
+          </div>
           {cfg.mode === "attachment" ? (
             <>
               <Checkbox checked={cfg.attachOptIn} onChange={(v) => setCfg({ ...cfg, attachOptIn: v })}>

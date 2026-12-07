@@ -2,12 +2,9 @@
 
 import type { ReactNode } from "react";
 
-import { Switch as HeroSwitch } from "@repo/ui/switch";
+import { SwitchField } from "@repo/ui/switch-field";
 
-/**
- * An on/off toggle with its label — HeroUI's `Switch` (via `@repo/ui/switch`).
- * The whole row (track + `children`) toggles it.
- */
+/** An on/off toggle with its label — the shared `SwitchField` (`@repo/ui`): the whole row (track + `children`) toggles it. */
 export function Switch({
   checked,
   onChange,
@@ -18,13 +15,8 @@ export function Switch({
   children: ReactNode;
 }) {
   return (
-    <HeroSwitch isSelected={checked} onChange={onChange}>
-      <HeroSwitch.Content className="gap-2.5 text-sm font-medium">
-        <HeroSwitch.Control>
-          <HeroSwitch.Thumb />
-        </HeroSwitch.Control>
-        {children}
-      </HeroSwitch.Content>
-    </HeroSwitch>
+    <SwitchField isSelected={checked} onChange={onChange} contentClassName="gap-2.5 text-sm font-medium">
+      {children}
+    </SwitchField>
   );
 }

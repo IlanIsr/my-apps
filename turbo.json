@@ -29,7 +29,8 @@
     "VERCEL",
     "VERCEL_URL",
     "VERCEL_BRANCH_URL",
-    "VERCEL_REGION"
+    "VERCEL_REGION",
+    "EXPENSES_UI_HARNESS"
   ],
   "tasks": {
     "build": {

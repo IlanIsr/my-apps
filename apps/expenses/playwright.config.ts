@@ -28,6 +28,6 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 180_000,
     // no real email from E2E (the root .env may hold another app's Resend key); report PDFs printed with Playwright's Chromium
-    env: { DATABASE_URL: env.databaseUrl, AI_PHOTO_ENABLED: "", RESEND_API_KEY: "", CRON_SECRET: "", EXPENSES_CHROME_PATH: chromium.executablePath() },
+    env: { DATABASE_URL: env.databaseUrl, AI_PHOTO_ENABLED: "", RESEND_API_KEY: "", CRON_SECRET: "", EXPENSES_CHROME_PATH: chromium.executablePath(), EXPENSES_UI_HARNESS: "1" },
   },
 });

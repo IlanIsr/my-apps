@@ -381,6 +381,20 @@ The manual acceptance on the deployed Preview (synthetic month: one cash expense
 - **Archived reports:** version 1 of the acceptance month and its PDF are untouched (stored once, never regenerated); a corrected report comes only from a new version (revalidation) or a language not generated yet.
 - Tests: unit (`closing.test.ts` six FIN-001 cases, `projection.test.ts` known / unknown / partial / some-then-unknown, `report-html.test.ts` FIN-001/002/003 + PDF-001/002/004 in three languages, legacy snapshot), PGlite `fin-acceptance.test.ts` (the acceptance month across closing view, list, snapshot, report, KPI, projection and CLI).
 
+### D-028 Phase 11 — shared UI primitives in `@repo/ui` (repository-wide, 2026-12-07)
+
+Controls are HeroUI components composed **once**, in `packages/ui`, and consumed by every app; Expenses keeps only its design tokens (sizes, typography) and its business components.
+
+- **New shared components** (each documents its anatomy and states):
+  - `switch-field` (`SwitchField`) and `checkbox-field` (`CheckboxField`): HeroUI's `Switch.Content` / `Checkbox.Content` is the clickable React Aria button and must **wrap** the control. Expenses V1 had the control beside it — clicking the switch or the box did nothing, only the label toggled (UI-001 root cause). Every app's wrapper now delegates to these (app-1, panini, training, translation, sournois, legacy Expenses), keeping its API and look (`contentClassName`). `isPending` disables the switch and sets `aria-busy` on a wrapper (React Aria does not forward it).
+  - `segmented` (`Segmented`, looks `segmented` / `chips`): selected option = check mark + heavier weight + accent border + subtle accent background (never colour alone); re-pressing the selected option is not a change (UI-002 / UI-007).
+  - `choice-cards` (`ChoiceCards`, HeroUI `RadioGroup` + `Radio`): cards with title and explanatory subtitle, accent border, subtle background, check mark (email content setting, UI-002).
+  - `select-field` (`SelectField`): the trigger centres its content itself (HeroUI's trigger is an `inline-flex` relying on its padding; Expenses' `.ex-select` — a native-select class with `padding: 0` and a fixed height, plus a chevron drawn as a background image next to HeroUI's — left the value at the top: UI-003 / UI-005); one chevron; ellipsis; sizes sm / md / lg; placeholder; leading icon.
+  - `radio-group` (re-export of HeroUI `RadioGroup` / `Radio`).
+- **Colours** come from the HeroUI variables each app maps to its tokens (`--accent`, `--segment`, `--default`, `--muted`, `--field-*`), so themes follow without app CSS; Expenses only sizes the trigger (`.ex-trigger`).
+- **Tests:** the primitives are exercised directly on a test bench (`/dev/ui-harness`, exists only with `EXPENSES_UI_HARNESS=1`, 404 otherwise and always in production) by Playwright (`tests/e2e/ui-primitives.spec.ts`, desktop + touch): one interaction = one change on track, thumb, box, label, card; keyboard; pending; accessible state; mark and weight; select centring at each size, placeholder, one chevron, truncation; RTL + dark. The other apps are covered by type-check, lint and build (their wrappers keep their props and classes).
+- **Exception (documented):** `packages/ui` has no test runner of its own — adding one needs new dependencies (network install); the bench runs on Expenses' Playwright with the shared components unwrapped.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |

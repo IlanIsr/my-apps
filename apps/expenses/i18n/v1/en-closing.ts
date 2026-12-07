@@ -347,6 +347,7 @@ export const enClosing = {
     mode: "Email content",
     modes: { link: "Secure link (sign-in required, 7 days)", attachment: "PDF attached" },
     optIn: "I accept receiving my financial data as an attachment, outside Expenses",
+    modeHelp: { link: "The report opens in Expenses once you are signed in. Recommended.", attachment: "The PDF travels inside the email; needs your explicit consent below." },
     optInHelp: "Without this explicit consent, the email only contains a secure link. No amount ever appears in the subject or the text.",
     language: "Report language",
     sameAsApp: "App language",

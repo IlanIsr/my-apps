@@ -347,6 +347,7 @@ export const frClosing = {
     mode: "Contenu de l’e-mail",
     modes: { link: "Lien sécurisé (connexion requise, 7 jours)", attachment: "PDF en pièce jointe" },
     optIn: "J’accepte de recevoir mes données financières en pièce jointe, en dehors d’Expenses",
+    modeHelp: { link: "Le rapport s’ouvre dans Expenses, une fois connecté. Recommandé.", attachment: "Le PDF voyage dans l’e-mail ; exige votre accord explicite ci-dessous." },
     optInHelp: "Sans cet accord explicite, l’e-mail contient seulement un lien sécurisé. Aucun montant n’apparaît jamais dans l’objet ni dans le texte.",
     language: "Langue du rapport",
     sameAsApp: "Langue de l’application",

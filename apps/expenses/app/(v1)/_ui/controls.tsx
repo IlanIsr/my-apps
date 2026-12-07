@@ -8,14 +8,14 @@
 import { type ReactNode, createContext, useContext, useId } from "react";
 
 import { Button as HeroButton } from "@repo/ui/button";
-import { Checkbox as HeroCheckbox } from "@repo/ui/checkbox";
+import { CheckboxField } from "@repo/ui/checkbox-field";
+import { ChoiceCards as SharedChoiceCards, type ChoiceCardOption } from "@repo/ui/choice-cards";
 import { ComboBox } from "@repo/ui/combo-box";
 import { Input } from "@repo/ui/input";
 import { ListBox } from "@repo/ui/list-box";
-import { Select as HeroSelect } from "@repo/ui/select";
-import { Switch as HeroSwitch } from "@repo/ui/switch";
-import { ToggleButton } from "@repo/ui/toggle-button";
-import { ToggleButtonGroup } from "@repo/ui/toggle-button-group";
+import { Segmented as SharedSegmented } from "@repo/ui/segmented";
+import { SelectField } from "@repo/ui/select-field";
+import { SwitchField } from "@repo/ui/switch-field";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "link";
 
@@ -149,63 +149,63 @@ export interface Option {
   label: string;
 }
 
+/** A select (shared `SelectField`: content centred, one chevron, ellipsis) dressed as a design field. */
 export function Select({
   value,
   onChange,
   options,
   "aria-label": ariaLabel,
   className = "",
+  size = "md",
+  placeholder,
 }: {
   value: string;
   onChange: (value: string) => void;
   options: Option[];
   "aria-label": string;
   className?: string;
+  size?: "sm" | "md";
+  placeholder?: string;
 }) {
+  const field = useContext(FieldContext);
   return (
-    <HeroSelect value={value} onChange={(k) => k !== null && onChange(String(k))} aria-label={ariaLabel} className={`min-w-0 ${className}`}>
-      <HeroSelect.Trigger className="ex-select">
-        <HeroSelect.Value className="min-w-0 truncate" />
-        <HeroSelect.Indicator />
-      </HeroSelect.Trigger>
-      <HeroSelect.Popover>
-        <ListBox>
-          {options.map((o) => (
-            <ListBox.Item key={o.key} id={o.key} textValue={o.label} className="pe-10">
-              {o.label}
-              <ListBox.ItemIndicator />
-            </ListBox.Item>
-          ))}
-        </ListBox>
-      </HeroSelect.Popover>
-    </HeroSelect>
+    <SelectField
+      id={field?.id}
+      value={value}
+      onChange={onChange}
+      options={options}
+      aria-label={ariaLabel}
+      placeholder={placeholder}
+      size={size}
+      className={className}
+      triggerClassName={size === "sm" ? "ex-trigger ex-trigger--sm" : "ex-trigger"}
+    />
   );
 }
 
-export function Checkbox({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
+/** A checkbox (shared `CheckboxField`: the box and the label both toggle it). */
+export function Checkbox({ checked, onChange, children, disabled, "aria-label": ariaLabel }: { checked: boolean; onChange: (v: boolean) => void; children?: ReactNode; disabled?: boolean; "aria-label"?: string }) {
   return (
-    <HeroCheckbox className="ex-check" isSelected={checked} onChange={onChange}>
-      <HeroCheckbox.Control>
-        <HeroCheckbox.Indicator />
-      </HeroCheckbox.Control>
-      <HeroCheckbox.Content>{children}</HeroCheckbox.Content>
-    </HeroCheckbox>
+    <CheckboxField className="ex-check" isSelected={checked} onChange={onChange} isDisabled={disabled} aria-label={ariaLabel}>
+      {children}
+    </CheckboxField>
   );
 }
 
-/** A toggle for settings that apply immediately. */
-export function Toggle({ checked, onChange, children, disabled }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; disabled?: boolean }) {
+/**
+ * A toggle for settings that apply immediately (shared `SwitchField`: track,
+ * thumb and label all toggle it, once per press — UI-001). `pending` while
+ * the change is being saved.
+ */
+export function Toggle({ checked, onChange, children, disabled, pending, description }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; disabled?: boolean; pending?: boolean; description?: ReactNode }) {
   return (
-    <HeroSwitch className="ex-switch" isSelected={checked} onChange={onChange} isDisabled={disabled}>
-      <HeroSwitch.Control>
-        <HeroSwitch.Thumb />
-      </HeroSwitch.Control>
-      <HeroSwitch.Content>{children}</HeroSwitch.Content>
-    </HeroSwitch>
+    <SwitchField className="ex-switch" isSelected={checked} onChange={onChange} isDisabled={disabled} isPending={pending} description={description}>
+      {children}
+    </SwitchField>
   );
 }
 
-/** Chips for one choice among a longer list (design: payment method chips). */
+/** Chips for one choice among a longer list (design: payment method chips) — shared `Segmented`, chips look. */
 export function Chips<T extends string>({
   value,
   onChange,
@@ -217,58 +217,31 @@ export function Chips<T extends string>({
   options: { value: T; label: string }[];
   "aria-label": string;
 }) {
-  return (
-    <ToggleButtonGroup
-      className="ex-chips"
-      aria-label={ariaLabel}
-      selectionMode="single"
-      disallowEmptySelection
-      selectedKeys={[value]}
-      onSelectionChange={(keys) => {
-        const [k] = keys;
-        if (k !== undefined) onChange(String(k) as T);
-      }}
-    >
-      {options.map((o) => (
-        <ToggleButton key={o.value} id={o.value} className="ex-chip">
-          {o.label}
-        </ToggleButton>
-      ))}
-    </ToggleButtonGroup>
-  );
+  return <SharedSegmented variant="chips" value={value} onChange={onChange} options={options} aria-label={ariaLabel} />;
 }
 
-/** Segmented control for 2–4 mutually exclusive options (design FormControls). */
+/** Segmented control for 2–4 mutually exclusive options (design FormControls) — shared `Segmented`. */
 export function Segmented<T extends string>({
   value,
   onChange,
   options,
   "aria-label": ariaLabel,
+  size,
+  fullWidth,
 }: {
   value: T;
   onChange: (v: T) => void;
   options: { value: T; label: string }[];
   "aria-label": string;
+  size?: "sm" | "md";
+  fullWidth?: boolean;
 }) {
-  return (
-    <ToggleButtonGroup
-      className="ex-seg"
-      aria-label={ariaLabel}
-      selectionMode="single"
-      disallowEmptySelection
-      selectedKeys={[value]}
-      onSelectionChange={(keys) => {
-        const [k] = keys;
-        if (k !== undefined) onChange(String(k) as T);
-      }}
-    >
-      {options.map((o) => (
-        <ToggleButton key={o.value} id={o.value}>
-          {o.label}
-        </ToggleButton>
-      ))}
-    </ToggleButtonGroup>
-  );
+  return <SharedSegmented value={value} onChange={onChange} options={options} aria-label={ariaLabel} size={size} fullWidth={fullWidth} />;
+}
+
+/** Choice cards for a setting with explanations (UI-002) — shared `ChoiceCards`. */
+export function ChoiceCards<T extends string>(props: { value: T; onChange: (v: T) => void; options: ChoiceCardOption<T>[]; "aria-label": string; columns?: 1 | 2 | 3; disabled?: boolean }) {
+  return <SharedChoiceCards value={props.value} onChange={props.onChange} options={props.options} aria-label={props["aria-label"]} columns={props.columns} isDisabled={props.disabled} />;
 }
 
 /**

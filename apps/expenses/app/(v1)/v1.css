@@ -75,22 +75,18 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 }
 /* Lucide icons sit inline with their text (Tailwind's preflight makes every svg a block). */
 .ex-app svg.ex-ic { display: inline-block; }
-/* React Aria toggle groups mark the chosen option with data-selected / aria-checked, not aria-pressed. */
-.ex-app .ex-seg [data-selected="true"], .ex-app .ex-seg [aria-checked="true"] {
-  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); outline: 1px solid var(--border-strong);
-}
-.ex-app .ex-field > .ex-seg { align-self: stretch; flex-wrap: wrap; justify-content: flex-start; }
-.ex-app .ex-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.ex-app .ex-chips [data-selected="true"], .ex-app .ex-chips [aria-checked="true"] { background: var(--brand-soft); color: var(--brand-ink); border-color: transparent; }
-/* HeroUI switch: control and label on one row. */
-.ex-app .ex-switch.switch { flex-direction: row; align-items: center; gap: var(--space-2); }
+/* Shared controls (@repo/ui: Segmented, ChoiceCards, SelectField, SwitchField, CheckboxField) take their colours
+   from the HeroUI variables mapped above; only sizes and typography come from the design tokens here. */
+.ex-app .ex-field > .segmented:not(.segmented--chips) { align-self: flex-start; }
+.ex-app .segmented { font-family: var(--font-sans); }
+/* Select trigger: the design's field box; the shared component centres the value and draws the one chevron. */
+.ex-app .ex-trigger { min-height: var(--control-md); padding-inline: 12px; border-radius: var(--radius-sm); border-color: var(--border-strong); background: var(--surface); color: var(--ink); font: 400 14px/20px var(--font-sans); }
+.ex-app .ex-trigger--sm { min-height: var(--control-sm); font-size: 13px; }
 /* Bare inputs inside the design's search box. */
 .ex-app .ex-search input.st-q { box-shadow: none; height: auto; border-radius: 0; }
 /* Current place in the header (settings gear). */
 .ex-app .ex-header__actions a[aria-current="page"], .ex-app .m-top a[aria-current="page"] { background: var(--brand-soft); color: var(--brand-ink); }
-/* HeroUI checkbox: box and label on one row (its default stacks them). */
-.ex-app .ex-check.checkbox { flex-direction: row; align-items: center; gap: var(--space-2); }
-.ex-app .tx-row .ex-check.checkbox, .ex-app .tx-group .ex-check.checkbox { gap: 0; }
+.ex-app .tx-row .ex-check [data-slot="checkbox-content"], .ex-app .tx-group .ex-check [data-slot="checkbox-content"] { gap: 0; }
 .ex-app .ex-amt--est { text-decoration: underline dotted; text-underline-offset: 2px; }
 /* The amount field is one bordered box: the input inside it is bare (design `amtInput`). */
 .ex-app .ex-amount-input .ex-input { border: 0; background: transparent; box-shadow: none; outline: none; height: auto; padding: 0; min-width: 0; flex: 1; }
@@ -105,15 +101,14 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .tx-tiles > div { background: var(--surface-sunken); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 12px; color: var(--ink-muted); }
 .ex-app .tx-tiles b { display: block; font-size: 15px; color: var(--ink); font-weight: 500; }
 .ex-app .tx-panel-section { border-top: 1px solid var(--border); padding-top: 10px; }
-/* Register toolbar: compact selects (HeroUI trigger) like the design's `tx-sel`. */
-.ex-app .tx-bar .ex-select { height: var(--control-sm); min-height: 0; font-size: 13px; }
-.ex-app .tx-bar .select { align-self: center; }
+/* Register toolbar: compact selects like the design's `tx-sel`. */
+.ex-app .tx-bar .ex-trigger { min-height: var(--control-sm); font-size: 13px; }
+.ex-app .tx-bar .select-field { align-self: center; }
 /* The checkbox cell sits at the start of the grid row; on mobile it shows in selection mode only (screens.css). */
 .ex-app .tx-row .tx-cb { width: auto; height: auto; }
 /* HeroUI's select root is a column: the design's `flex: 1 1 110px` on the trigger would become its height. */
-.ex-app .tx-bar .select .ex-select { flex: none; }
-.ex-app .tx-bar .select { flex: 1 1 110px; min-width: 0; }
-.ex-app .ex-chips { justify-content: flex-start; }
+.ex-app .tx-bar .select-field .ex-trigger { flex: none; }
+.ex-app .tx-bar .select-field { flex: 1 1 110px; min-width: 0; }
 .ex-app .en-amount { align-items: center; }
 
 /* Segmented links (views that are URLs: Commerce › Magasins / Tickets, Produits views) */
