@@ -310,9 +310,11 @@ async function snapshot(db: Executor, ctx: Ctx, source: PlanSource, lines: reado
   return { ledger, deferredCards, from, to };
 }
 
-async function planOf(db: Executor, ctx: Ctx, b: typeof importBatches.$inferSelect, today: IsoDate) {
+async function planOf(db: Executor, ctx: Ctx, b: typeof importBatches.$inferSelect, today: IsoDate, onlyRow?: number) {
   const source = await resolveSource(db, ctx, sourceOfBatch(b), today);
-  const { lines } = linesOf(b);
+  const all = linesOf(b).lines;
+  // a deferred line resolved on its own: the plan of that one line of its statement (same rules, same candidates)
+  const lines = onlyRow === undefined ? all : all.filter((l) => l.row === onlyRow);
   const prefs = await getPreferences(db, ctx);
   const [{ ledger, deferredCards, from, to }, applied, rejected, ms, aliases, rules, occ] = await Promise.all([
     snapshot(db, ctx, source, lines, today),
@@ -982,6 +984,8 @@ export async function rollbackImport(db: FinDb, ctx: Ctx, id: string, expectedRe
             eq(statementLines.fingerprint, l.fingerprint),
             eq(statementLines.occurrence, l.occurrence),
             eq(statementLines.state, "superseded"),
+            // a line this same import deferred and later resolved stays history: the whole import is undone
+            ne(statementLines.batchId, id),
           ),
         )
         .orderBy(desc(statementLines.createdAt))
@@ -1047,6 +1051,149 @@ export async function rollbackImport(db: FinDb, ctx: Ctx, id: string, expectedRe
     await audit(tx, rctx, { entity: "import", entityId: id, action: "rollback", after: { kept, undone: effects.length - kept.length }, months: preview.months });
     return { batch: done!, kept: kept.length, undone: effects.length - kept.length };
   });
+}
+
+// ── deferred lines, one by one (Phase 11: side-by-side reconciliation, resolved without re-importing) ──
+
+async function pendingLine(db: Executor, ctx: Ctx, lineId: string, lock = false) {
+  const q = db.select().from(statementLines).where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.id, lineId)));
+  const [l] = lock ? await q.for("update") : await q;
+  if (!l) throw new ServiceError("not-found", "line");
+  if (l.state !== "applied" || l.outcome !== "later") throw new ServiceError("forbidden-state", "not-pending");
+  return l;
+}
+
+/**
+ * A statement line left « later », side by side with what it may be: the
+ * line as read (and its raw source cells), the plan of that one line of its
+ * statement — the same rules and candidates as an import, each candidate
+ * with its criteria (amount, days apart, merchant evidence) and its
+ * transaction — and the token that guards the resolution against changes.
+ */
+export async function pendingLineView(db: Executor, ctx: Ctx, lineId: string, today: IsoDate) {
+  const l = await pendingLine(db, ctx, lineId);
+  const b = await batchOf(db, ctx, l.batchId);
+  const { source, plan, token } = await planOf(db, ctx, b, today, l.rowIndex);
+  const p = plan.lines.find((x) => x.line.row === l.rowIndex);
+  if (!p) throw new ServiceError("not-found", "line-in-statement");
+  const views = await Promise.all(p.candidates.map((c) => getTransaction(db, ctx, c.transactionId).catch(() => null)));
+  const merchantIds = [...new Set(views.flatMap((v) => (v?.transaction.merchantId ? [v.transaction.merchantId] : [])))];
+  const ms = merchantIds.length ? await db.select({ id: merchants.id, name: merchants.name }).from(merchants).where(and(eq(merchants.ownerId, ctx.ownerId), inArray(merchants.id, merchantIds))) : [];
+  return {
+    token,
+    batch: { id: b.id, fileName: b.fileName, periodFrom: b.periodFrom, periodTo: b.periodTo },
+    source: { key: source.key, kind: source.kind },
+    line: { id: l.id, row: l.rowIndex, date: l.date, chargeDate: l.chargeDate, amount: l.amount, description: l.description, details: l.details, categoryText: l.categoryText, reference: l.reference, raw: l.raw as unknown, kind: p.kind },
+    status: p.status,
+    reason: p.reason,
+    proposal: p.proposal,
+    candidates: p.candidates.map((c, i) => {
+      const v = views[i];
+      const set = v?.settlements.find((x) => x.id === c.settlementId) ?? null;
+      return { ...c, date: v?.transaction.date ?? null, amount: v?.transaction.amount ?? null, note: v?.transaction.note ?? null, merchant: ms.find((m) => m.id === v?.transaction.merchantId)?.name ?? null, settlementDate: set?.date ?? null };
+    }),
+  };
+}
+
+const resolveInput = z.object({ token: z.string().regex(/^[0-9a-f]{64}$/), decision: decisionSchema }).strict();
+
+/**
+ * Resolves one pending line on its own, through the import's own path: the
+ * plan of that line, `applyLine` (match, create or ignore — with the same
+ * rules, rejections and effects), the card bill of a deferred card. The
+ * pending line becomes history (superseded) and its resolution joins the
+ * same import, so undoing that import undoes it too. Refused as `stale`
+ * when anything the view read changed.
+ */
+export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, raw: z.input<typeof resolveInput>, today: IsoDate) {
+  const parsed = resolveInput.safeParse(raw);
+  if (!parsed.success) throw new ServiceError("invalid", parsed.error.issues[0]?.path.join(".") || "resolve");
+  const d = parsed.data.decision as Decision;
+  if (d.action !== "match" && d.action !== "create" && d.action !== "ignore") throw new ServiceError("invalid", "decision");
+  if (d.action === "create" && (d as { linkedToRow?: number | null }).linkedToRow) throw new ServiceError("invalid", "linkedToRow");
+  const rctx: Ctx = { ...ctx, origin: "reconciliation" };
+  return inTransaction(db, async (tx) => {
+    await lockImports(tx, rctx);
+    const l = await pendingLine(tx, rctx, lineId, true);
+    const b = await batchOf(tx, rctx, l.batchId, true);
+    if (b.status !== "applied") throw new ServiceError("forbidden-state", "import-not-applied");
+    rctx.sessionId = b.id;
+    const { source, plan, token } = await planOf(tx, rctx, b, today, l.rowIndex);
+    if (token !== parsed.data.token) throw new ServiceError("stale", "plan");
+    const p = plan.lines.find((x) => x.line.row === l.rowIndex)!;
+    // the pending line becomes history; its resolution takes its place in the same import
+    await tx.update(statementLines).set({ state: "superseded" }).where(eq(statementLines.id, l.id));
+    const effects: Effect[] = [];
+    const months = new Set<string>([monthOf(l.date)]);
+    const outcome = await applyLine(tx, rctx, b, source, p, d, new Set(), effects, months, today, new Map());
+    const [line] = await tx
+      .insert(statementLines)
+      .values({
+        ownerId: rctx.ownerId,
+        batchId: b.id,
+        sourceKey: l.sourceKey,
+        rowIndex: l.rowIndex,
+        raw: l.raw,
+        date: l.date,
+        chargeDate: l.chargeDate,
+        amount: l.amount,
+        description: l.description,
+        details: l.details,
+        categoryText: l.categoryText,
+        reference: l.reference,
+        installmentK: l.installmentK,
+        installmentN: l.installmentN,
+        fingerprint: l.fingerprint,
+        occurrence: l.occurrence,
+        fileRank: l.fileRank,
+        kind: d.action === "create" ? d.kind : l.kind,
+        state: "applied",
+        outcome: outcome.outcome,
+        transactionId: outcome.transactionId,
+        settlementId: outcome.settlementId,
+        decidedAt: new Date(),
+      })
+      .returning({ id: statementLines.id });
+    if ("reject" in d && d.reject?.length) {
+      await tx
+        .insert(importRejections)
+        .values(d.reject.map((t) => ({ ownerId: rctx.ownerId, sourceKey: l.sourceKey, lineKey: `${l.fingerprint}#${l.occurrence}`, transactionId: t })))
+        .onConflictDoNothing();
+    }
+    // a deferred card: the purchase is paid by the card bill of its charge date
+    if (source.kind === "card" && source.deferred && outcome.transactionId) {
+      await linkCardBills(tx, rctx, b, source, [p], new Map([[l.rowIndex, line!.id]]), effects, months);
+      // a bill this same import estimated (no bank debit reconciled yet) now includes the line; a real bank debit stays as debited
+      const [s] = await tx.select().from(transactionSettlements).where(and(eq(transactionSettlements.ownerId, rctx.ownerId), eq(transactionSettlements.transactionId, outcome.transactionId)));
+      if (s?.viaCardBillId) {
+        const [own] = await tx.select({ id: importEffects.id }).from(importEffects).where(and(eq(importEffects.ownerId, rctx.ownerId), eq(importEffects.batchId, b.id), eq(importEffects.effect, "bill_created"), eq(importEffects.transactionId, s.viaCardBillId), eq(importEffects.rolledBack, false)));
+        const [debited] = await tx.select({ id: statementLines.id }).from(statementLines).where(and(eq(statementLines.ownerId, rctx.ownerId), eq(statementLines.transactionId, s.viaCardBillId), eq(statementLines.state, "applied")));
+        if (own && !debited) {
+          const delta = l.amount < 0 ? s.amount : -s.amount;
+          await tx.update(transactions).set({ amount: sql`${transactions.amount} + ${delta}` }).where(and(eq(transactions.ownerId, rctx.ownerId), eq(transactions.id, s.viaCardBillId)));
+          await tx.update(transactionSettlements).set({ amount: sql`${transactionSettlements.amount} + ${delta}` }).where(and(eq(transactionSettlements.ownerId, rctx.ownerId), eq(transactionSettlements.transactionId, s.viaCardBillId)));
+        }
+      }
+    }
+    if (effects.length) {
+      const ids = [...new Set(effects.map((e) => e.transactionId))];
+      const revs = await tx.select({ id: transactions.id, revision: transactions.revision }).from(transactions).where(and(eq(transactions.ownerId, rctx.ownerId), inArray(transactions.id, ids)));
+      const rev = new Map(revs.map((r) => [r.id, r.revision]));
+      await tx.insert(importEffects).values(effects.map(({ row, ...e }) => ({ ...e, revisionAfter: rev.get(e.transactionId) ?? e.revisionAfter, lineId: e.lineId ?? (row !== undefined ? line!.id : null) })));
+    }
+    await audit(tx, rctx, { entity: "statement_line", entityId: line!.id, action: "resolve", before: { outcome: "later" }, after: { outcome: outcome.outcome, transactionId: outcome.transactionId }, months: [...months] });
+    return { lineId: line!.id, outcome: outcome.outcome, transactionId: outcome.transactionId };
+  });
+}
+
+/** Every pending line (« later »), newest first, with its import — the entry list of the side-by-side screen. */
+export async function pendingLineList(db: Executor, ctx: Ctx) {
+  return db
+    .select({ id: statementLines.id, date: statementLines.date, amount: statementLines.amount, description: statementLines.description, sourceKey: statementLines.sourceKey, batchId: statementLines.batchId })
+    .from(statementLines)
+    .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later")))
+    .orderBy(desc(statementLines.date))
+    .limit(200);
 }
 
 // ── history and coverage ──

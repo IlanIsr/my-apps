@@ -241,6 +241,39 @@ export interface ClosingTexts {
     verifyFailed: string;
     mailErrors: Record<string, string>;
   };
+  /** Settings › Historique des modifications (FW-18 / SET-19). */
+  history: {
+    sub: string;
+    from: string;
+    to: string;
+    record: string;
+    source: string;
+    month: string;
+    all: string;
+    none: string;
+    noneHelp: string;
+    field: string;
+    before: string;
+    after: string;
+    empty: string;
+    yes: string;
+    no: string;
+    reason: string;
+    months: string;
+    closed: (m: string) => string;
+    revalidate: (m: string) => string;
+    older: string;
+    origins: Record<"user" | "import" | "reconciliation" | "script" | "claude_cli" | "closing" | "restore", string>;
+    entities: Record<string, string>;
+    actions: Record<string, string>;
+    fields: Record<string, string>;
+  };
+  /** Settings › Centre de données (SET-17). */
+  hub: {
+    sub: string;
+    count: string;
+    items: Record<"import" | "history" | "pending" | "review" | "duplicates" | "bulk" | "merges" | "closings" | "changes" | "exports", { title: string; help: string }>;
+  };
   data: {
     title: string;
     sub: string;
@@ -257,5 +290,13 @@ export interface ClosingTexts {
     confirmCheck: string;
     confirmButton: string;
     formulaNote: string;
+    /** Phase 11 (SET-20): analyses, products and prices. */
+    more: string;
+    moreHelp: string;
+    analysis: string;
+    noAnalysis: string;
+    downloadAnalysis: string;
+    products: string;
+    prices: string;
   };
 }

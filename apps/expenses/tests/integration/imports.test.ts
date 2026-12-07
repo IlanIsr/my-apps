@@ -26,8 +26,11 @@ import {
   draftView,
   endRequirement,
   manualCandidates,
+  pendingLineList,
+  pendingLineView,
   pendingLines,
   previewImport,
+  resolvePendingLine,
   readStatementFile,
   requireStatements,
   rollbackImport,
@@ -519,3 +522,67 @@ describe("XLSX safety (D-019)", () => {
     await rejects(readStatementFile(new Uint8Array([0x50, 0x4b, 3, 4, 1, 2, 3]), "x.xlsx"), "invalid", "file-unreadable");
   });
 });
+
+describe("pending lines resolved one by one, without re-importing (Phase 11: FW-09)", () => {
+  const card = (s: Awaited<ReturnType<typeof setup>>) =>
+    s.importFile({ kind: "card", cardId: s.visa.id }, `${CARD_HEAD}\n05/11/2026,ZARA,אופנה,200.00,10/12/2026\n06/11/2026,BOOKS,ספרים,30.00,10/12/2026\n`, {
+      1: { action: "later" },
+      2: { action: "create", kind: "purchase", categoryId: s.cat("books"), merchantName: "Books", merchantId: null, counterAccountId: null },
+    });
+
+  it("deferred card: the line is created through the import's path, its card bill (estimated by the import) includes it; undoing the import undoes it too", async () => {
+    const s = await setup();
+    const a = await card(s);
+    const applied = await a.apply();
+    const billOf = async () => (await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")))).map((t) => t.amount);
+    expect(await billOf()).toEqual([3000]);
+    const [pending] = await pendingLineList(db, s.ctx);
+    expect(pending).toMatchObject({ description: "ZARA", amount: -20000 });
+    const v = await pendingLineView(db, s.ctx, pending!.id, today);
+    expect(v.line).toMatchObject({ description: "ZARA", amount: -20000, kind: "purchase" });
+    expect(v.batch.id).toBe(a.id);
+    const r = await resolvePendingLine(db, s.ctx, pending!.id, { token: v.token, decision: { action: "create", kind: "purchase", categoryId: s.cat("clothing"), merchantName: "Zara", merchantId: null, counterAccountId: null } }, today);
+    expect(r.outcome).toBe("created");
+    // nothing pending; the old line kept as history; one bill including both purchases
+    expect(await pendingLineList(db, s.ctx)).toEqual([]);
+    const lines = await db.select().from(statementLines).where(eq(statementLines.batchId, a.id));
+    expect(lines.map((l) => [l.description, l.state, l.outcome]).sort()).toEqual([
+      ["BOOKS", "applied", "created"],
+      ["ZARA", "applied", "created"],
+      ["ZARA", "superseded", "later"],
+    ]);
+    expect(await billOf()).toEqual([23000]);
+    const linked = await db.select().from(transactionSettlements).where(eq(transactionSettlements.transactionId, r.transactionId!));
+    expect(linked[0]!.viaCardBillId).not.toBeNull();
+    // resolving it again is refused (no longer pending)
+    await rejects(resolvePendingLine(db, s.ctx, pending!.id, { token: v.token, decision: { action: "ignore" } }, today), "forbidden-state");
+    // undoing the import: everything it did, including the resolution, goes; nothing comes back pending
+    await rollbackImport(db, s.ctx, a.id, applied.batch.revision, []);
+    expect(await pendingLineList(db, s.ctx)).toEqual([]);
+    expect(await billOf()).toEqual([]);
+    expect((await db.select().from(transactions).where(eq(transactions.ownerId, s.ctx.ownerId))).filter((t) => t.kind === "expense")).toEqual([]);
+  });
+
+  it("bank account: a pending line matched to the operation typed since, side by side with its criteria; a stale view is refused", async () => {
+    const s = await setup();
+    const a = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n02/12/2026,02/12/2026,SHUFERSAL,9401,80.00,\n`, { 1: { action: "later" } });
+    await a.apply();
+    const [pending] = await pendingLineList(db, s.ctx);
+    const before = await pendingLineView(db, s.ctx, pending!.id, today);
+    expect(before.candidates).toEqual([]);
+    // the expense is typed afterwards: it becomes a candidate, with its criteria
+    const t = await createEntry(db, s.ctx, { draft: { ...emptyDraft("expense", "2026-12-02", `bank:${s.bank.id}`), amount: "80", categoryId: s.cat("groceries") }, merchantName: "Shufersal" }, today);
+    await rejects(resolvePendingLine(db, s.ctx, pending!.id, { token: before.token, decision: { action: "ignore" } }, today), "stale");
+    const v = await pendingLineView(db, s.ctx, pending!.id, today);
+    const c = v.candidates.find((x) => x.transactionId === t.transaction.transaction.id)!;
+    expect(c).toMatchObject({ amount: 8000, date: "2026-12-02", evidence: { amount: "equal", dateDays: 0 } });
+    const r = await resolvePendingLine(db, s.ctx, pending!.id, { token: v.token, decision: { action: "match", transactionId: c.transactionId, settlementId: c.settlementId } }, today);
+    expect(r).toMatchObject({ outcome: "matched", transactionId: t.transaction.transaction.id });
+    const [set] = await db.select().from(transactionSettlements).where(eq(transactionSettlements.transactionId, t.transaction.transaction.id));
+    expect(set!.status).toBe("confirmed");
+    // another owner sees nothing
+    const o = await setup();
+    await rejects(pendingLineView(db, o.ctx, pending!.id, today), "not-found");
+  });
+});
+

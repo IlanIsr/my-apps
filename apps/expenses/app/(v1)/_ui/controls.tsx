@@ -167,10 +167,8 @@ export function Select({
   size?: "sm" | "md";
   placeholder?: string;
 }) {
-  const field = useContext(FieldContext);
   return (
     <SelectField
-      id={field?.id}
       value={value}
       onChange={onChange}
       options={options}

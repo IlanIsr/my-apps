@@ -1,0 +1,135 @@
+"use client";
+
+/**
+ * Settings › Historique des modifications (FW-18 / SET-19): the audit trail,
+ * newest first, filtered in the URL (period, record type, operation source,
+ * financial month); each entry with its time, source, record, before →
+ * after (amounts through the privacy-aware `Amount`: masked at the standard
+ * and strict levels), reason and the closed months it touches.
+ */
+
+import { Lock } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+
+import { formatDay, plural } from "@/domain/format";
+import { HISTORY_ORIGINS } from "@/domain/history";
+import type { historyList } from "@/server/history";
+
+import { useClosingTexts } from "../../_ui/closing-texts";
+import { Field, Select, TextInput } from "../../_ui/controls";
+import { Badge, EmptyState } from "../../_ui/feedback";
+import { Amount, type FigureTexts, usePrivacy } from "../../_ui/privacy";
+import type { CommonTexts } from "./common";
+import type { ChangeKind } from "./registry";
+import type { SettingsNavTexts } from "./SettingsNav";
+import { type ChangeKindTexts, StHead } from "./StHead";
+
+type Data = Awaited<ReturnType<typeof historyList>>;
+
+export function HistoryView({ data, today, c, nav, kinds, fig }: { data: Data; today: string; c: CommonTexts; nav: SettingsNavTexts; kinds: Record<ChangeKind, ChangeKindTexts>; fig: FigureTexts }) {
+  const t = useClosingTexts().history;
+  const { locale } = usePrivacy();
+  const router = useRouter();
+  const path = usePathname();
+  const sp = useSearchParams();
+  const set = (k: string, v: string) => {
+    const q = new URLSearchParams(sp.toString());
+    if (v) q.set(k, v);
+    else q.delete(k);
+    q.delete("cursor");
+    router.replace(`${path}${q.toString() ? `?${q}` : ""}`);
+  };
+  const time = (iso: string) => `${formatDay(iso.slice(0, 10), locale, { today })} ${new Intl.DateTimeFormat(locale === "he" ? "he-IL" : locale === "fr" ? "fr-FR" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jerusalem" }).format(new Date(iso))}`;
+  const value = (v: string | number | boolean | null, money: boolean) => (v === null ? <span className="ex-subtle">{t.empty}</span> : money && typeof v === "number" ? <Amount value={v} t={fig} /> : typeof v === "boolean" ? (v ? t.yes : t.no) : <bdi dir="auto">{String(v)}</bdi>);
+  const next = data.next ? `${path}?${new URLSearchParams({ ...Object.fromEntries(sp.entries()), cursor: String(data.next) })}` : null;
+  return (
+    <div>
+      <StHead page="history" nav={nav} kinds={kinds} sub={t.sub} />
+      <div className="ex-card" style={{ marginBottom: 12 }}>
+        <div className="ex-card__body ex-row" style={{ gap: 10, flexWrap: "wrap", alignItems: "flex-end" }} data-testid="history-filters">
+          <Field label={t.from}>
+            <TextInput type="date" value={sp.get("from") ?? ""} onChange={(v) => set("from", v)} />
+          </Field>
+          <Field label={t.to}>
+            <TextInput type="date" value={sp.get("to") ?? ""} onChange={(v) => set("to", v)} />
+          </Field>
+          <Field label={t.record}>
+            <Select aria-label={t.record} value={sp.get("entity") ?? ""} onChange={(v) => set("entity", v)} options={[{ key: "", label: t.all }, ...data.entities.map((e) => ({ key: e, label: t.entities[e] ?? e }))]} />
+          </Field>
+          <Field label={t.source}>
+            <Select aria-label={t.source} value={sp.get("origin") ?? ""} onChange={(v) => set("origin", v)} options={[{ key: "", label: t.all }, ...HISTORY_ORIGINS.map((o) => ({ key: o, label: t.origins[o] }))]} />
+          </Field>
+          <Field label={t.month}>
+            <TextInput value={sp.get("month") ?? ""} onChange={(v) => (/^\d{4}-\d{2}$/.test(v) || !v ? set("month", v) : undefined)} placeholder="AAAA-MM" />
+          </Field>
+        </div>
+      </div>
+      {data.rows.length === 0 ? (
+        <EmptyState icon={null} title={t.none}>
+          {t.noneHelp}
+        </EmptyState>
+      ) : (
+        <ol className="ex-stack" style={{ listStyle: "none", margin: 0, padding: 0, gap: 8 }} data-testid="history-list">
+          {data.rows.map((r) => (
+            <li key={r.id} className="ex-card" data-testid="history-entry">
+              <div className="ex-card__body ex-stack" style={{ gap: 6 }}>
+                <div className="ex-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  <b>{t.entities[r.entity] ?? r.entity}</b>
+                  <span>{t.actions[r.action] ?? r.action}</span>
+                  <Badge tone={r.origin === "user" ? "neutral" : r.origin === "claude_cli" || r.origin === "script" ? "warning" : "info"}>{t.origins[r.origin as (typeof HISTORY_ORIGINS)[number]] ?? r.origin}</Badge>
+                  <span className="ex-subtle" style={{ marginInlineStart: "auto", fontSize: 12 }}>
+                    {time(r.at)}
+                  </span>
+                </div>
+                {r.changes.length ? (
+                  <table className="ex-table" style={{ fontSize: 13 }}>
+                    <thead>
+                      <tr>
+                        <th>{t.field}</th>
+                        <th>{t.before}</th>
+                        <th>{t.after}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {r.changes.map((ch) => (
+                        <tr key={ch.field}>
+                          <td className="ex-subtle">{t.fields[ch.field] ?? ch.field}</td>
+                          <td>{value(ch.before, ch.money)}</td>
+                          <td>{value(ch.after, ch.money)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : null}
+                <div className="ex-row" style={{ gap: 6, flexWrap: "wrap", fontSize: 12 }}>
+                  {r.reason ? (
+                    <span>
+                      {t.reason} : <bdi dir="auto">{r.reason}</bdi>
+                    </span>
+                  ) : null}
+                  {r.months.length ? <span className="ex-subtle">{plural(t.months, { n: r.months.length, list: r.months.join(", ") }, locale)}</span> : null}
+                  {r.closedMonths.map((m) => (
+                    <Link key={m.month} href={`/statistics/closings/${m.month}`}>
+                      <Badge tone={m.status === "revalidate" ? "warning" : "success"} icon={<Lock className="ex-ic ex-ic--sm" aria-hidden />}>
+                        {m.status === "revalidate" ? t.revalidate(m.month) : t.closed(m.month)}
+                      </Badge>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      {next ? (
+        <div style={{ marginTop: 12 }}>
+          <Link className="ex-btn ex-btn--secondary ex-btn--sm" href={next}>
+            {t.older}
+          </Link>
+        </div>
+      ) : null}
+      <span className="sr-only">{c.saved}</span>
+    </div>
+  );
+}

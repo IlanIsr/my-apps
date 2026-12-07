@@ -116,6 +116,16 @@ export const en = {
       reports: "Reports",
     },
     pages: {
+      admin: {
+        title: "Data centre",
+        description: "Everything that needs action: imports, pending lines, To review, duplicates, closings to revalidate",
+        keywords: "administration data centre import statement pending reconciliation duplicates merge bulk closing revalidate history export quality",
+      },
+      history: {
+        title: "Modification history",
+        description: "Who changed what and when: before → after, source, reason, closed periods affected",
+        keywords: "history modification audit log before after source import script claude reason period closing",
+      },
       general: {
         title: "General preferences",
         description: "Language, theme, display, privacy, defaults, shortcuts, freshness",

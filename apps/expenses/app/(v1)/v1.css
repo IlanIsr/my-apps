@@ -190,3 +190,11 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
   .ex-app .ex-root .fn-cl__i .fn-cl__t { display: flex; position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .ex-app .fn-cl__i--on { border-width: 2px; }
 }
+
+/* SET-17 — data centre: one card per workflow, the count of what needs action, the whole card opens it. */
+.ex-app .dh-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-3); }
+.ex-app .dh-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md, 10px); background: var(--surface); color: var(--ink); text-decoration: none; height: 100%; }
+.ex-app .dh-item:hover { background: var(--surface-hover); }
+.ex-app .dh-item:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 2px; }
+.ex-app .dh-item__main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; font-size: 13px; }
+.ex-app .dh-item__main b { font-size: 14px; font-weight: 600; }

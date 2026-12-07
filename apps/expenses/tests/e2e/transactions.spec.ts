@@ -197,7 +197,7 @@ test.describe("desktop", () => {
       await rows.nth(i).getByRole("checkbox").focus();
       await page.keyboard.press("Space");
     }
-    await expect(page.getByText(`${n} sélectionnée(s)`)).toBeVisible();
+    await expect(page.getByText(n > 1 ? `${n} sélectionnées` : `${n} sélectionnée`, { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Changer la catégorie" }).click();
     const d = dialog(page);
     await d.getByRole("button", { name: /Nouvelle valeur$/ }).click();

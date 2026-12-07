@@ -6,6 +6,7 @@
  * row limits) and never logged.
  */
 
+import type { Decision } from "@/domain/imports/impact";
 import { ServiceError } from "@/server/core";
 import { runAction } from "@/lib/v1/action";
 import { updatePreferences } from "@/server/preferences";
@@ -60,6 +61,24 @@ export async function previewImportAction(id: string) {
       };
     },
     { readOnly: true },
+  );
+}
+
+export type ResolveOutcome = { kind: "resolved"; outcome: "matched" | "created" | "ignored" } | { kind: "stale" };
+
+/** Resolves one pending statement line (FW-09) through the import's own path. */
+export async function resolvePendingLineAction(lineId: string, input: { token: string; decision: Decision }) {
+  return runAction<ResolveOutcome>(
+    async ({ db, ctx, today }) => {
+      try {
+        const r = await imports.resolvePendingLine(db, ctx, lineId, input, today);
+        return { kind: "resolved", outcome: r.outcome as "matched" | "created" | "ignored" };
+      } catch (e) {
+        if (e instanceof ServiceError && e.code === "stale") return { kind: "stale" };
+        throw e;
+      }
+    },
+    { revalidate: "/" },
   );
 }
 

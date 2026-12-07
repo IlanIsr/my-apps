@@ -138,7 +138,7 @@ test.describe("desktop", () => {
     await expect(dialog.getByText("Aperçu de l’impact")).toBeVisible();
     const confirm = dialog.getByRole("button", { name: "Fusionner", exact: true });
     await expect(confirm).toBeDisabled();
-    await dialog.getByText("Je confirme la fusion de 0 transaction(s)").click();
+    await dialog.getByText("Je confirme la fusion de 0 transaction").click();
     await confirm.click();
     await expect(dialog).toBeHidden();
     expect((await sql`select merged_into_id from fin.categories where id = ${courses}`)[0]!.merged_into_id).toBe(groceries);

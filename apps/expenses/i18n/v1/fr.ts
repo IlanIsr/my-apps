@@ -116,6 +116,16 @@ export const fr = {
       reports: "Rapports",
     },
     pages: {
+      admin: {
+        title: "Centre de données",
+        description: "Tout ce qui demande une action : imports, lignes en attente, À vérifier, doublons, clôtures à revalider",
+        keywords: "administration donnees centre import releve attente rapprochement doublons fusion modification en masse cloture revalider historique export qualite",
+      },
+      history: {
+        title: "Historique des modifications",
+        description: "Qui a changé quoi et quand : avant → après, source, motif, périodes clôturées touchées",
+        keywords: "historique modification audit journal avant apres source import script claude motif periode cloture",
+      },
       general: {
         title: "Préférences générales",
         description: "Langue, thème, affichage, confidentialité, valeurs par défaut, raccourcis, fraîcheur",

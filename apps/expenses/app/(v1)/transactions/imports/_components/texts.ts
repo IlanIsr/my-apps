@@ -125,6 +125,41 @@ export interface ImportTexts {
   };
   confirm: { check: string; apply: string; applying: string; stale: string; rejected: (row: number, fields: string) => string };
   summary: { done: string; open: string };
+  /** Phase 11 (FW-09): statement lines left « later », reconciled one by one, side by side. */
+  pendingLines: {
+    title: string;
+    help: string;
+    open: string;
+    none: string;
+    crumb: string;
+    pageTitle: string;
+    line: string;
+    source: string;
+    charge: string;
+    reference: string;
+    details: string;
+    category: string;
+    raw: string;
+    candidates: string;
+    candidatesHelp: string;
+    noCandidates: string;
+    amountEqual: string;
+    amountDifferent: string;
+    days: string;
+    evidence: Record<"alias" | "counterparty" | "nature" | "none" | "other", string>;
+    strong: string;
+    match: string;
+    create: string;
+    createHelp: string;
+    kind: string;
+    categoryPick: string;
+    createButton: string;
+    ignore: string;
+    ignoreHelp: string;
+    done: Record<"matched" | "created" | "ignored", string>;
+    stale: string;
+    limited: string;
+  };
   detail: {
     lines: string;
     outcomes: Record<"matched" | "created" | "bill" | "bill_created" | "occurrence" | "already" | "ignored" | "later", string>;
