@@ -15,6 +15,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Dropdown } from "@repo/ui/dropdown";
+import { ModalActions } from "@repo/ui/modal-actions";
 import { SimpleModal } from "@repo/ui/modal";
 
 import { addDays } from "@/domain/dates";
@@ -1023,16 +1024,15 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
       title={edit ? t.editTitle : t.newTitle}
       isDismissable={!busy}
       footer={
-        <div className="ex-row" style={{ gap: 8, width: "100%", flexWrap: "wrap" }}>
-          {!edit ? (
-            <span style={{ marginInlineEnd: "auto" }}>
+        <ModalActions
+          start={
+            !edit ? (
               <Checkbox checked={saveFav.on} onChange={(v) => setSaveFav({ ...saveFav, on: v, name: saveFav.name || merchantText })}>
                 {t.footer.saveFavorite}
               </Checkbox>
-            </span>
-          ) : (
-            <span style={{ flex: 1 }} />
-          )}
+            ) : undefined
+          }
+        >
           <Button variant="ghost" onClick={close} disabled={busy}>
             {t.footer.cancel}
           </Button>
@@ -1044,7 +1044,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
           <Button variant="primary" onClick={() => void save(false)} disabled={busy || (tried && errors.size > 0)}>
             {edit ? t.footer.save : t.footer.add}
           </Button>
-        </div>
+        </ModalActions>
       }
     >
       {body}

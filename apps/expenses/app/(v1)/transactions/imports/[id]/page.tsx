@@ -1,5 +1,6 @@
 import { and, eq, isNull } from "drizzle-orm";
-import { notFound } from "next/navigation";
+import { notFound } from "next/navigation";import { PageHeader } from "../../../_ui/PageHeader";
+
 
 import { accounts, cardConfigVersions, cards, categories } from "@/db/fin";
 import { versionAt } from "@/domain/config-history";
@@ -40,9 +41,7 @@ export default async function ImportPage({ params }: { params: Promise<{ id: str
     };
     return (
       <div className="ov-page">
-        <h1 className="title-lg" style={{ margin: "0 0 12px" }}>
-          {t.imports.newImport}
-        </h1>
+        <PageHeader band={false} title={t.imports.newImport} />
         <ImportWizard
           c={t.common}
           fig={t.common.figures}

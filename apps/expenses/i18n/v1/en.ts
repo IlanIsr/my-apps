@@ -43,6 +43,7 @@ export const en = {
     review: "To review",
     settings: "Settings",
     add: "Add",
+    loading: "Loading…",
     mainNav: "Main navigation",
     notYet: { title: "This section is coming", body: "It will be built in a later step. Settings are available from the icon at the top." },
     privacy: {

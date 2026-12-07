@@ -9,6 +9,7 @@
 import { CircleCheck, Info, OctagonAlert, TriangleAlert, ChevronDown } from "lucide-react";
 import { type ReactNode, useState, useTransition } from "react";
 
+import { ModalActions } from "@repo/ui/modal-actions";
 import { SimpleModal } from "@repo/ui/modal";
 
 import { Button } from "./controls";
@@ -61,7 +62,7 @@ export function ConfirmDialog({
       title={title}
       isDismissable={!pending}
       footer={
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button variant="ghost" onClick={onClose} disabled={pending}>
             {cancelLabel}
           </Button>
@@ -72,7 +73,7 @@ export function ConfirmDialog({
           >
             {confirmLabel}
           </Button>
-        </div>
+        </ModalActions>
       }
     >
       <div className="ex-stack">

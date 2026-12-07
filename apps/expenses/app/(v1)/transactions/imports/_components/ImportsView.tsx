@@ -13,6 +13,7 @@ import { useState, useTransition } from "react";
 import { formatDay, formatMonth, formatPercent } from "@/domain/format";
 import type { Coverage } from "@/domain/imports/coverage";
 
+import { PageHeader } from "../../../_ui/PageHeader";
 import { Button, TextInput } from "../../../_ui/controls";
 import { Badge, EmptyState } from "../../../_ui/feedback";
 import { useImportTexts } from "../../../_ui/import-texts";
@@ -123,21 +124,20 @@ function Requirement({ s, today, day }: { s: SourceRow; today: string; day: (d: 
 export function ImportsView({ history, coverage, sources, pending, today }: { history: HistoryRow[]; coverage: Coverage[]; sources: SourceRow[]; pending: Record<string, number>; today: string }) {
   const t = useImportTexts();
   const { locale } = usePrivacy();
-  const router = useRouter();
   const day = (d: string) => formatDay(d, locale, { today, year: true });
   const labelOf = (key: string) => sources.find((s) => s.key === key)?.label ?? "—";
   return (
     <div className="ov-page">
-      <div className="ov-controls" style={{ marginBottom: 12 }}>
-        <h1 className="title-lg" style={{ margin: 0 }}>
-          {t.title}
-        </h1>
-        <span style={{ flex: 1 }} />
-        <Link href="/transactions/imports/new" className="ex-btn ex-btn--primary ex-btn--sm">
-          <FileUp className="ex-ic ex-ic--sm" aria-hidden />
-          {t.newImport}
-        </Link>
-      </div>
+      <PageHeader
+        band={false}
+        title={t.title}
+        actions={
+          <Link href="/transactions/imports/new" className="ex-btn ex-btn--primary ex-btn--sm">
+            <FileUp className="ex-ic ex-ic--sm" aria-hidden />
+            {t.newImport}
+          </Link>
+        }
+      />
 
       <section className="ex-card" style={{ marginBottom: 14 }} data-testid="coverage">
         <div className="ex-card__head">
@@ -232,7 +232,7 @@ export function ImportsView({ history, coverage, sources, pending, today }: { hi
               </thead>
               <tbody>
                 {history.map((h) => (
-                  <tr key={h.id} className="cm-tr" data-testid="import-row" onClick={() => router.push(`/transactions/imports/${h.id}`)}>
+                  <tr key={h.id} className="cm-tr" data-testid="import-row">
                     <td>
                       <Link href={`/transactions/imports/${h.id}`}>{day(h.createdAt.slice(0, 10))}</Link>
                     </td>

@@ -14,6 +14,7 @@ import { useEffect, useRef } from "react";
 import { formatDay, formatMonth } from "@/domain/format";
 import type { listReports } from "@/server/reports";
 
+import { PageHeader } from "../../../_ui/PageHeader";
 import { useClosingTexts } from "../../../_ui/closing-texts";
 import { Button, Select } from "../../../_ui/controls";
 import { Alert, Badge, EmptyState } from "../../../_ui/feedback";
@@ -50,15 +51,7 @@ export function ReportsArchive({ reports, today }: { reports: Report[]; today: s
   useKick(reports);
   return (
     <div className="ex-stack">
-      <div className="ov-pagehead">
-        <nav className="ex-subtle" style={{ fontSize: 12 }}>
-          <Link href="/statistics/closings">{t.list.title}</Link>
-        </nav>
-        <h1 className="title-lg">{t.reports.title}</h1>
-        <p className="ex-subtle" style={{ margin: "4px 0 10px" }}>
-          {t.reports.sub}
-        </p>
-      </div>
+      <PageHeader crumbs={<Link href="/statistics/closings">{t.list.title}</Link>} title={t.reports.title} description={t.reports.sub} />
       {reports.length ? (
         <div className="ex-card">
           <div className="ov-tablewrap">
@@ -126,22 +119,26 @@ export function ReportDetail({ report: r, siblings, today, c }: { report: Report
   const pendingSend = r.deliveries.some((d) => d.status === "queued" || d.status === "sending");
   return (
     <div className="ex-stack">
-      <div className="ov-pagehead">
-        <nav className="ex-subtle" style={{ fontSize: 12 }}>
-          <Link href="/statistics/reports">{t.reports.title}</Link> ›{" "}
-          <Link href={`/statistics/closings/${r.month}`}>{formatMonth(r.month, locale)}</Link>
-        </nav>
-        <div className="ex-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <h1 className="title-lg" style={{ flex: 1 }}>
-            {t.reports.detailTitle(formatMonth(r.month, locale), r.revision)}
-          </h1>
-          <StatusBadge r={r} />
-          {r.current ? <Badge tone="brand">{t.reports.current}</Badge> : <Badge tone="outline">{t.reports.archived}</Badge>}
-        </div>
-        <p className="ex-subtle" style={{ margin: "4px 0 10px", fontSize: 13 }}>
-          <Lock className="ex-ic ex-ic--sm" aria-hidden /> {t.reports.immutable}
-        </p>
-      </div>
+      <PageHeader
+        crumbs={
+          <>
+            <Link href="/statistics/reports">{t.reports.title}</Link> ›{" "}
+            <Link href={`/statistics/closings/${r.month}`}>{formatMonth(r.month, locale)}</Link>
+          </>
+        }
+        title={t.reports.detailTitle(formatMonth(r.month, locale), r.revision)}
+        badges={
+          <>
+            <StatusBadge r={r} />
+            {r.current ? <Badge tone="brand">{t.reports.current}</Badge> : <Badge tone="outline">{t.reports.archived}</Badge>}
+          </>
+        }
+        description={
+          <>
+            <Lock className="ex-ic ex-ic--sm" aria-hidden /> {t.reports.immutable}
+          </>
+        }
+      />
       {error ? <Alert severity="danger">{error}</Alert> : null}
       <div className="ex-row" style={{ gap: 8, flexWrap: "wrap" }}>
         {r.status === "ready" ? (

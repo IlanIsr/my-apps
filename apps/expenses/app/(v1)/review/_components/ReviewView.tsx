@@ -14,6 +14,7 @@ import { useMemo, useState } from "react";
 import { formatDay } from "@/domain/format";
 import { type QualityItem, REVIEW_CATEGORIES, type ReviewAck, type ReviewSeverity } from "@/domain/quality";
 
+import { PageHeader } from "../../_ui/PageHeader";
 import { useClosingTexts } from "../../_ui/closing-texts";
 import { Button, Field, Segmented, TextInput } from "../../_ui/controls";
 import { Badge, ConfirmDialog, EmptyState } from "../../_ui/feedback";
@@ -95,12 +96,7 @@ export function ReviewView({ open, acknowledged, today, c, categoryNames }: { op
   const groups = REVIEW_CATEGORIES.map((k) => [k, shown.filter((i) => i.category === k)] as const).filter(([, l]) => l.length);
   return (
     <div className="ex-stack">
-      <div className="ov-pagehead">
-        <h1 className="title-lg">{t.review.title}</h1>
-        <p className="ex-subtle" style={{ margin: "4px 0 10px" }}>
-          {t.review.sub(counts.critical, counts.warning, counts.info)}
-        </p>
-      </div>
+      <PageHeader title={t.review.title} description={t.review.sub(counts.critical, counts.warning, counts.info)} />
       <div className="ex-row" style={{ gap: 8, flexWrap: "wrap" }}>
         <Segmented
           aria-label={t.review.title}

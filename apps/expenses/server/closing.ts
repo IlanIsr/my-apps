@@ -424,7 +424,12 @@ function limitationsOf(steps: ReturnType<typeof closingSteps>, acks: readonly Cl
 }
 
 /** The closing screen of one month: state, steps, details, the snapshot it would freeze, versions and reports. */
-export async function closingView(db: Executor, ctx: Ctx, m: IsoMonth, today: IsoDate) {
+/**
+ * The closing screen's data. `projection`: include the projection in the
+ * preview snapshot — the screen never shows it (Part D: one engine run less
+ * per page); the CLI's live month output asks for it.
+ */
+export async function closingView(db: Executor, ctx: Ctx, m: IsoMonth, today: IsoDate, opts: { projection?: boolean } = {}) {
   m = parse(month, m);
   const row = await closingRow(db, ctx, m);
   const { facts, detail } = await closingFacts(db, ctx, m, today, row);
@@ -433,7 +438,7 @@ export async function closingView(db: Executor, ctx: Ctx, m: IsoMonth, today: Is
   const current = versions[0] ?? null;
   // the snapshot the confirmation would freeze: while preparing, and to show what changed — not for a closed month (its own snapshot is shown)
   const preview = facts.closable.ok && facts.status !== "closed"
-    ? await buildSnapshot(db, ctx, m, today, { limitations: limitationsOf(steps, row?.acks ?? []), notes: row?.notes ?? null, reason: row?.reason ?? null, validation: closingQuality(steps), facts })
+    ? await buildSnapshot(db, ctx, m, today, { limitations: limitationsOf(steps, row?.acks ?? []), notes: row?.notes ?? null, reason: row?.reason ?? null, validation: closingQuality(steps), facts, skipProjection: !opts.projection })
     : null;
   const reports = versions.length
     ? await db

@@ -16,7 +16,7 @@
 import { ChartPie, ChevronDown, Eye, EyeOff, Inbox, LayoutGrid, Plus, ReceiptText, Settings, Store } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { Button } from "@repo/ui/button";
 import { Dropdown } from "@repo/ui/dropdown";
@@ -32,6 +32,8 @@ export interface ShellTexts {
   settings: string;
   add: string;
   mainNav: string;
+  /** Status text while a page is being prepared (loading states). */
+  loading: string;
   notYet: { title: string; body: string };
   privacy: {
     hide: string;
@@ -49,6 +51,12 @@ const TABS = [
   { key: "commerce", href: "/commerce", icon: Store },
 ] as const;
 
+const ShellTextsContext = createContext<ShellTexts | null>(null);
+/** The frame's texts, for components rendered inside it (loading states). */
+export function useShellTexts(): ShellTexts | null {
+  return useContext(ShellTextsContext);
+}
+
 /** Window event the quick-add form listens to (shortcut n, buttons, detail panel). */
 export const QUICK_ADD_EVENT = "expenses:quick-add";
 const openAdd = () => window.dispatchEvent(new CustomEvent(QUICK_ADD_EVENT, { detail: {} }));
@@ -64,12 +72,14 @@ function PrivacyControls({ t, compact }: { t: ShellTexts; compact?: boolean }) {
         onPress={toggle}
         aria-pressed={masked}
         aria-label={masked ? t.privacy.show : t.privacy.hide}
+        // (an icon-only action: the native tooltip names it on hover)
+        {...{ title: masked ? t.privacy.show : t.privacy.hide }}
       >
         <Icon className="ex-ic" aria-hidden />
       </Button>
       {level === "strict" ? <span className="ex-priv-level">{t.privacy.strictBadge}</span> : null}
       <Dropdown>
-        <Dropdown.Trigger className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" aria-label={t.privacy.level}>
+        <Dropdown.Trigger className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" aria-label={t.privacy.level} {...{ title: t.privacy.level }}>
           <ChevronDown className="ex-ic ex-ic--sm" aria-hidden />
         </Dropdown.Trigger>
         <Dropdown.Popover>
@@ -196,18 +206,18 @@ export function Shell({
           E
         </span>
         <b style={{ flex: 1 }}>{title}</b>
-        <Link href="/review" className="ex-btn ex-btn--ghost ex-btn--icon" aria-label={reviewLabel}>
+        <Link href="/review" className="ex-btn ex-btn--ghost ex-btn--icon" aria-label={reviewLabel} title={reviewLabel} aria-current={pathname.startsWith("/review") ? "page" : undefined}>
           <Inbox className="ex-ic" aria-hidden />
           {reviewCount > 0 ? <span className="mb-dot">{reviewCount}</span> : null}
         </Link>
         <PrivacyControls t={t} compact />
-        <Link href="/settings" className="ex-btn ex-btn--ghost ex-btn--icon" aria-label={t.settings} aria-current={onSettings ? "page" : undefined}>
+        <Link href="/settings" className="ex-btn ex-btn--ghost ex-btn--icon" aria-label={t.settings} title={t.settings} aria-current={onSettings ? "page" : undefined}>
           <Settings className="ex-ic" aria-hidden />
         </Link>
       </header>
       <header className="ex-header v1-desktop-only">
         <div className="ex-header__hub">
-          <a className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" href="https://myappshub.dev" aria-label={t.hub}>
+          <a className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" href="https://myappshub.dev" aria-label={t.hub} title={t.hub}>
             <LayoutGrid className="ex-ic ex-ic--sm" aria-hidden />
           </a>
           <span className="ex-header__app">
@@ -228,18 +238,13 @@ export function Shell({
           </div>
         </nav>
         <div className="ex-header__actions">
-          <Link href="/review" className="ex-btn ex-btn--ghost ex-btn--sm" aria-label={reviewLabel}>
+          <Link href="/review" className="ex-btn ex-btn--ghost ex-btn--sm" aria-label={reviewLabel} aria-current={pathname.startsWith("/review") ? "page" : undefined}>
             <Inbox className="ex-ic ex-ic--sm" aria-hidden />
             <span>{t.review}</span>
             {reviewCount > 0 ? <span className="ex-btn__count">{reviewCount}</span> : null}
           </Link>
           <PrivacyControls t={t} />
-          <Link
-            href="/settings"
-            className="ex-btn ex-btn--ghost ex-btn--icon"
-            aria-label={t.settings}
-            aria-current={onSettings ? "page" : undefined}
-          >
+          <Link href="/settings" className="ex-btn ex-btn--ghost ex-btn--icon" aria-label={t.settings} title={t.settings} aria-current={onSettings ? "page" : undefined}>
             <Settings className="ex-ic" aria-hidden />
           </Link>
           {quickAdd ? (
@@ -250,31 +255,25 @@ export function Shell({
           ) : null}
         </div>
       </header>
-      <main className="ov-main">{children}</main>
-      <nav className="ex-tabbar m-tabbar v1-mobile-only" aria-label={t.mainNav}>
-        {TABS.slice(0, 2).map(({ key, href, icon: Icon }) => (
+      <main className="ov-main">
+        <ShellTextsContext value={t}>{children}</ShellTextsContext>
+      </main>
+      {/* UI-013: four equal positions — the three destinations, then Add (an action, not a destination: round accent icon, never elevated) */}
+      <nav className="ex-tabbar ex-tabbar--4 m-tabbar v1-mobile-only" aria-label={t.mainNav}>
+        {TABS.map(({ key, href, icon: Icon }) => (
           <Link key={key} href={href} className="ex-tabbar__item" aria-current={active === key ? "page" : undefined} aria-selected={active === key}>
             <Icon className="ex-ic" aria-hidden />
             {t.tabs[key]}
           </Link>
         ))}
-        <span className="ex-tabbar__fab">
-          {quickAdd ? (
-            <Button className="ex-fab" onPress={openAdd} aria-label={t.add}>
-              <Plus className="ex-ic" aria-hidden />
-            </Button>
-          ) : (
-            <span className="ex-fab" aria-hidden>
+        {quickAdd ? (
+          <Button className="ex-tabbar__item ex-tabbar__add" onPress={openAdd}>
+            <span className="ex-tabbar__addicon" aria-hidden>
               <Plus className="ex-ic" />
             </span>
-          )}
-        </span>
-        {TABS.slice(2).map(({ key, href, icon: Icon }) => (
-          <Link key={key} href={href} className="ex-tabbar__item" aria-current={active === key ? "page" : undefined} aria-selected={active === key}>
-            <Icon className="ex-ic" aria-hidden />
-            {t.tabs[key]}
-          </Link>
-        ))}
+            {t.add}
+          </Button>
+        ) : null}
       </nav>
     </div>
   );

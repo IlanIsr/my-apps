@@ -140,7 +140,7 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<nu
     // the month for an analysis: the validated version (frozen) and the live computation (never presented as validated)
     if (!amounts) throw new CliError("month shows amounts: add --amounts --json");
     const month = b ?? need(flags, "month");
-    const v = await closing.closingView(db, ctx, month, deps.today);
+    const v = await closing.closingView(db, ctx, month, deps.today, { projection: true });
     const live = v.preview ? { snapshot: v.preview, partial: false } : v.facts.status === "closed" ? null : await closing.liveSnapshot(db, ctx, month, deps.today);
     await financial("month", { month }, [month]);
     out(

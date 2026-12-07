@@ -43,6 +43,7 @@ export const fr = {
     review: "À vérifier",
     settings: "Paramètres",
     add: "Ajouter",
+    loading: "Chargement…",
     mainNav: "Navigation principale",
     notYet: { title: "Cette section arrive bientôt", body: "Elle sera construite dans une prochaine étape. Les paramètres sont disponibles via l’icône en haut à droite." },
     privacy: {

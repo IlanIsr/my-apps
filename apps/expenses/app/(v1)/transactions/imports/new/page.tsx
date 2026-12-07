@@ -4,7 +4,8 @@ import { accounts, cardConfigVersions, cards } from "@/db/fin";
 import { versionAt } from "@/domain/config-history";
 import { monthOf } from "@/domain/dates";
 import { v1Dictionary } from "@/i18n/v1";
-import { v1Session } from "@/lib/v1/session";
+import { v1Session } from "@/lib/v1/session";import { PageHeader } from "../../../_ui/PageHeader";
+
 
 import { ImportStart } from "../_components/ImportStart";
 
@@ -19,9 +20,7 @@ export default async function NewImportPage() {
   const m = monthOf(s.today);
   return (
     <div className="ov-page">
-      <h1 className="title-lg" style={{ margin: "0 0 12px" }}>
-        {t.imports.newImport}
-      </h1>
+      <PageHeader band={false} title={t.imports.newImport} />
       <ImportStart
         c={t.common}
         sources={[

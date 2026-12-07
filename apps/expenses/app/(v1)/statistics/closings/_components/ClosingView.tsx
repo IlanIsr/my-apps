@@ -13,7 +13,7 @@ import { Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Download, FileTex
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-import type { Step, StepKey, StepState } from "@/domain/closing";
+import { type Step, type StepKey, type StepState, closedAs, statementScope } from "@/domain/closing";
 import type { ClosingSnapshot, Named } from "@/domain/closing-snapshot";
 import { formatDay, formatMonth, formatPercent } from "@/domain/format";
 import type { closingView } from "@/server/closing";
@@ -35,6 +35,7 @@ import {
   startClosingAction,
   withdrawAcknowledgementAction,
 } from "../actions";
+import { PageHeader } from "../../../_ui/PageHeader";
 import { StateBadge } from "./ClosingsList";
 import { useDueJobs, useJobs } from "./jobs";
 import type { ClosingTexts } from "./texts";
@@ -115,20 +116,12 @@ export function ClosingView({ v, c, names, recipient, pendingJobs = 0 }: { v: Cl
   }, [v.reports, jobs]);
 
   const head = (
-    <div className="ov-pagehead">
-      <nav className="ex-subtle" style={{ fontSize: 12 }}>
-        <Link href="/statistics/closings">{t.page.crumb}</Link>
-      </nav>
-      <div className="ex-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <h1 className="title-lg" style={{ flex: 1 }}>
-          {t.page.title(monthLabel)}
-        </h1>
-        <StateBadge kind={v.facts.closable.ok || v.row ? v.kind : "not-closable"} as={v.closedAs} />
-      </div>
-      <p className="ex-subtle" style={{ margin: "4px 0 10px", fontSize: 13 }}>
-        {!v.facts.closable.ok ? t.notClosable[v.facts.closable.reason] : v.row?.closedAt && v.kind !== "progress" ? t.page.subClosed(day(v.row.closedAt)) : v.row ? t.page.subProgress(day(v.row.startedAt)) : t.page.startHelp}
-      </p>
-    </div>
+    <PageHeader
+      crumbs={<Link href="/statistics/closings">{t.page.crumb}</Link>}
+      title={t.page.title(monthLabel)}
+      badges={<StateBadge kind={v.facts.closable.ok || v.row ? v.kind : "not-closable"} as={v.closedAs} />}
+      description={!v.facts.closable.ok ? t.notClosable[v.facts.closable.reason] : v.row?.closedAt && v.kind !== "progress" ? t.page.subClosed(day(v.row.closedAt)) : v.row ? t.page.subProgress(day(v.row.startedAt)) : t.page.startHelp}
+    />
   );
 
   if (!v.facts.closable.ok) {
@@ -328,7 +321,7 @@ function Wizard({
         cancelLabel={c.cancel}
         error={error}
         impact={[
-          { label: t.body.impactStatus, from: t.states.progress, to: v.preview?.indicators.validation === "limited" ? t.states.closed_lim : t.states.closed },
+          { label: t.body.impactStatus, from: t.states.progress, to: v.preview ? t.closedAs[closedAs(v.preview.indicators.validation, statementScope(v.preview.indicators.coverage))] : t.states.closed },
           {
             label: t.body.impactEnvelopes,
             note: v.preview?.envelopes.filter((e) => e.toSavings || e.carryOut || e.released).length ? (

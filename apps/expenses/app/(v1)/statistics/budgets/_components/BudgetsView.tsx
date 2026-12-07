@@ -64,10 +64,8 @@ export function BudgetsView(p: BudgetsViewProps) {
   const day = (d: string) => formatDay(d, locale, { today });
   return (
     <div className="ex-stack">
-      <div className="ov-pagehead ex-row" style={{ gap: 8, flexWrap: "wrap" }}>
-        <h1 className="title-lg" style={{ flex: 1 }}>
-          {t.hub.title}
-        </h1>
+      <div className="ov-pagehead ex-page-head ex-page-head__row">
+        <h1 className="title-lg ex-page-head__title">{t.hub.title}</h1>
         <Button variant="ghost" size="sm" iconOnly label={t.month.prev} icon={<ChevronLeft className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />} onClick={() => go(shiftMonth(month, -1))} />
         <span className="title-sm" style={{ minWidth: 130, textAlign: "center" }}>
           {formatMonth(month, locale)}

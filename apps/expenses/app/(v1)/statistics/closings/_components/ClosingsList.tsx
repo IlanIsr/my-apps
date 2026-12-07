@@ -10,6 +10,7 @@ import { formatDay, formatMonth, formatPercent } from "@/domain/format";
 
 import { useClosingTexts } from "../../../_ui/closing-texts";
 import { Badge } from "../../../_ui/feedback";
+import { PageHeader } from "../../../_ui/PageHeader";
 import { usePrivacy } from "../../../_ui/privacy";
 import type { ClosingListItem } from "@/server/closing";
 
@@ -43,18 +44,16 @@ export function ClosingsList({ months, today, pendingJobs = 0 }: { months: Closi
   const day = (iso: string) => formatDay(iso.slice(0, 10), locale, { today });
   return (
     <div className="ex-stack">
-      <div className="ov-pagehead ex-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <h1 className="title-lg" style={{ flex: 1 }}>
-          {t.list.title}
-        </h1>
-        <Link className="ex-btn ex-btn--secondary ex-btn--sm" href="/statistics/reports">
-          <FileText className="ex-ic ex-ic--sm" aria-hidden />
-          {t.list.archive}
-        </Link>
-      </div>
-      <p className="ex-subtle" style={{ margin: 0 }}>
-        {t.list.sub}
-      </p>
+      <PageHeader
+        title={t.list.title}
+        description={t.list.sub}
+        actions={
+          <Link className="ex-btn ex-btn--secondary ex-btn--sm" href="/statistics/reports">
+            <FileText className="ex-ic ex-ic--sm" aria-hidden />
+            {t.list.archive}
+          </Link>
+        }
+      />
       <div className="ex-card">
         <div className="ov-tablewrap">
           <table className="ex-table cm-table" data-testid="closings-table">

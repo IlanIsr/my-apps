@@ -43,6 +43,7 @@ export const he = {
     review: "לבדיקה",
     settings: "הגדרות",
     add: "הוספה",
+    loading: "טוען…",
     mainNav: "ניווט ראשי",
     notYet: { title: "האזור הזה יגיע בקרוב", body: "הוא ייבנה בשלב הבא. ההגדרות זמינות דרך הסמל בראש המסך." },
     privacy: {
