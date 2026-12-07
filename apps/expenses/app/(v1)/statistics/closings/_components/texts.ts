@@ -302,6 +302,13 @@ export interface ClosingTexts {
     /** Phase 11 (SET-20): analyses, products and prices. */
     more: string;
     moreHelp: string;
+    /** UI-040: the export groups. */
+    analysisPick: string;
+    analysisPlaceholder: string;
+    productsTitle: string;
+    productsHelp: string;
+    pricesTitle: string;
+    pricesHelp: string;
     analysis: string;
     noAnalysis: string;
     downloadAnalysis: string;

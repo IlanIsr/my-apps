@@ -93,12 +93,13 @@ export function PeriodBar({ frame, hideCompare }: { frame: FrameSummary; hideCom
     });
   return (
     <div className="ex-stack" style={{ gap: 6, marginBottom: 12 }}>
-      <div className="ov-controls st-bar" role="group" aria-label={t.bar.label}>
-        <span style={{ minWidth: 190 }}>
+      {/* UI-041: the shared responsive toolbar — wraps on a phone, every control whole (never a clipped scrolling row) */}
+      <div className="ov-controls st-bar ex-toolbar" role="group" aria-label={t.bar.label}>
+        <span className="ex-toolbar__field">
           <Select aria-label={t.bar.period} value={q.period.key} onChange={(k) => go({ ...q, period: { ...q.period, key: k as StatsQuery["period"]["key"], month, from, to } })} options={PERIOD_KEYS.map((k) => ({ key: k, label: t.bar.periods[k] }))} />
         </span>
         {q.period.key === "pick" ? (
-          <span style={{ minWidth: 170 }}>
+          <span className="ex-toolbar__field">
             <Select
               aria-label={t.bar.month}
               value={month}
@@ -112,10 +113,10 @@ export function PeriodBar({ frame, hideCompare }: { frame: FrameSummary; hideCom
         ) : null}
         {q.period.key === "custom" ? (
           <>
-            <span style={{ width: 150 }}>
+            <span className="ex-toolbar__field ex-toolbar__field--date">
               <TextInput type="date" value={from} aria-label={t.bar.from} onChange={setFrom} />
             </span>
-            <span style={{ width: 150 }}>
+            <span className="ex-toolbar__field ex-toolbar__field--date">
               <TextInput type="date" value={to} aria-label={t.bar.to} onChange={setTo} />
             </span>
             <Button size="sm" variant="secondary" onClick={() => from && to && go({ ...q, period: { key: "custom", from, to } })}>
@@ -124,7 +125,7 @@ export function PeriodBar({ frame, hideCompare }: { frame: FrameSummary; hideCom
           </>
         ) : null}
         {hideCompare ? null : (
-          <span style={{ minWidth: 200 }}>
+          <span className="ex-toolbar__field ex-toolbar__field--wide">
             <Select aria-label={t.bar.compare} value={q.compare} onChange={(k) => go({ ...q, compare: k as StatsQuery["compare"] })} options={COMPARE_KEYS.map((k) => ({ key: k, label: t.bar.compares[k] }))} />
           </span>
         )}

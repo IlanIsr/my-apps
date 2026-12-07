@@ -23,6 +23,7 @@ import { Dropdown, MenuPopover } from "@repo/ui/dropdown";
 
 import { OVERLAY_SELECTOR, resolveShortcut, TYPING_SELECTOR } from "@/domain/shortcuts";
 
+import { NavigationProgress } from "./NavigationProgress";
 import { titleRef } from "./controls";
 import { usePrivacy } from "./privacy";
 
@@ -240,6 +241,7 @@ export function Shell({
   const title = onSettings ? t.settings : active ? t.tabs[active] : pathname.startsWith("/review") ? t.review : "Expenses";
   return (
     <div className="ex-root min-h-dvh" ref={rootRef}>
+      <NavigationProgress label={t.loading} />
       <header className="m-top v1-mobile-only">
         <span className="ex-mark" aria-hidden>
           E

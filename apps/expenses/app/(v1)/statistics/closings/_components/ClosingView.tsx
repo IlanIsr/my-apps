@@ -184,7 +184,30 @@ function Wizard({
   const t = useClosingTexts();
   const { locale } = usePrivacy();
   const first = v.steps.find((s) => s.state === "block" || s.state === "warn" || s.state === "todo")?.key ?? "confirm";
-  const [cur, setCur] = useState<StepKey>(first);
+  const [cur, setStep] = useState<StepKey>(first);
+  /**
+   * QA11-06: choosing a step (list, previous / next) keeps its panel in view —
+   * scrolled to only when it is off screen (no jump on a minor update),
+   * smoothly unless reduced motion — and moves focus to its title, so a
+   * keyboard user lands on the content they chose.
+   */
+  const panel = useRef<HTMLDivElement | null>(null);
+  const panelTitle = useRef<HTMLSpanElement | null>(null);
+  const chosen = useRef(false);
+  const setCur = (k: StepKey) => {
+    chosen.current = true;
+    setStep(k);
+  };
+  useEffect(() => {
+    if (!chosen.current) return;
+    chosen.current = false;
+    const el = panel.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const head = document.querySelector(".ex-header, .m-top")?.getBoundingClientRect().bottom ?? 0;
+    if (r.top < head || r.top > window.innerHeight * 0.7) el.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    panelTitle.current?.focus({ preventScroll: true });
+  }, [cur]);
   const shell = useShellTexts();
   const [confirming, setConfirming] = useState(false);
   const steps = v.steps;
@@ -298,9 +321,9 @@ function Wizard({
             ))}
           </ScrollRow>
         </div>
-        <div className="ex-card fn-clmain" data-testid="closing-step" data-step={s.key}>
+        <div className="ex-card fn-clmain" data-testid="closing-step" data-step={s.key} ref={panel}>
           <div className="ex-card__head">
-            <span className="ex-card__title">
+            <span className="ex-card__title" ref={panelTitle} tabIndex={-1} data-testid="closing-step-title">
               {i + 1}. {t.steps[s.key]}
             </span>
             <Badge tone={STATE_TONE[s.state]}>{t.stepStates[s.state]}</Badge>

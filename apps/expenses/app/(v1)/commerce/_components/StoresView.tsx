@@ -117,8 +117,9 @@ function MerchantList({ merchants, fig, today }: { merchants: MerchantSummary[];
         </EmptyState>
       </div>
     );
+  // UI-044: the metrics are one group — columns of the row on a desktop, a two-column grid under the name on a phone
   const metrics = (f: Figures) => (
-    <>
+    <span className="cm-mrow__metrics">
       <span className="cm-m">
         <span className="cm-m__v">{f.count ? <Amount value={f.total} t={fig} /> : <span className="ex-subtle">—</span>}</span>
         <span className="cm-m__l">{t.purchases(f.count)}</span>
@@ -135,11 +136,12 @@ function MerchantList({ merchants, fig, today }: { merchants: MerchantSummary[];
         <span className="cm-m__v">{day(f.last)}</span>
         <span className="cm-m__l">{t.lastPurchase}</span>
       </span>
-    </>
+    </span>
   );
   return (
     <>
-      <div className="cm-toolbar">
+      {/* UI-044: the responsive toolbar — wraps on a phone (search, then the filters two by two), nothing clipped */}
+      <div className="cm-toolbar ex-toolbar">
         <label className="ex-search cm-search">
           <Search className="ex-ic ex-ic--sm" aria-hidden />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} aria-label={t.search} />
@@ -171,8 +173,8 @@ function MerchantList({ merchants, fig, today }: { merchants: MerchantSummary[];
                   </span>
                 </span>
                 {metrics(m)}
-                <span />
-                <ChevronRight className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />
+                <span className="cm-mrow__pad" />
+                <ChevronRight className="ex-ic ex-ic--sm ex-ic--flip cm-mrow__chev" aria-hidden />
               </Link>
               {m.stores.length > 1
                 ? m.stores.map((s) => (
@@ -184,8 +186,8 @@ function MerchantList({ merchants, fig, today }: { merchants: MerchantSummary[];
                         </span>
                       </span>
                       {metrics(s)}
-                      <span />
-                      <ChevronRight className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />
+                      <span className="cm-mrow__pad" />
+                      <ChevronRight className="ex-ic ex-ic--sm ex-ic--flip cm-mrow__chev" aria-hidden />
                     </Link>
                   ))
                 : null}

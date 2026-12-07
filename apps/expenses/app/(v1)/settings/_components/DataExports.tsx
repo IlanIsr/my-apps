@@ -26,7 +26,8 @@ export function DataExportsView({ today, c, nav, kinds, analyses = [] }: { today
   const [to, setTo] = useState(today);
   const [format, setFormat] = useState<"csv" | "xlsx">("xlsx");
   const [ask, setAsk] = useState<string | null>(null);
-  const [analysis, setAnalysis] = useState(analyses[0]?.id ?? "");
+  // UI-040: nothing chosen at first — the export action waits for an explicit choice
+  const [analysis, setAnalysis] = useState("");
   const [ok, setOk] = useState(false);
   const period = DATE.test(from) && DATE.test(to) && from <= to;
   const open = (url: string) => {
@@ -65,27 +66,49 @@ export function DataExportsView({ today, c, nav, kinds, analyses = [] }: { today
         </div>
       </Section>
       <Section id="set:data-more" title={t.more}>
-        <div className="ex-stack" style={{ gap: 10 }}>
+        <div className="ex-stack" style={{ gap: "var(--space-4)" }}>
           <span className="ex-help">{t.moreHelp}</span>
-          {analyses.length ? (
-            <div className="ex-row" style={{ gap: 8, flexWrap: "wrap", alignItems: "flex-end" }}>
-              <Field label={t.analysis}>
-                <Select aria-label={t.analysis} value={analysis} onChange={setAnalysis} options={analyses.map((a) => ({ key: a.id, label: a.name }))} />
-              </Field>
-              <Button variant="secondary" disabled={!analysis} icon={<Download className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => open(`/api/exports?kind=analysis&id=${analysis}&confirm=1`)}>
-                {t.downloadAnalysis}
+          {/* UI-040: three separate groups; the analysis select and its export action read as one field and its action */}
+          <div className="st-export-group" role="group" aria-labelledby="exp-analysis">
+            <div className="title-sm" id="exp-analysis">
+              {t.analysis}
+            </div>
+            {analyses.length ? (
+              <div className="st-export-row">
+                <div className="st-export-field">
+                  <Field label={t.analysisPick}>
+                    <Select aria-label={t.analysisPick} value={analysis} onChange={setAnalysis} placeholder={t.analysisPlaceholder} options={analyses.map((a) => ({ key: a.id, label: a.name }))} />
+                  </Field>
+                </div>
+                <Button variant="secondary" disabled={!analysis} icon={<Download className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => open(`/api/exports?kind=analysis&id=${analysis}&confirm=1`)}>
+                  {t.downloadAnalysis}
+                </Button>
+              </div>
+            ) : (
+              <span className="ex-subtle">{t.noAnalysis}</span>
+            )}
+          </div>
+          <div className="st-export-group" role="group" aria-labelledby="exp-products">
+            <div className="title-sm" id="exp-products">
+              {t.productsTitle}
+            </div>
+            <span className="ex-help">{t.productsHelp}</span>
+            <div>
+              <Button variant="secondary" icon={<Download className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => open("/api/exports?kind=products&confirm=1")}>
+                {t.products}
               </Button>
             </div>
-          ) : (
-            <span className="ex-subtle">{t.noAnalysis}</span>
-          )}
-          <div className="ex-row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <Button variant="secondary" icon={<Download className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => open("/api/exports?kind=products&confirm=1")}>
-              {t.products}
-            </Button>
-            <Button variant="secondary" icon={<Download className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => open("/api/exports?kind=prices&confirm=1")}>
-              {t.prices}
-            </Button>
+          </div>
+          <div className="st-export-group" role="group" aria-labelledby="exp-prices">
+            <div className="title-sm" id="exp-prices">
+              {t.pricesTitle}
+            </div>
+            <span className="ex-help">{t.pricesHelp}</span>
+            <div>
+              <Button variant="secondary" icon={<Download className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => open("/api/exports?kind=prices&confirm=1")}>
+                {t.prices}
+              </Button>
+            </div>
           </div>
         </div>
       </Section>
