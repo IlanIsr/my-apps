@@ -460,6 +460,25 @@ The user's targeted Android campaign on Preview `8d0b3c4` validated QA11-08, QA1
 - Tests: E2E `acceptance-qa11.spec.ts` « UI-049 » (mobile project): every operation type — the four with the folded summary, each filled with its longest summary (schedule, deferred debit, no debit; nature; recurring), and the ten others — × FR / EN / HE × 320 / 360 / 412 / 1024 px: nothing inside the dialog scrolls sideways, the toggle and its glyphs inside the dialog, the summary below its heading on a phone and start-aligned with it (LTR and RTL), the effects badge on one line and never over its title. Red against the previous CSS for each part separately, green after. The geometry audit (`responsive-geometry.spec.ts`) now flags any horizontal scroll inside an open dialog.
 - **A11Y-001 / P7-09 deferred (user decision, 2026-12-08).** The physical Android re-check after D-032 failed: TalkBack still does not behave correctly in the quick entry. The user explicitly approved deferring it to a future release; it no longer blocks Phase 11 acceptance. P7-09 is **not passed** — TRACEABILITY status ⏸ (deferred with the user's approval). The D-031 / D-032 accessibility improvements are kept. Trello ticket « Expenses V1 — A11Y-001 / P7-09 » (board My Apps, Backlog, https://trello.com/c/nFx87loU) records the original problem, the attempted corrections, the failed re-check, the expected screen-reader behaviour and the remaining TalkBack and VoiceOver acceptance criteria. VoiceOver remains unverified (no iPhone).
 
+### D-034 Phase 11 approved by the user; final acceptance baseline (2026-12-08)
+
+- **Approval (user decision, 2026-12-08).** The user formally approved Phase 11 of Expenses V1 after independently verifying the final acceptance candidate: branch `expenses-v1`, final commit `bab4979`, Vercel Preview Ready on that exact SHA, UI-049 validated on a physical Android phone, no remaining identified blocking defect.
+- **Not passed, unchanged by the approval.** A11Y-001 / P7-09 stays deferred to a future release (⏸, D-033, Trello https://trello.com/c/nFx87loU). Safari iOS and VoiceOver physical-device verification remain documented limitations, not passed tests (no iPhone available).
+- **Traceability reconciled** (TRACEABILITY « Phase 11 approval — manual rows reconciled »): the six 🔒 rows were checked against the manual evidence actually recorded. DEC-01, DLV-02, DLV-03 → ✅ (visual and desktop review in the D-031 campaign, including the comparison with the approved prototype, then the re-checks and this approval). DLV-04, P7-03 → ◑, a new status: accepted on the devices available (physical Android), with the iOS part named as unverified and not passed. DEC-25 stays 🔒: the camera's specific behaviours (permission denial, real scan, cancellation, no image persistence) were never documented, and photo reading was never enabled on the Preview (`AI_PHOTO_ENABLED` exists for Production only). Count: 212 = ✅ 194 · ◑ 2 · 🔒 1 · ⏸ 1 · ⛔ 14.
+- **Final acceptance baseline:**
+
+| Item | Baseline |
+|---|---|
+| Branch / commit | `expenses-v1` at `bab4979` (code `f74c3f1`; `bab4979` adds documentation only). Later commits on the branch that touch only `docs/v1/` leave the accepted code unchanged |
+| Vercel Preview | `expenses-hdf4pma4i-ilanisrs-projects.vercel.app`: target preview, READY, built from `bab4979`, functions in `fra1`; build log: migrations applied to Neon `preprod`, PDF trace check passed |
+| Database (Neon `preprod`) | 32 migrations applied (`0000` … `0031_fin_merge_structure`); the V1 model in schema `fin`, the legacy `public` tables untouched; synthetic data only, no real financial data restored |
+| Archived reports (`preprod`) | November 2026 closed at revision 3; report versions 1–3 × FR / EN / HE = 9, all ready, each PDF matching its stored SHA-256; digest of the nine `month/revision/locale=pdf_sha256` entries: `1e238aeb9a9d064e15c10ebfba80520c3f895e43a7a8d35f6ea180f477452c46` (lets a later check prove they were preserved); 1 email delivery recorded |
+| Validation on `f74c3f1` | `pnpm lint` 11 / 11, `pnpm check-types` 11 / 11; unit + PGlite 735 / 735 (74 files); real Neon `test` branch 17 / 17; Playwright 192 = 102 passed · 90 skipped (67 / 15 / 8, PROGRESS) · 0 failed · 0 flaky; `next build` of the seven apps 7 / 7 |
+| Accounting rules | Unchanged: every validated rule recorded in this file and in ACCOUNTING.md |
+| Production | Untouched: `origin/main` = `358c262`; latest production deployment `expenses-ii7v3lesc` from `358c262` (2026-11-30); production environment variables unchanged |
+
+- **What the approval does not start.** Phase 12 (controlled reintegration of the actual financial data) waits for the user's separate instructions; no real data is restored before them. Phase 13 (production cutover) needs its own explicit approval.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |

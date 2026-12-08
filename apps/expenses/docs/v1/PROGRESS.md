@@ -20,8 +20,8 @@ The continuation point for every session; update it at the end of each work bloc
 | 8: Statistics, dashboard, custom analysis | ✅ approved (2026-12-03), with the D-021 clarifications |
 | 9: Financial projections | ✅ approved (2026-12-04), with the D-023 clarifications |
 | 10: Closing, reports, delivery, CLI, exports | ✅ accepted: infrastructure checks passed on the Preview (user, 2026-12-07); final corrections D-027 (FIN-001/002/003) done |
-| 11: Integration, UI quality, final audit | 🚧 in progress (started 2026-12-07 after D-027) |
-| 12–13 | ⬜ — Phase 12 does not start before the user approves |
+| 11: Integration, UI quality, final audit | ✅ approved by the user (2026-12-08, D-034); acceptance baseline `bab4979` |
+| 12–13 | ⬜ — Phase 12 (controlled reintegration of the actual financial data) waits for the user's separate instructions; Phase 13 (cutover) needs its own approval |
 
 ## Phase 0: audit and preparation (done)
 
@@ -277,7 +277,7 @@ Known vs complete starting liquidity; « point bas estimé du mois » and the di
 | `EXPENSES_CHROME_PATH` | never | never | local runs only (tests, CLI); Vercel uses @sparticuz/chromium |
 | `VERCEL_*` | system | system | provided by Vercel |
 
-### Remaining manual checks (user) — the final acceptance gate
+### Manual checks of the Phase 10 gate (done 2026-12-07, see « Phase 10 final acceptance »)
 
 1. Resend: verify `expenses.myappshub.dev` (DNS at Cloudflare), create an API key, set `RESEND_API_KEY` in Vercel **Preview**, redeploy the preview.
 2. On the preview: Réglages › Rapports et e-mail → an address you own → verify by the link → close a synthetic month → « Renvoyer » → email received, link opens the report only when signed in.
@@ -307,11 +307,11 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 
 **Findings corrected (D-027):** FIN-001 closing status wording (statement applicability, reconciliation and validation apart), FIN-002 potential savings amount vs rate, FIN-003 unknown negative periods (and the engine's stale balance after an uncomputable month); with them PDF-001 / PDF-002 / PDF-004. Version 1 of the acceptance month stays archived as it was.
 
-## Phase 11 — integration, UI quality, final audit (2026-12-07; final acceptance corrections D-031, follow-up D-032 and targeted re-check D-033 2026-12-08, awaiting approval)
+## Phase 11 — integration, UI quality, final audit (2026-12-07; final acceptance corrections D-031, follow-up D-032 and targeted re-check D-033 2026-12-08; approved by the user 2026-12-08, D-034)
 
 **Done:** D-027 (FIN-001/002/003, PDF-001/002/004); shared @repo/ui primitives (D-028) and every app's wrappers on them; UI-001…UI-014 (UI-008 withdrawn); I18N-001; PDF-003 high-volume test; D-029: pending statement lines (list + side-by-side resolution), modification history, data centre, analysis / product / price exports, saved product and receipt views, category merge moving every reference, receipt entered from an operation, origin banner, merchant filters and sorts, product « my purchases », shopping item → product, next card debit, error / not-found states per module, mobile save bar following the keyboard (`visualViewport`).
 
-**Traceability audit:** the 73 rows that were 🟡 / ⬜ were reviewed one by one (legend in TRACEABILITY.md): ✅ 191 verified by tests, 🔒 7 manual acceptance (visual approval, real devices, screen readers, camera / photo), ⛔ 14 excluded from V1 (design decisions); nothing left ⬜ / 🟡 / ❓ / deferred. SET-06 resolved by D-030 (2026-12-07). Since D-033 (2026-12-08): P7-09 deferred to a later release with the user's explicit approval (⏸, not passed) — 212 = ✅ 191 · 🔒 6 · ⏸ 1 · ⛔ 14.
+**Traceability audit:** the 73 rows that were 🟡 / ⬜ were reviewed one by one (legend in TRACEABILITY.md): ✅ 191 verified by tests, 🔒 7 manual acceptance (visual approval, real devices, screen readers, camera / photo), ⛔ 14 excluded from V1 (design decisions); nothing left ⬜ / 🟡 / ❓ / deferred. SET-06 resolved by D-030 (2026-12-07). Since D-033 (2026-12-08): P7-09 deferred to a later release with the user's explicit approval (⏸, not passed) — 212 = ✅ 191 · 🔒 6 · ⏸ 1 · ⛔ 14. After the Phase 11 approval (D-034), the six 🔒 rows reconciled with the manual evidence: 212 = ✅ 194 · ◑ 2 · 🔒 1 · ⏸ 1 · ⛔ 14.
 
 **Audits:** contrast (unit `contrast.test.ts`, both themes), names and labels + dialog focus (E2E `a11y.spec.ts`), widths 320–1440 px (E2E `responsive.spec.ts`), click-only navigation desktop / phone / RTL (E2E `navigation.spec.ts`), privacy on the Phase 11 screens (E2E `privacy.spec.ts`).
 
@@ -337,10 +337,18 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 
 **Validation:** code commit `f74c3f1` — unit + PGlite 735 / 735 (74 files); real Neon `test` branch 17 / 17; `pnpm lint` and `pnpm check-types` 11 / 11; Playwright full suite on `f74c3f1`: 192 = 102 passed, 90 skipped (67 / 15 / 8, see above), 0 failed, 0 flaky, 0 retried; the UI-049 test red against the previous CSS for each part, then green; `next build` of the seven apps 7 / 7 (PDF routes still trace Chromium and the report fonts). Traceability: 212 = ✅ 191 · 🔒 6 · ⏸ 1 · ⛔ 14.
 
+## Phase 11 approval (D-034, 2026-12-08)
+
+**Approved by the user** after verifying the final acceptance candidate: branch `expenses-v1`, commit `bab4979`, Preview Ready on that exact SHA, UI-049 validated on a physical Android phone, no remaining identified blocking defect.
+
+**Acceptance baseline** (details: DECISIONS D-034): commit `bab4979` (code `f74c3f1`); Preview `expenses-hdf4pma4i-ilanisrs-projects.vercel.app` (fra1); Neon `preprod` at migration `0031`, synthetic data only; archived reports preserved — November 2026 closed at revision 3, 9 report versions (1–3 × FR / EN / HE) with their PDFs, digest of their hashes recorded in D-034; validation on `f74c3f1` as in « Phase 11 targeted re-check » above; production untouched (`main` = `358c262`, latest production deployment from it on 2026-11-30, production variables unchanged).
+
+**Traceability reconciled** with the manual evidence: DEC-01, DLV-02, DLV-03 → ✅; DLV-04, P7-03 → ◑ (accepted on physical Android; iOS unverified, not passed); DEC-25 stays 🔒 (camera specifics and photo reading never verified). P7-09 stays ⏸. Safari iOS and VoiceOver remain documented limitations, not passed tests. Count: 212 = ✅ 194 · ◑ 2 · 🔒 1 · ⏸ 1 · ⛔ 14.
+
 ## Open items for the user
 
-- Approve Phase 11 (the targeted Android re-check is done; UI-049 to glance at on the phone; A11Y-001 deferred — Trello https://trello.com/c/nFx87loU).
-- Phase 12 only after explicit approval.
+- Phase 12 (controlled reintegration of the actual financial data): waits for the user's separate instructions — nothing starts before them.
+- Not passed, non-blocking: DEC-25 (an Android camera check: permission denial, a real scan, cancellation, nothing stored; enabling photo reading on the Preview is the user's decision); A11Y-001 / P7-09 (Trello https://trello.com/c/nFx87loU); Safari iOS / VoiceOver (no device).
 
 ## Commands
 
