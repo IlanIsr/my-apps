@@ -284,16 +284,16 @@ Known vs complete starting liquidity; « point bas estimé du mois » and the di
 3. Deployed Chromium: open `/api/reports/diagnostic` on the preview while signed in (JSON: Chromium version, times, pages, size, fonts; `?locale=he&format=pdf` for the PDF).
 4. ~~Region~~ — approved and applied 2026-12-06: `"regions": ["fra1"]` in `apps/expenses/vercel.json` on `expenses-v1` (colocated with Neon Frankfurt). Reaches production only with the cutover; the current production keeps the project's region until then.
 
-### E2E: why tests are skipped (exact, 2026-12-08, D-032)
+### E2E: why tests are skipped (exact, 2026-12-08, D-033)
 
-Playwright runs every spec in two projects (`desktop` 1280×900, `mobile` Pixel 7): 95 tests × 2 = 190. Counted from each spec's syntax tree (the `test.skip` that governs each test: file, enclosing describe or test body) joined to Playwright's own list, and matched by the run's totals:
+Playwright runs every spec in two projects (`desktop` 1280×900, `mobile` Pixel 7): 96 tests × 2 = 192. Counted from each spec's syntax tree (the `test.skip` that governs each test: file, enclosing describe or test body) joined to Playwright's own list, and matched by the run's totals:
 
 | Skipped | Count |
 |---|---|
 | Desktop journeys in the mobile project (the geometry audits included: they set phone widths themselves) | 67 |
-| Touch journeys in the desktop project | 14 |
+| Touch journeys in the desktop project (UI-049 included since D-033) | 15 |
 | Screenshot captures without assertion, run only with `VISUAL_DIR` (4 tests × 2 projects) | 8 |
-| **Total** | **89** |
+| **Total** | **90** |
 
 Every functional journey runs once, in its own viewport; none is skipped for missing configuration; only the 4 screenshot captures never run by default (they assert nothing). The geometry audits emulate phone widths in desktop Chrome (no touch); touch is covered by the mobile project's journeys.
 
@@ -307,11 +307,11 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 
 **Findings corrected (D-027):** FIN-001 closing status wording (statement applicability, reconciliation and validation apart), FIN-002 potential savings amount vs rate, FIN-003 unknown negative periods (and the engine's stale balance after an uncomputable month); with them PDF-001 / PDF-002 / PDF-004. Version 1 of the acceptance month stays archived as it was.
 
-## Phase 11 — integration, UI quality, final audit (2026-12-07; final acceptance corrections D-031 and follow-up D-032 2026-12-08, awaiting approval)
+## Phase 11 — integration, UI quality, final audit (2026-12-07; final acceptance corrections D-031, follow-up D-032 and targeted re-check D-033 2026-12-08, awaiting approval)
 
 **Done:** D-027 (FIN-001/002/003, PDF-001/002/004); shared @repo/ui primitives (D-028) and every app's wrappers on them; UI-001…UI-014 (UI-008 withdrawn); I18N-001; PDF-003 high-volume test; D-029: pending statement lines (list + side-by-side resolution), modification history, data centre, analysis / product / price exports, saved product and receipt views, category merge moving every reference, receipt entered from an operation, origin banner, merchant filters and sorts, product « my purchases », shopping item → product, next card debit, error / not-found states per module, mobile save bar following the keyboard (`visualViewport`).
 
-**Traceability audit:** the 73 rows that were 🟡 / ⬜ were reviewed one by one (legend in TRACEABILITY.md): ✅ 191 verified by tests, 🔒 7 manual acceptance (visual approval, real devices, screen readers, camera / photo), ⛔ 14 excluded from V1 (design decisions); nothing left ⬜ / 🟡 / ❓ / deferred. SET-06 resolved by D-030 (2026-12-07).
+**Traceability audit:** the 73 rows that were 🟡 / ⬜ were reviewed one by one (legend in TRACEABILITY.md): ✅ 191 verified by tests, 🔒 7 manual acceptance (visual approval, real devices, screen readers, camera / photo), ⛔ 14 excluded from V1 (design decisions); nothing left ⬜ / 🟡 / ❓ / deferred. SET-06 resolved by D-030 (2026-12-07). Since D-033 (2026-12-08): P7-09 deferred to a later release with the user's explicit approval (⏸, not passed) — 212 = ✅ 191 · 🔒 6 · ⏸ 1 · ⛔ 14.
 
 **Audits:** contrast (unit `contrast.test.ts`, both themes), names and labels + dialog focus (E2E `a11y.spec.ts`), widths 320–1440 px (E2E `responsive.spec.ts`), click-only navigation desktop / phone / RTL (E2E `navigation.spec.ts`), privacy on the Phase 11 screens (E2E `privacy.spec.ts`).
 
@@ -331,9 +331,15 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 
 **Validation:** code commit `4cbce18`, plus `12c2076` (E2E data naming only) — unit + PGlite 735 / 735 (74 files); real Neon `test` branch 17 / 17; `pnpm lint` and `pnpm check-types` 11 / 11; Playwright full suite on `12c2076`: 190 = 101 passed, 89 skipped (exact breakdown above), 0 failed, 0 retried. The first full run on `4cbce18` had one failure caused by the tests themselves: the new QA11-12 journey's synthetic bank was named outside the E2E convention and appeared in the settings journey's exact account list — renamed `P11 …` (`12c2076`), the two specs re-run in the same order, then the whole suite. `next build` of the seven apps 7 / 7 on `12c2076` (only drizzle-kit's informational websocket notice in the migration step, see D-031); PDF routes still trace Chromium and the report fonts. Locally, the first build failed in `next/font/google` resolution: a stale Turbopack build cache (`.next/cache/turbopack` from an earlier build), moved aside — not a code issue. Glyph-level geometry audit (25 screens + the quick-entry dialog, 320–1440 px, FR / HE / dark) 0 problem.
 
+## Phase 11 targeted re-check (D-033, 2026-12-08)
+
+**Input:** the user's targeted Android campaign on Preview `8d0b3c4`. Validated by the user, not reopened: QA11-08, QA11-12, UI-045, UI-046, UI-047, UI-021. Fixed, red first: UI-049 (the collapsed « more options » summary widened the entry dialog into a horizontal scroll; it now wraps, below its heading on a phone) and, found in the same dialog while checking the equivalent summaries, the effects heading's direction badge squeezed to one letter per line at 320–412 px. A11Y-001 / P7-09: the TalkBack re-check failed; **deferred to a later release with the user's explicit approval**, not passed (TRACEABILITY ⏸), improvements kept, Trello https://trello.com/c/nFx87loU. Details: DECISIONS D-033.
+
+**Validation:** code commit `f74c3f1` — unit + PGlite 735 / 735 (74 files); real Neon `test` branch 17 / 17; `pnpm lint` and `pnpm check-types` 11 / 11; Playwright full suite on `f74c3f1`: 192 = 102 passed, 90 skipped (67 / 15 / 8, see above), 0 failed, 0 flaky, 0 retried; the UI-049 test red against the previous CSS for each part, then green; `next build` of the seven apps 7 / 7 (PDF routes still trace Chromium and the report fonts). Traceability: 212 = ✅ 191 · 🔒 6 · ⏸ 1 · ⛔ 14.
+
 ## Open items for the user
 
-- Targeted re-check of the D-031 / D-032 corrections (Android checklist in the final report), TalkBack on the quick entry, then approve Phase 11.
+- Approve Phase 11 (the targeted Android re-check is done; UI-049 to glance at on the phone; A11Y-001 deferred — Trello https://trello.com/c/nFx87loU).
 - Phase 12 only after explicit approval.
 
 ## Commands
