@@ -235,3 +235,8 @@ Scenarios move estimates only (variable, estimated recurring, estimated income);
 - **Debit date while entering:** the debit date shown before saving comes from the date and the payment method only — estimated for a deferred card (its debit day of the next month), the purchase day for an immediate payment, the typed date when overridden, none for a purchase paid by someone else.
 - **Instalment debits by debit date:** each line of the register is one settlement and shows its own date; by purchase date the purchase shows its next expected debit.
 - **Successive merges:** merging a category (merchant, store, product) that received earlier merges re-points them to the final target; totals are conserved as for any merge. A category's merged pointer alone changes no closed month (D-031 / migration 0031).
+
+## Phase 11 acceptance follow-up (DECISIONS D-032)
+
+- **Instalment purchase while entering:** the summary of the advanced options states the schedule (number of instalments and first instalment date); a card's ordinary debit estimate never applies to an instalment purchase — its settlements are the schedule (unchanged), counted once (P14).
+- **System commitment names:** a display rule only — stored names and frozen snapshots are unchanged; no figure, no total and no closing is affected.

@@ -284,18 +284,18 @@ Known vs complete starting liquidity; « point bas estimé du mois » and the di
 3. Deployed Chromium: open `/api/reports/diagnostic` on the preview while signed in (JSON: Chromium version, times, pages, size, fonts; `?locale=he&format=pdf` for the PDF).
 4. ~~Region~~ — approved and applied 2026-12-06: `"regions": ["fra1"]` in `apps/expenses/vercel.json` on `expenses-v1` (colocated with Neon Frankfurt). Reaches production only with the cutover; the current production keeps the project's region until then.
 
-### E2E: why 60 of 114 are skipped
+### E2E: why tests are skipped (exact, 2026-12-08, D-032)
 
-Playwright runs every spec in two projects (`desktop` 1280×900, `mobile` Pixel 7): 57 tests × 2 = 114. Each journey is written for one viewport and skips itself in the other (`test.skip(({ isMobile }) => …)`), and `visual.spec.ts` only takes screenshots when `VISUAL_DIR` is set (no assertion):
+Playwright runs every spec in two projects (`desktop` 1280×900, `mobile` Pixel 7): 95 tests × 2 = 190. Counted from each spec's syntax tree (the `test.skip` that governs each test: file, enclosing describe or test body) joined to Playwright's own list, and matched by the run's totals:
 
 | Skipped | Count |
 |---|---|
-| 45 desktop journeys in the mobile project | 45 |
-| 9 mobile journeys in the desktop project | 9 |
-| 3 screenshot captures × 2 projects (no `VISUAL_DIR`) | 6 |
-| **Total** | **60** |
+| Desktop journeys in the mobile project (the geometry audits included: they set phone widths themselves) | 67 |
+| Touch journeys in the desktop project | 14 |
+| Screenshot captures without assertion, run only with `VISUAL_DIR` (4 tests × 2 projects) | 8 |
+| **Total** | **89** |
 
-The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own viewport: no functional journey is skipped. Re-running the desktop journeys on a phone viewport is part of Phase 11 (responsive validation).
+Every functional journey runs once, in its own viewport; none is skipped for missing configuration; only the 4 screenshot captures never run by default (they assert nothing). The geometry audits emulate phone widths in desktop Chrome (no touch); touch is covered by the mobile project's journeys.
 
 ### Before the production cutover (Phase 13 checklist additions)
 
@@ -307,7 +307,7 @@ The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own v
 
 **Findings corrected (D-027):** FIN-001 closing status wording (statement applicability, reconciliation and validation apart), FIN-002 potential savings amount vs rate, FIN-003 unknown negative periods (and the engine's stale balance after an uncomputable month); with them PDF-001 / PDF-002 / PDF-004. Version 1 of the acceptance month stays archived as it was.
 
-## Phase 11 — integration, UI quality, final audit (2026-12-07; final acceptance corrections D-031 2026-12-08, awaiting approval)
+## Phase 11 — integration, UI quality, final audit (2026-12-07; final acceptance corrections D-031 and follow-up D-032 2026-12-08, awaiting approval)
 
 **Done:** D-027 (FIN-001/002/003, PDF-001/002/004); shared @repo/ui primitives (D-028) and every app's wrappers on them; UI-001…UI-014 (UI-008 withdrawn); I18N-001; PDF-003 high-volume test; D-029: pending statement lines (list + side-by-side resolution), modification history, data centre, analysis / product / price exports, saved product and receipt views, category merge moving every reference, receipt entered from an operation, origin banner, merchant filters and sorts, product « my purchases », shopping item → product, next card debit, error / not-found states per module, mobile save bar following the keyboard (`visualViewport`).
 
@@ -325,9 +325,15 @@ The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own v
 
 **Validation (final commit, see the report):** code commit `ddcff62` (the final commit adds only this documentation) — unit + PGlite 732 / 732 (74 files); real Neon `test` branch 17 / 17 on `f6bf591` (server code unchanged since), the delivery-concurrency test re-run 3 / 3; `pnpm lint` and `pnpm check-types` 11 / 11; `next build` of the seven apps, 0 warning, PDF trace check passed; Playwright full suite 180 = 93 passed, 87 skipped (79 journeys written for one viewport skip themselves in the other project; 8 opt-in screenshot tests need `VISUAL_DIR`), 0 failed, 0 retried; new geometry audit (25 screens, 320–1440 px, FR / HE / dark) 0 problem. The after-screenshots (synthetic data) revealed the invisible privacy mask, fixed before this run. Vercel build warning of `15e466c`: drizzle-kit's websocket notice for the Neon driver, informational (D-031).
 
+## Phase 11 acceptance follow-up (D-032, 2026-12-08)
+
+**Input:** the user's re-check of D-031 on Preview `99a0179` (physical Android, partial TalkBack). Fixed, each red first: QA11-08 (system instalment label localised in every report section and screen; archives untouched), QA11-12 (instalment summary = its schedule), UI-045 (counters centred), UI-046 (shared segmented: labels wrap inside their option; glyph-level tests, red against the previous component), UI-021 RTL residual (shared `ComboField`: chevron room on the page's side), UI-047 (shopping rows on a phone). A11Y-001 investigated (the dialog took the focus before its form; a redundant live region) and corrected on that evidence — P7-09 stays 🔒 until the user's TalkBack re-check. Withdrawn by the user: UI-048, UI-008. Details: DECISIONS D-032.
+
+**Validation:** code commit `4cbce18`, plus `12c2076` (E2E data naming only) — unit + PGlite 735 / 735 (74 files); real Neon `test` branch 17 / 17; `pnpm lint` and `pnpm check-types` 11 / 11; Playwright full suite on `12c2076`: 190 = 101 passed, 89 skipped (exact breakdown above), 0 failed, 0 retried. The first full run on `4cbce18` had one failure caused by the tests themselves: the new QA11-12 journey's synthetic bank was named outside the E2E convention and appeared in the settings journey's exact account list — renamed `P11 …` (`12c2076`), the two specs re-run in the same order, then the whole suite. `next build` of the seven apps 7 / 7 on `12c2076` (only drizzle-kit's informational websocket notice in the migration step, see D-031); PDF routes still trace Chromium and the report fonts. Locally, the first build failed in `next/font/google` resolution: a stale Turbopack build cache (`.next/cache/turbopack` from an earlier build), moved aside — not a code issue. Glyph-level geometry audit (25 screens + the quick-entry dialog, 320–1440 px, FR / HE / dark) 0 problem.
+
 ## Open items for the user
 
-- Targeted re-check of the D-031 corrections (Android checklist in the final report), then approve Phase 11.
+- Targeted re-check of the D-031 / D-032 corrections (Android checklist in the final report), TalkBack on the quick entry, then approve Phase 11.
 - Phase 12 only after explicit approval.
 
 ## Commands
