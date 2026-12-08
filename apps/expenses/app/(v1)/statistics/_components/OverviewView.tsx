@@ -744,7 +744,7 @@ function WidgetBody({ id, data, labels, figure, projection }: { id: WidgetId; da
                 <ReceiptText className="ex-ic" aria-hidden />
               </span>
               <div className="ex-txn__main">
-                <div className="ex-txn__title">{x.merchant ?? x.counterparty ?? t.groups.types[x.kind] ?? x.kind}</div>
+                <div className="ex-txn__title" dir="auto">{x.merchant ?? x.counterparty ?? t.groups.types[x.kind] ?? x.kind}</div>
                 <div className="ex-txn__sub">
                   <span>{day(x.date)}</span>
                   <span className="ex-dot-sep" />

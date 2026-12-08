@@ -183,10 +183,11 @@ export function SegmentedLinks({
           href={l.href}
           aria-current={l.current ? "page" : undefined}
           data-selected={l.current || undefined}
-          className={`${SEGMENT_OPTION} ${SEGMENT_SELECTED} ${height} flex-auto rounded-[calc(var(--field-radius,8px)-2px)] border-transparent bg-transparent font-medium no-underline hover:not-data-[selected=true]:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus,var(--accent))]`}
+          className={`${SEGMENT_OPTION} ${SEGMENT_SELECTED} ${height} flex-auto rounded-[calc(var(--field-radius,8px)-2px)] border-transparent bg-transparent text-center font-medium whitespace-normal no-underline hover:not-data-[selected=true]:text-[var(--foreground)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus,var(--accent))]`}
         >
           {l.current ? <SelectionMark /> : null}
-          <span className="min-w-0 truncate">{l.label}</span>
+          {/* a page name wraps rather than being cut (the whole label stays readable on a phone) */}
+          <span className="min-w-0">{l.label}</span>
         </Link>
       ))}
     </nav>

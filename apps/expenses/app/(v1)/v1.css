@@ -335,3 +335,7 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .ex-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; height: auto; min-height: 22px; padding-block: 3px; }
 .ex-app .ex-savedviews__select { flex: 1 1 160px; min-width: 140px; max-width: 100%; }
 @media (max-width: 719px) { .ex-app .ex-root :is(.ov-controls, .cm-toolbar, .tx-bar) > .ex-savedviews { flex-basis: 100%; } }
+/* UI-042 — on a phone the dialog actions share one row: a long label wraps inside its button instead of overflowing. */
+@media (max-width: 639px) {
+  .ex-app .modal-actions .ex-btn { white-space: normal; height: auto; min-height: var(--control-md); padding-block: 6px; line-height: 18px; text-align: center; }
+}

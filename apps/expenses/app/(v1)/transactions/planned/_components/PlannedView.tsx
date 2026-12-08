@@ -193,7 +193,7 @@ export function PlannedView({
           <Icon className="ex-ic" aria-hidden />
         </span>
         <div className="ex-txn__main">
-          <div className="ex-txn__title">{o.ruleName}</div>
+          <div className="ex-txn__title" dir="auto">{o.ruleName}</div>
           <div className="ex-txn__sub">
             <Badge tone={STATE_TONE[o.state]}>
               {t.states[o.state]}
