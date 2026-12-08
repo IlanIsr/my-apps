@@ -21,7 +21,8 @@ The continuation point for every session; update it at the end of each work bloc
 | 9: Financial projections | ✅ approved (2026-12-04), with the D-023 clarifications |
 | 10: Closing, reports, delivery, CLI, exports | ✅ accepted: infrastructure checks passed on the Preview (user, 2026-12-07); final corrections D-027 (FIN-001/002/003) done |
 | 11: Integration, UI quality, final audit | ✅ approved by the user (2026-12-08, D-034); acceptance baseline `bab4979` |
-| 12–13 | ⬜ — Phase 12 (controlled reintegration of the actual financial data) waits for the user's separate instructions; Phase 13 (cutover) needs its own approval |
+| 12: Historical data reintegration (preprod) | 🚧 authorised 2026-12-08 (D-035); 12.1 read-only inventory done; plan in RESTORE.md waits for the user's approval — no sensitive write before it |
+| 13: Production cutover | ⬜ needs its own explicit approval |
 
 ## Phase 0: audit and preparation (done)
 
@@ -345,9 +346,15 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 
 **Traceability reconciled** with the manual evidence: DEC-01, DLV-02, DLV-03 → ✅; DLV-04, P7-03 → ◑ (accepted on physical Android; iOS unverified, not passed); DEC-25 stays 🔒 (camera specifics and photo reading never verified). P7-09 stays ⏸. Safari iOS and VoiceOver remain documented limitations, not passed tests. Count: 212 = ✅ 194 · ◑ 2 · 🔒 1 · ⏸ 1 · ⛔ 14.
 
+## Phase 12 — historical data reintegration (authorised 2026-12-08, D-035)
+
+**12.1 inventory (read-only, done 2026-12-08).** Tag `expenses-v1-phase11-accepted` → `bab4979` pushed. The 2026-12-01 encrypted dump is readable, complete and identical to production as of today (counts and content digests); production unchanged since; the Neon backup branch exists, not read yet. Environments, sources, the proposed rehearsal (local PGlite for the dump, a temporary child branch for the Neon backup), the destination (a new branch from the backup, never `preprod`), the mapping principles, the tool, the verification matrix and the rollback are in RESTORE.md. The repository being public, the detailed inventory (real counts) is only in `~/expenses-backups/phase12/`.
+
+**Not done, waiting for approval:** manifest, rehearsal R1 / R2, destination branch, decisions file, reintegration tool, any write of real data.
+
 ## Open items for the user
 
-- Phase 12 (controlled reintegration of the actual financial data): waits for the user's separate instructions — nothing starts before them.
+- Phase 12: approve (or amend) the plan of RESTORE.md and answer the questions of the preparation report (review access, original statement files, accounts and card, instalment lines, budgets and envelopes).
 - Not passed, non-blocking: DEC-25 (an Android camera check: permission denial, a real scan, cancellation, nothing stored; enabling photo reading on the Preview is the user's decision); A11Y-001 / P7-09 (Trello https://trello.com/c/nFx87loU); Safari iOS / VoiceOver (no device).
 
 ## Commands

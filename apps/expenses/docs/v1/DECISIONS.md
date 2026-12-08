@@ -479,6 +479,15 @@ The user's targeted Android campaign on Preview `8d0b3c4` validated QA11-08, QA1
 
 - **What the approval does not start.** Phase 12 (controlled reintegration of the actual financial data) waits for the user's separate instructions; no real data is restored before them. Phase 13 (production cutover) needs its own explicit approval.
 
+### D-035 Phase 12 authorised to begin: inventory first, every sensitive write gated (user decision, 2026-12-08)
+
+- **Authorisation and boundaries.** The user authorised Phase 12 (controlled reintegration of the actual historical data in preproduction, by reconstruction with their answers — no migration interface, nothing invented). First step only: the acceptance tag, the documentation review, a read-only inventory of the backup, the environments and the historical sources, and the preparation of the plan. No restore, no cleanup of `preprod`, no financial record, no environment variable change and no reintegration before the user approves the plan. Production, `main` and production variables stay untouched; Phase 13 is not started.
+- **Acceptance tag.** Annotated tag `expenses-v1-phase11-accepted` → `bab4979`, pushed.
+- **Public repository rule.** The GitHub repository is public: nothing describing the real dataset is committed (no counts by month, merchant, category or method, no amounts, no owner id) — only procedures, safeguards, pass / fail and digests (stricter reading of D-008). Detailed reports stay in `~/expenses-backups/`.
+- **Inventory result (details and plan: RESTORE.md).** The 2026-12-01 encrypted dump decrypts, covers every production table and is identical to production as of 2026-12-08 (counts and content digests, compared read-only); production has not changed since. The Neon backup branch exists and has never been read.
+- **Clarification of D-034.** « Synthetic data only » on `preprod` is exact for the V1 schema `fin`. The legacy `public` tables of `preprod` also hold a few rows dating from before V1 that are copies of production rows; they are outside the V1 model, not shown by the V1 interface, and left untouched.
+- **Still deferred or open:** A11Y-001 / P7-09 (Trello https://trello.com/c/nFx87loU); Safari iOS and VoiceOver unverified; DEC-25 open — it does not block the inventory and must be verified before the cutover; `AI_PHOTO_ENABLED` is not enabled on the Preview without approval.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |
