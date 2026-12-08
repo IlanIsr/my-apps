@@ -331,3 +331,7 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 /* Geometry audit — a card's footer actions wrap on a narrow phone instead of running past the screen. */
 .ex-app .cm-sectfoot { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .ex-app .cm-sectfoot > .ex-btn { max-width: 100%; }
+/* Geometry audit — a long badge wraps inside its container; saved views wrap in a toolbar; on a phone they take a whole row. */
+.ex-app .ex-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; height: auto; min-height: 22px; padding-block: 3px; }
+.ex-app .ex-savedviews__select { flex: 1 1 160px; min-width: 140px; max-width: 100%; }
+@media (max-width: 719px) { .ex-app .ex-root :is(.ov-controls, .cm-toolbar, .tx-bar) > .ex-savedviews { flex-basis: 100%; } }

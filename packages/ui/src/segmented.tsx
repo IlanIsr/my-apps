@@ -118,7 +118,7 @@ export function Segmented<T extends string>({
           isDisabled={o.isDisabled}
           className={`${SEGMENT_OPTION} ${SEGMENT_SELECTED} ${height} ${
             chips
-              ? "rounded-full border-[var(--field-border)] bg-[var(--segment,var(--background))] font-medium"
+              ? "max-w-full rounded-full border-[var(--field-border)] bg-[var(--segment,var(--background))] font-medium"
               : `rounded-[calc(var(--field-radius,8px)-2px)] border-transparent bg-transparent font-medium ${fullWidth ? "flex-1" : "flex-auto"}`
           }`}
         >

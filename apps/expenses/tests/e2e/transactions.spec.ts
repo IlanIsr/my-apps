@@ -225,7 +225,7 @@ test.describe("desktop", () => {
     expect(fav!.template).toMatchObject({ kind: "expense", amount: null });
 
     await page.goto("/settings/favorites");
-    await page.locator("[data-favorite]").first().getByRole("button", { name: "Utiliser" }).click();
+    await page.locator("[data-favorite]").filter({ hasText: "Café du matin" }).getByRole("button", { name: "Utiliser" }).click();
     await expect(dialog(page).getByText(/Pré-rempli depuis « Café du matin »/)).toBeVisible();
     await expect(dialog(page).getByLabel("Montant", { exact: true })).toHaveValue("");
     await dialog(page).getByRole("button", { name: "Annuler" }).click();

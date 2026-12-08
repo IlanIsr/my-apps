@@ -317,6 +317,14 @@ The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own v
 
 **Final validation (commit 1cce50b, 2026-12-07):** unit + PGlite 685 / 685 (+ contrast non-text pair); real Neon `test` branch 17 / 17; `pnpm lint` and `pnpm check-types` across the monorepo; `next build` of the seven apps; Playwright full suite 154 = 87 passed, 67 skipped, 0 failed (each journey is written for one viewport and skips itself in the other — none for missing configuration; `VISUAL_DIR` set, 173 screenshots; Mac sleep prevented with `caffeinate`). Preview deployed and checked (pages, tooltips, not-found, timings < 1 s on fra1). The acceptance month revalidated through the CLI kept version 1 (unchanged content, no new version by design); its English report, generated from the frozen snapshot, shows the D-027 wording (FIN-001/002/003); version 1 FR untouched. Before / after: https://claude.ai/artifact/5qLobigdvx66VyR7cx22Tp (synthetic data).
 
+## Phase 11 final acceptance corrections (D-031, 2026-12-08)
+
+**Input:** the independent acceptance campaign on Preview `15e466c` (manual desktop, a second browser, real CSV / XLSX / JSON downloads, PDF generation and binary comparison, physical Android, partial TalkBack, comparison with the approved prototype). Phase 11 not approved yet; Phase 12 not started; production, `main` and production variables untouched; no real data restored; no archived report touched; no email sent by the tests (mocked provider).
+
+**Fixed and verified (each reproduced by a failing test first):** security QA11-01 (history typed at any depth, nothing raw), QA11-10 (merge fingerprint: not a credential, no longer audited / shown / exported; JSON export allowlist), QA11-11; financial FIN-005, QA11-02, QA11-03, QA11-07 (migration 0031), QA11-04, FIN-004, FIN-006; the report-delivery race found by the intermittent Neon test; shared UI UI-015/021/024/029 and the new `SegmentedLinks`, `MenuPopover`, modal `xl`, `ModalActions.cancel`; quick entry UI-019/022/023/025/026/027/028/030/031/032/033/034/035/036/037/042/043; navigation UI-010/016/017/018/020, QA11-05, QA11-06; responsive UI-039/040/041/044 and every defect the new geometry audit found (receipt editor on a phone); i18n I18N-001/002, QA11-08, QA11-09. Not reproduced (kept as is): FIN-004's double count, UI-038's missing preview; UI-026's cause found (empty name silently skipped). Details: DECISIONS D-031, TRACEABILITY « Phase 11 final acceptance ».
+
+**Validation (final commit, see the report):** RESULTS_PLACEHOLDER
+
 ## Open items for the user
 
 - Approve Phase 11 (final report, manual checklist).

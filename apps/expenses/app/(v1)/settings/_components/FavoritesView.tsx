@@ -128,12 +128,13 @@ export function FavoritesView({ favorites, opts, t, q, c, nav, kinds }: { favori
     else toast(c.errors[r.error]);
   }
 
+  // (wraps on a phone: the label above, the value and its source below — geometry audit)
   const previewRow = (label: string, value: React.ReactNode, src: "fav" | "def" | null) => (
-    <div className="ex-row" style={{ gap: 10, padding: "6px 0", borderBottom: "1px solid var(--border)" }}>
-      <span style={{ width: 170, flex: "none" }} className="ex-subtle">
+    <div className="ex-row" style={{ gap: "4px 10px", padding: "6px 0", borderBottom: "1px solid var(--border)", flexWrap: "wrap" }}>
+      <span style={{ flex: "0 1 170px", minWidth: 0 }} className="ex-subtle">
         {label}
       </span>
-      <span style={{ flex: 1 }}>{value}</span>
+      <span style={{ flex: "1 1 140px", minWidth: 0, overflowWrap: "anywhere" }}>{value}</span>
       {src ? <Badge tone={src === "fav" ? "brand" : "neutral"}>{src === "fav" ? t.preview.fromFavorite : t.preview.byDefault}</Badge> : null}
     </div>
   );

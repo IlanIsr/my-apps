@@ -51,9 +51,10 @@ export function SavedViews<C extends object>({ scope, views, current, onApply, t
       router.refresh();
     });
   return (
-    <div className="ex-row" style={{ gap: 6, alignItems: "center" }} data-testid={`saved-views-${scope}`}>
+    // (wraps inside a toolbar on a phone; the select keeps a readable width — geometry audit)
+    <div className="ex-row ex-savedviews" style={{ gap: 6, alignItems: "center", flexWrap: "wrap", minWidth: 0 }} data-testid={`saved-views-${scope}`}>
       {views.length ? (
-        <Select aria-label={t.open} size="sm" value="" placeholder={t.views} onChange={(id) => { const v = views.find((x) => x.id === id); if (v) onApply(v.config); }} options={views.map((v) => ({ key: v.id, label: v.name }))} />
+        <Select className="ex-savedviews__select" aria-label={t.open} size="sm" value="" placeholder={t.views} onChange={(id) => { const v = views.find((x) => x.id === id); if (v) onApply(v.config); }} options={views.map((v) => ({ key: v.id, label: v.name }))} />
       ) : null}
       <Button variant="ghost" size="sm" icon={<Bookmark className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => setOpen(true)}>
         {t.save}

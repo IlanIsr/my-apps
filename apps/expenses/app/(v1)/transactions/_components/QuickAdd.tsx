@@ -18,6 +18,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Dropdown, MenuPopover } from "@repo/ui/dropdown";
 import { ModalActions } from "@repo/ui/modal-actions";
 import { SimpleModal } from "@repo/ui/modal";
+import Link from "next/link";
 
 import { addDays } from "@/domain/dates";
 import {
@@ -980,9 +981,9 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
               {f.name}
             </Button>
           ))}
-          <a className="ex-btn ex-btn--link" style={{ fontSize: 12 }} href="/settings/favorites">
+          <Link className="ex-btn ex-btn--link" style={{ fontSize: 12 }} href="/settings/favorites" onClick={close}>
             {t.manageFavorites}
-          </a>
+          </Link>
         </div>
       ) : null}
       <div className="ex-row" style={{ gap: 8, flexWrap: "wrap" }}>
