@@ -53,7 +53,9 @@ export interface PresentedChanges {
 /** Never presented: secrets, delivery keys, owner, and the merge-preview fingerprint (QA11-10). */
 const OMIT = new Set(["token", "tokenHash", "tokenExpiresAt", "idempotencyKey", "ownerId", "owner_id", "password", "secret", "apiKey"]);
 /** Technical metadata: shown apart, under « technical details ». */
-const TECHNICAL = new Set(["id", "createdAt", "updatedAt", "finalizedAt", "resolvedAt", "sendingAt", "lockedUntil", "position", "revision", "envelopeRevision", "nameKey", "clientKey", "sha", "sha256", "htmlSha256", "pdfSha256", "bytes", "supersededById", "correctsId", "sessionId", "key", "v"]);
+const TECHNICAL = new Set(["id", "createdAt", "updatedAt", "finalizedAt", "resolvedAt", "sendingAt", "lockedUntil", "position", "revision", "envelopeRevision", "nameKey", "clientKey", "sha", "sha256", "htmlSha256", "pdfSha256", "bytes", "supersededById", "correctsId", "sessionId", "key", "v",
+  // the parent's own identifier repeated in its lines (an allocation's transaction, a version's budget…)
+  "transactionId", "budgetId", "batchId", "lineId", "settlementId", "closingVersionId", "reportVersionId", "ruleId", "goalId"]);
 const HASH = /^(sha|sha256|\w+Sha256)$/;
 /** Amounts in agorot. */
 const MONEY_KEYS = new Set(["amount", "total", "declaredTotal", "allocatedTotal", "globalDiscount", "discount", "unitPrice", "price", "pricePerLiter", "balance", "initialPrincipal", "principal", "interest", "fees", "fee", "monthlyPayment", "allocation", "cashRounding", "minSaving", "oneOffThreshold", "expected", "before", "after", "limit", "deficit", "surplus", "rest", "outstanding", "spent", "budgeted", "paid", "remaining"]);

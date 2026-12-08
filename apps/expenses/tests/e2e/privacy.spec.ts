@@ -51,6 +51,9 @@ async function assertMasked(page: Page, level: "standard" | "strict") {
   expect(visible).not.toMatch(/\d[\d\u202f\u00a0 .,]*\s?₪/);
   const attrs = await page.evaluate(() => [...document.querySelectorAll("[title],[aria-label]")].flatMap((e) => [e.getAttribute("title") ?? "", e.getAttribute("aria-label") ?? ""]));
   expect(attrs.filter((v) => /\d[\d\u202f\u00a0 .,]*\s?₪/.test(v))).toEqual([]);
+  // every masked figure shows its mask (a real shape, never an invisible 0-px box — found in the D-031 screenshots)
+  const flat = await page.locator(".ex-amt--masked").evaluateAll((els) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height < 8; }).length);
+  expect(flat).toBe(0);
   if (level === "strict") {
     expect(attrs.filter((v) => /\d[\d\u202f\u00a0.,]*\s?%/.test(v))).toEqual([]);
     expect(await page.locator(".ex-pct").evaluateAll((els) => els.map((e) => (e as HTMLElement).innerText).filter((x) => /\d/.test(x)))).toEqual([]);

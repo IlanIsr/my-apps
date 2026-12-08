@@ -49,6 +49,12 @@ describe("modification history: typed, privacy-safe changes (FW-18, QA11-01/10/1
     expect(all).toEqual({ sha256: { k: "hash", v: "aaaaaaaaaaaa" }, date: { k: "date", v: "2026-11-01" }, month: { k: "month", v: "2026-11" }, sentAt: { k: "time", v: "2026-11-01T10:00:00.000Z" }, liquid: { k: "bool", v: true }, kind: { k: "code", v: "expense" } });
   });
 
+  it("a line repeating its parent's id (transactionId) is technical, not a business change", () => {
+    const p = presentChanges(null, { allocations: [{ transactionId: "4835292c-d514-4455-840b-0ff3d192585a", amount: 100 }] });
+    expect(p.changes.map((c) => c.path.join("/"))).toEqual(["allocations/#1/amount"]);
+    expect(p.technical.map((c) => c.path.join("/"))).toEqual(["allocations/#1/transactionId"]);
+  });
+
   it("identifier references are business changes (resolved to names when known), the record's own id is technical", () => {
     const names = new Map([["c1", "Courses"], ["c2", "Restaurants"]]);
     const p = presentChanges({ id: "t", categoryId: "c1" }, { id: "t", categoryId: "c2" }, { names });

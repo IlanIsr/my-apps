@@ -43,9 +43,10 @@ html.ex-app body { background: var(--bg); color: var(--ink); }
 /* Amounts and signed figures never reorder inside Hebrew text. */
 .ex-app .ex-amt, .ex-app .ex-pct, .ex-app .ex-ltr { direction: ltr; unicode-bidi: isolate; }
 
-/* A masked amount renders no digits (Amount component); the design's mask look applies. */
-.ex-app .ex-amt--masked { display: inline-block; width: 5.5ch; }
-.ex-app .ex-pct--masked { display: inline-block; width: 3.5ch; }
+/* A masked amount renders no digits (Amount component); the design's mask look applies. It has a height of its own:
+   an empty inline-block is 0 px tall, so in a table cell or a column the mask (drawn inside it) was invisible. */
+.ex-app .ex-amt--masked { display: inline-block; width: 5.5ch; height: 1.25em; vertical-align: middle; }
+.ex-app .ex-pct--masked { display: inline-block; width: 3.5ch; height: 1.25em; vertical-align: middle; }
 
 @media (prefers-reduced-motion: reduce) {
   .ex-app *, .ex-app *::before, .ex-app *::after { transition: none !important; animation: none !important; }

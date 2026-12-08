@@ -67,8 +67,12 @@ test.describe("desktop", () => {
     // the server never sent the fingerprint or a raw JSON blob to the browser
     expect(await page.content()).not.toContain("0123456789abcdef");
     // nested amounts are typed and masked; labels are readable
-    // (a masked figure is an empty shape drawn by the stylesheet: present and named, no digits)
-    expect(await list.getByRole("img", { name: "Montant masqué" }).count()).toBeGreaterThan(3);
+    // the mask itself is visible (a shape with a real size), named, without digits
+    const mask = list.getByRole("img", { name: "Montant masqué" }).first();
+    await expect(mask).toBeVisible();
+    const box = (await mask.boundingBox())!;
+    expect(box.height).toBeGreaterThan(8);
+    expect(box.width).toBeGreaterThan(20);
     await expect(list.getByText("Catégories › ligne 1 › Montant").first()).toBeVisible();
     await expect(list.getByText("Débits › ligne 1 › Montant").first()).toBeVisible();
   });
