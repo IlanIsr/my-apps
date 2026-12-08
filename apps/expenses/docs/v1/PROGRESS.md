@@ -21,7 +21,7 @@ The continuation point for every session; update it at the end of each work bloc
 | 9: Financial projections | ✅ approved (2026-12-04), with the D-023 clarifications |
 | 10: Closing, reports, delivery, CLI, exports | ✅ accepted: infrastructure checks passed on the Preview (user, 2026-12-07); final corrections D-027 (FIN-001/002/003) done |
 | 11: Integration, UI quality, final audit | ✅ approved by the user (2026-12-08, D-034); acceptance baseline `bab4979` |
-| 12: Historical data reintegration (preprod) | 🚧 12.1 inventory, 12.2 rehearsals and 12.3 destination done (2026-12-08, D-035 / D-036); no financial record reconstructed — the mapping decisions and the reintegration wait for the user |
+| 12: Historical data reintegration (preprod) | 🚧 12.1 – 12.3 done; 12.4 mapping and dry run done (2026-12-08, D-037): 21 / 21 checks in memory, nothing written to `v1-real` — the actual reconstruction waits for the user's approval of the private dry-run report and decision register |
 | 13: Production cutover | ⬜ needs its own explicit approval |
 
 ## Phase 0: audit and preparation (done)
@@ -352,12 +352,14 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 
 **12.2 rehearsals and 12.3 destination (done 2026-12-08, D-036).** Manifest written; R1 (encrypted dump → in-memory PGlite) 20 / 20, repeatable; R2a (Neon backup branch, through a temporary child) exact copy of production; R2b (encrypted dump actually restored into Neon on that disposable branch) verified; temporary branch deleted. `v1-real` (`br-odd-butterfly-b91mejik`, endpoint `ep-green-surf-b97yg8zg`, target `real`) created from the backup branch with its own credential; migrations `0012`–`0031` applied in one transaction; V1 schema identical to accepted `preprod`'s and empty; legacy rows identical to production. Sources (dump, backup branch, production) and `preprod` (nine PDFs, digest of D-034) unchanged. Owner mapping, statement preservation procedure, rollback and restart: RESTORE.md. Phase 13 prerequisites (build-time migrations, maintenance mode, credentials, dump format): CUTOVER.md. Temporary tooling: `scripts/legacy-migration/` (deleted after the cutover). Checks: lint, types, unit + PGlite 735 / 735.
 
-**Not done, by instruction:** any reconstruction of financial records in the V1 schema, any statement import, any production or Preview change. Detailed results (with fingerprints) and the security review are only in `~/expenses-backups/phase12/`.
+**12.4 mapping and dry run (done 2026-12-08, D-037).** The user's financial decisions are recorded (D-037); the two statements are identified and kept as encrypted copies; `reconstruct.ts` rebuilds the legacy data through the application's services and imports both statements through the V1 import workflow; `dry-run.ts` ran it twice in an in-memory PGlite: 21 / 21 checks, same result digest. Private deliverables in `~/expenses-backups/phase12/dry-run-…/`: `rapport.md` (counts, mapping, monthly / category / merchant totals, instalments, statement matching, obligations, missing information, expected differences, Cibus), `registre-decisions.md` (48 decisions), `ledger.json`. Checks of the repository: lint, types, unit + PGlite.
+
+**Not done, by instruction:** any reconstruction of financial records in `v1-real`, any statement import there, any production or Preview change. Detailed results (with fingerprints) and the security review are only in `~/expenses-backups/phase12/`.
 
 ## Open items for the user
 
-- Phase 12: the financial decisions (accounts and cards, Cibus, balances, instalments, budget periods, envelopes, statement coverage, income, other sources) and the confirmation of the two original statements — then the mapping and the reintegration plan for approval.
-- Security: decide on the credential rotation plan (protected folder; CUTOVER.md P13-3).
+- Phase 12: review the private dry-run report and the decision register (8 proposed interpretations, 8 unresolved ambiguities), then approve or amend before the reconstruction is applied to `v1-real`.
+- Security: approve the credential rotation procedure (protected folder; CUTOVER.md P13-3) — recommended without waiting for the cutover.
 - Not passed, non-blocking: DEC-25 (an Android camera check: permission denial, a real scan, cancellation, nothing stored; enabling photo reading on the Preview is the user's decision); A11Y-001 / P7-09 (Trello https://trello.com/c/nFx87loU); Safari iOS / VoiceOver (no device).
 
 ## Commands

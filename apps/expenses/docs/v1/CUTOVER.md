@@ -21,7 +21,7 @@ Not implemented yet (PLAN, Phase 13 prerequisites): a flag read by the proxy, th
 
 ## P13-3 Database credentials
 
-Reviewed in Phase 12; the findings and the detailed rotation plan are in the protected folder, not in this repository. Principles: each environment has its own database credential; a rotation in production runs with the user's approval and without interruption (new credential in place and verified before the previous one is invalidated); a newly created branch gets its own password at once (`scripts/legacy-migration/branch-credential.mjs`, done for `v1-real`).
+Reviewed in Phase 12; the findings and the step-by-step rotation procedure are in the protected folder, not in this repository. Conclusion: the rotation should not wait for the cutover; it is independent of V1 and is run only on the user's explicit approval. Principles: each environment has its own database credential; a rotation in production runs with the user's approval and without interruption (new credential in place and verified before the previous one is invalidated); a newly created branch gets its own password at once (`scripts/legacy-migration/branch-credential.mjs`, done for `v1-real`).
 
 ## P13-4 The cutover dump
 

@@ -499,6 +499,23 @@ The user's targeted Android campaign on Preview `8d0b3c4` validated QA11-08, QA1
 - **Financial decisions are the user's and are not assumed:** accounts and cards, the Cibus account, declared balances, instalment reconstruction, budget effective periods, cash envelopes and allocations, statement coverage, missing income, other historical sources. The two original statements are neither modified nor imported.
 - **Phase 13 prerequisites recorded (CUTOVER.md):** build-time migrations to separate from production builds (proposal, not implemented), maintenance mode, credential rotation (plan in the protected folder, needs approval), the cutover dump format, DEC-25.
 
+### D-037 Phase 12.4: the user's financial decisions; mapping and dry run (2026-12-08)
+
+The private values behind these decisions (institution, card, names, amounts) are in the protected folder only.
+
+- **12.2 / 12.3 approved by the user**, including the millisecond precision of technical timestamps in the dump (no financial value, business date, ordering or audit invariant depends on it).
+- **Scope.** A one-time migration of the historical data that exists and of the two confirmed statements. Missing information (later months, loans, other sources) is completed by the user in V1 afterwards and is not requested, unless an ambiguity prevents rebuilding an existing record.
+- **Statements.** Confirmed as the user's own if identified as the files downloaded on 2026-11-30 — established (RESTORE.md §3b); encrypted copies kept; imported only through the V1 import workflow, after approval.
+- **Accounts.** One bank account; one card on it (the debit day is taken from evidence, not from one statement alone); one cash wallet (withdrawals are transfers; no historical withdrawal or opening balance invented); Cibus as restricted purchasing power: not liquid, apart from savings, visible in consumption, no allowance generated without coverage, and the accounting model is not bent to fit it.
+- **Balances.** The balances printed on the confirmed statements, at their exact dates; nothing invented for cash or Cibus.
+- **Instalment purchases.** Rebuilt under P14 from reliable evidence, recognised once; unsupported values are not inferred; an item without sufficient evidence keeps its original form and is flagged.
+- **Budgets.** Legacy category objectives become budgets for their month only.
+- **Envelopes.** One per relevant category; every outstanding return kept, none settled without evidence; no allocation, balance or transfer invented; the obligations of a category that was not a cash category are kept without enabling envelope behaviour for that category.
+- **November stays open** wherever the evidence is insufficient; missing information is never shown as zero.
+- **A private migration decision register is mandatory** (every technical and financial decision, including autonomous ones, with evidence, alternatives, impact, confidence, uncertainty, approval and reversal).
+- **Result.** The mapping is written (RESTORE.md §4) and simulated: 21 / 21 checks, deterministic; 48 register entries, of which 8 proposed interpretations and 8 unresolved ambiguities are submitted to the user. Nothing is applied to `v1-real` before the user approves the dry-run report.
+- **Credentials.** The review concluded that the production database credential must be rotated without waiting for the cutover; a step-by-step procedure is prepared in the protected folder and waits for the user's explicit approval. Nothing in production was changed.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |

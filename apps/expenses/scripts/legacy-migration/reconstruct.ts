@@ -1,0 +1,589 @@
+/**
+ * One-time reconstruction of the legacy Expenses data in the V1 model
+ * (DECISIONS D-036, D-037; docs/v1/RESTORE.md). Temporary tooling, deleted
+ * after the validated cutover.
+ *
+ * DRY RUN ONLY for now: everything runs in an in-memory PGlite holding the
+ * real V1 schema, through the application's own services (validation,
+ * triggers, audit with origin `restore`). Nothing is written to any Neon
+ * database. Private results (with amounts) go to the protected folder only;
+ * the terminal shows counts and pass / fail.
+ *
+ *   node --conditions=react-server --import tsx scripts/legacy-migration/dry-run.ts [--today YYYY-MM-DD]
+ */
+import { readFileSync } from "node:fs";
+import process from "node:process";
+import { fileURLToPath } from "node:url";
+
+import { PGlite } from "@electric-sql/pglite";
+import { and, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+
+import * as fin from "@/db/fin";
+import * as legacySchema from "@/db/schema";
+import { financialToday } from "@/domain/dates";
+import { buildEntry, emptyDraft, type EntryDraft } from "@/domain/entry";
+import { toShekelsString } from "@/domain/money";
+import { createAccount, createCard } from "@/server/accounts";
+import { setBudget } from "@/server/budgets";
+import { activeCategories, ensureDefaultCategories } from "@/server/categories";
+import { type Ctx, type FinDb, audit, inTransaction } from "@/server/core";
+import { asInput, createEntry, entryContext } from "@/server/entry";
+import { createEnvelope } from "@/server/envelopes";
+import { createMerchant, createStore, findMerchantByName } from "@/server/merchants";
+import { createProduct } from "@/server/products";
+import { type ReceiptInput, saveReceipt } from "@/server/receipts";
+import { createGoal, setGoalAmount } from "@/server/savings";
+
+import { manifestPath } from "./manifest.mjs";
+import { DEFAULT_DUMP, PROTECTED_DIR, readSource, sha256 } from "./source.mjs";
+import { differences, expectedFingerprint } from "./verify-sql.mjs";
+
+// ── legacy rows (as decoded from the dump) ──────────────────────────────────
+export type Method = "cash" | "card" | "bank" | "cibus" | "other";
+export interface LTx {
+  id: string; owner_id: string; date: string; amount: number; category_id: string | null; merchant: string | null; method: Method; note: string | null;
+  receipt_id: string | null; import_key: string | null; liters_milli: number | null; price_per_liter: number | null; items: { label: string; amount: number }[] | null;
+  to_repay: boolean; repaid_on: string | null; created_at: string;
+}
+export interface LReceipt { id: string; store_id: string; date: string; method: Method; declared_total: number | null; note: string | null; from_friend: boolean; created_at: string }
+export interface LItem { id: string; receipt_id: string; product_id: string; position: number; label: string; quantity_milli: number; unit_price: number; discount: number; deposit: number }
+export interface LProduct { id: string; name: string; barcode: string | null; unit: "unit" | "kg"; aisle: string | null; content_milli: number | null; content_unit: string | null }
+export interface LCategory { id: string; key: string | null; name: string | null; cash_envelope: boolean; archived: boolean; budget: number | null }
+export interface LStore { id: string; name: string }
+export interface LGoal { id: string; month: string; scope: "total" | "category" | "method"; category_id: string | null; method: Method | null; amount: number; name: string | null }
+
+export interface Ledger {
+  /** legacy table → legacy id → what it became. */
+  map: Record<string, Record<string, { table: string; id: string | null; note?: string }>>;
+  issues: { id: string; severity: "info" | "decision" | "check"; subject: string; detail: string }[];
+}
+
+const args = process.argv.slice(2);
+const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
+export const today = flag("--today") ?? financialToday();
+
+/**
+ * The user's decisions and every private value (account and card identities, the names the records get,
+ * the statement files and the wording of their columns and lines) live in the protected folder, never in
+ * this public repository: `~/expenses-backups/phase12/migration-config.json`.
+ */
+export interface MigrationConfig {
+  accounts: { bank: { name: string; institution: string }; cash: { name: string }; cibus: { name: string } };
+  card: { name: string; last4: string; debitDay: number };
+  envelopeNames: Record<string, string>;
+  /** Legacy goals are for one month only. */
+  budgetsOnlyFor: string;
+  storeAddress: string;
+  statements: {
+    card: { file: string; last4Header: string; totalHeader: string; typeHeader: string; regularInstallmentType: string };
+    bank: { file: string; balanceHeader: string; periodPattern: string; rules: { pattern: string; decision: "bill" | "income:salary" | "income:benefits" | "later"; why: string }[] };
+  };  /** Sentences of the private register that state facts of this dataset (never written in the repository). */
+  privateNotes?: Record<string, string>;
+}
+export const CONFIG = JSON.parse(readFileSync(`${PROTECTED_DIR}/phase12/migration-config.json`, "utf8")) as MigrationConfig;
+
+export async function openDryRunDb() {
+  const client = new PGlite();
+  const db = drizzle(client, { schema: { ...legacySchema, ...fin } });
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL("../../drizzle", import.meta.url)) });
+  return { client, db: db as unknown as FinDb };
+}
+
+export function loadSource() {
+  const src = readSource(DEFAULT_DUMP);
+  const manifest = JSON.parse(readFileSync(manifestPath(DEFAULT_DUMP), "utf8")) as { source: { sha256: string; plaintext: { sha256: string } }; fingerprint: unknown };
+  if (src.file.sha256 !== manifest.source.sha256 || src.plaintext.sha256 !== manifest.source.plaintext.sha256) throw new Error("the dump is not the one of the manifest");
+  if (differences(manifest.fingerprint, expectedFingerprint(src.tables)).length) throw new Error("the dump's content does not have the manifest's fingerprint");
+  const t = src.tables as unknown as {
+    transactions: LTx[]; receipts: LReceipt[]; receipt_items: LItem[]; products: LProduct[]; categories: LCategory[]; stores: LStore[]; goals: LGoal[];
+    category_rules: { merchant_key: string; category_id: string }[]; product_store_names: { product_id: string; store_id: string; name: string }[];
+  };
+  const owners = new Set(Object.values(src.tables).flatMap((rows) => rows.map((r) => r.owner_id as string | undefined).filter(Boolean)));
+  if (owners.size !== 1) throw new Error("the source must have exactly one owner");
+  return { t, sourceOwner: [...owners][0]!, dumpSha: src.file.sha256 };
+}
+
+const month = (d: string) => d.slice(0, 7);
+const nextMonth = (m: string) => {
+  const [y, mo] = m.split("-").map(Number) as [number, number];
+  return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
+};
+const byDateThenId = <T extends { date: string; id: string; created_at?: string }>(a: T, b: T) => a.date.localeCompare(b.date) || (a.created_at ?? "").localeCompare(b.created_at ?? "") || a.id.localeCompare(b.id);
+
+/** Everything the legacy data states by itself (no statement yet). Returns the ids the later steps need. */
+export async function reconstructLegacy(db: FinDb, ctx: Ctx, t: ReturnType<typeof loadSource>["t"], ledger: Ledger, opts: { installmentRows: Set<string> }) {
+  const put = (table: string, id: string, to: { table: string; id: string | null; note?: string }) => ((ledger.map[table] ??= {})[id] = to);
+
+  // 1. categories: the V1 defaults carry the legacy keys
+  await ensureDefaultCategories(db, ctx);
+  const cats = await activeCategories(db, ctx);
+  const catByKey = new Map(cats.filter((c) => c.defaultKey).map((c) => [c.defaultKey!, c.id]));
+  const legacyCat = new Map(t.categories.map((c) => [c.id, c]));
+  const cat = (legacyId: string | null) => {
+    if (!legacyId) return null;
+    const c = legacyCat.get(legacyId);
+    const id = c?.key ? catByKey.get(c.key) : undefined;
+    if (!c || !id) throw new Error("a legacy category has no V1 counterpart");
+    return id;
+  };
+  for (const c of t.categories) {
+    if (c.name !== null || c.archived || c.budget !== null) throw new Error("a legacy category is renamed, archived or budgeted: not handled by this one-time mapping");
+    put("categories", c.id, { table: "fin.categories", id: cat(c.id), note: `default key ${c.key}` });
+  }
+
+  // 2. accounts and the card (user decisions 3)
+  const bank = await createAccount(db, ctx, { name: CONFIG.accounts.bank.name, type: "bank", institution: CONFIG.accounts.bank.institution }, today);
+  const cash = await createAccount(db, ctx, { name: CONFIG.accounts.cash.name, type: "cash" }, today);
+  const cibus = await createAccount(db, ctx, { name: CONFIG.accounts.cibus.name, type: "cibus", liquid: false }, today);
+  const cardMonths = t.transactions.filter((x) => x.method === "card").map((x) => month(x.date)).sort();
+  const { card } = await createCard(db, ctx, { accountId: bank.id, name: CONFIG.card.name, last4: CONFIG.card.last4, config: { debitType: "deferred", debitDay: CONFIG.card.debitDay }, effectiveFrom: { mode: "custom", month: cardMonths[0]! } }, today);
+
+  // 3. envelopes: one per cash category, plus the one the health obligations need (no category: nothing is proposed for future health expenses)
+  const envelopeByCat = new Map<string, string>();
+  const cashCategories = t.categories.filter((c) => c.cash_envelope);
+  const obligationCats = new Set(t.transactions.filter((x) => x.to_repay).map((x) => x.category_id!));
+  for (const c of t.categories.filter((c) => c.cash_envelope || obligationCats.has(c.id))) {
+    const name = CONFIG.envelopeNames[c.key!];
+    if (!name) throw new Error("an envelope category has no configured name");
+    const e = await createEnvelope(db, ctx, { name, allocation: 0, categoryIds: c.cash_envelope ? [cat(c.id)!] : [], effectiveFrom: { mode: "custom", month: flag("--envelopes-from") ?? month(today) } }, today);
+    envelopeByCat.set(c.id, e.id);
+    put("categories.cash_envelope", c.id, { table: "fin.envelopes", id: e.id, note: c.cash_envelope ? "cash category" : "obligations only, no category membership" });
+  }
+  const envelopeFor = (x: LTx) => {
+    if (!x.category_id) return null;
+    if (x.to_repay) return envelopeByCat.get(x.category_id) ?? null;
+    // a cash purchase of a cash category is spent from that category's envelope (legacy semantics of `cash_envelope`)
+    if (x.method === "cash" && cashCategories.some((c) => c.id === x.category_id)) return envelopeByCat.get(x.category_id) ?? null;
+    return null;
+  };
+
+  // 4. budgets and goals of the legacy month only
+  for (const g of t.goals) {
+    if (g.month !== CONFIG.budgetsOnlyFor) throw new Error("a legacy goal is not of the expected month");
+    if (g.scope === "category") {
+      const v = await setBudget(db, ctx, { categoryId: cat(g.category_id)!, amount: g.amount, pace: "linear", effectiveFrom: { mode: "custom", month: g.month }, reason: "Objectif repris de l'ancienne application" }, today);
+      await setBudget(db, ctx, { categoryId: cat(g.category_id)!, amount: null, pace: "linear", effectiveFrom: { mode: "custom", month: nextMonth(g.month) }, reason: "Objectif de novembre uniquement" }, today);
+      put("goals", g.id, { table: "fin.budget_versions", id: v.id, note: `budget of ${g.month} only` });
+    } else if (g.scope === "method" && g.method === "cash") {
+      const goal = await createGoal(db, ctx, { name: g.name ?? "Espèces", kind: "spending", scope: "method", method: "cash", amount: g.amount, effectiveFrom: { mode: "custom", month: g.month } }, today);
+      await setGoalAmount(db, ctx, goal.id, { amount: null, effectiveFrom: { mode: "custom", month: nextMonth(g.month) } }, today);
+      put("goals", g.id, { table: "fin.goals", id: goal.id, note: `cash spending cap of ${g.month} only` });
+    } else throw new Error("a legacy goal has a scope this one-time mapping does not handle");
+  }
+
+  // 5. products (barcodes) — identities kept by barcode; the legacy id goes to the ledger
+  const product = new Map<string, string>();
+  for (const p of t.products) {
+    const row = await createProduct(db, ctx, { name: p.name.trim().slice(0, 120), unit: p.unit, barcodes: p.barcode ? [p.barcode] : [] });
+    product.set(p.id, row.id);
+    put("products", p.id, { table: "fin.products", id: row.id });
+  }
+
+  // 6. merchants and stores of the receipts
+  const store = new Map<string, { storeId: string; merchantId: string }>();
+  for (const s of t.stores) {
+    const m = (await findMerchantByName(db, ctx, s.name)) ?? (await createMerchant(db, ctx, { name: s.name.trim().slice(0, 60) }));
+    const st = await createStore(db, ctx, { merchantId: m.id, name: s.name.trim().slice(0, 60), kind: "physical", address: CONFIG.storeAddress });
+    store.set(s.id, { storeId: st.id, merchantId: m.id });
+    put("stores", s.id, { table: "fin.stores", id: st.id, note: `merchant ${m.id}` });
+  }
+
+  // 7. receipts: external ones are price evidence only; a personal one creates its single transaction
+  const txByReceipt = new Map(t.transactions.filter((x) => x.receipt_id).map((x) => [x.receipt_id!, x]));
+  const itemsByReceipt = new Map<string, LItem[]>();
+  for (const i of t.receipt_items) itemsByReceipt.set(i.receipt_id, [...(itemsByReceipt.get(i.receipt_id) ?? []), i]);
+  const productById = new Map(t.products.map((p) => [p.id, p]));
+  const v1Tx = new Map<string, string>();
+  for (const r of [...t.receipts].sort(byDateThenId)) {
+    const items = (itemsByReceipt.get(r.id) ?? []).sort((a, b) => a.position - b.position);
+    const lt = txByReceipt.get(r.id) ?? null;
+    if (r.from_friend === Boolean(lt)) throw new Error("a receipt's transaction does not agree with its kind");
+    const exact = items.reduce((s, i) => s + Math.round((i.quantity_milli * i.unit_price) / 1000) - i.discount + i.deposit, 0);
+    const input: ReceiptInput = {
+      clientKey: r.id, // the legacy id: the same receipt can never be created twice
+      kind: r.from_friend ? "external" : "personal",
+      storeId: store.get(r.store_id)!.storeId,
+      date: r.date,
+      // the legacy « printed total » of a cash receipt is the rounded amount paid: V1 keeps that amount on the transaction
+      declaredTotal: r.declared_total === exact ? r.declared_total : null,
+      defaultCategoryId: lt ? cat(lt.category_id) : null,
+      payment: r.from_friend ? null : r.method === "cash" ? "cash" : r.method === "card" ? `card:${card.id}` : r.method === "cibus" ? "cibus" : null,
+      note: r.note,
+      source: "legacy",
+      envelopeId: lt ? envelopeFor(lt) : null,
+      lines: items.map((i) => ({ productId: product.get(i.product_id)!, label: i.label.trim().slice(0, 120), unit: productById.get(i.product_id)!.unit, quantityMilli: i.quantity_milli, unitPrice: i.unit_price, discount: i.discount, deposit: i.deposit })),
+      finalize: true,
+      transaction: { mode: "new" },
+    };
+    const saved = await saveReceipt(db, ctx, input, today);
+    put("receipts", r.id, { table: "fin.receipts", id: saved.id, note: saved.kind });
+    if (r.declared_total !== null && r.declared_total !== exact) ledger.issues.push({ id: `receipt-total:${r.id}`, severity: "info", subject: "receipt", detail: `le total imprimé diffère de la somme des lignes de ${r.declared_total - exact} agorot (arrondi espèces) : non repris comme total imprimé, le montant payé reste celui de la transaction` });
+    if (lt) {
+      if (!saved.transactionId) throw new Error("a personal receipt did not create its transaction");
+      v1Tx.set(lt.id, saved.transactionId);
+      put("transactions", lt.id, { table: "fin.transactions", id: saved.transactionId, note: "the receipt's transaction" });
+    } else if (saved.transactionId) throw new Error("an external receipt created a transaction");
+  }
+
+  // 8. the other transactions (instalment rows are rebuilt from the statement, later)
+  for (const x of t.transactions.filter((x) => !x.receipt_id && !opts.installmentRows.has(x.id)).sort(byDateThenId)) {
+    const payment = x.method === "cash" ? "cash" : x.method === "card" ? `card:${card.id}` : x.method === "bank" ? `bank:${bank.id}` : x.method === "cibus" ? "cibus" : null;
+    if (!payment) throw new Error("a legacy payment method is not handled");
+    const liters = x.liters_milli && x.price_per_liter ? { quantity: (x.liters_milli / 1000).toFixed(3), pricePerLiter: toShekelsString(x.price_per_liter) } : null;
+    const draft: EntryDraft = {
+      ...emptyDraft("expense", x.date, payment),
+      amount: toShekelsString(x.amount),
+      categoryId: cat(x.category_id),
+      note: x.note ?? "",
+      envelopeId: envelopeFor(x),
+      lines: x.items?.length ? x.items.map((i) => ({ label: i.label, amount: toShekelsString(i.amount) })) : null,
+      // a bank debit was dated by its statement line: that day is its settlement
+      settlementDate: x.method === "bank" ? x.date : null,
+    };
+    const merchantName = x.merchant?.trim() ? x.merchant.trim().slice(0, 80) : null;
+    let id: string;
+    if (draft.categoryId) {
+      let r;
+      try {
+        r = await createEntry(db, ctx, { draft: { ...draft, liters }, merchantName }, today);
+        if (r.transaction.transaction.amount !== x.amount) throw new Error("amount");
+      } catch (e) {
+        if (!liters) throw e;
+        // litres × price does not give the stored amount under the V1 rule: the stored amount wins, the litres go to the note
+        r = await createEntry(db, ctx, { draft: { ...draft, note: [draft.note, `${(x.liters_milli! / 1000).toFixed(3)} L × ${toShekelsString(x.price_per_liter!)} ₪/L`].filter(Boolean).join(" — ") }, merchantName }, today);
+        ledger.issues.push({ id: `liters:${x.id}`, severity: "info", subject: "transaction", detail: "litres et prix au litre conservés dans la note : leur produit ne donne pas le montant enregistré selon la règle V1" });
+      }
+      id = r.transaction.transaction.id;
+    } else {
+      // no category in the legacy data: the operation stays uncategorised (listed in « À vérifier »), never filed under an invented category
+      id = await inTransaction(db, async (tx) => {
+        const merchantId = merchantName ? ((await findMerchantByName(tx, ctx, merchantName))?.id ?? (await createEntryMerchant(tx, ctx, merchantName))) : null;
+        const placeholder = catByKey.get("other")!;
+        const d = { ...draft, categoryId: placeholder, merchantId };
+        const built = buildEntry(d, await entryContext(tx, ctx, d, today));
+        if (!built.ok) throw new Error(`uncategorised entry refused: ${built.errors.join(",")}`);
+        const input = asInput(built.value.transaction);
+        return (await createTransactionIn(tx, ctx, { ...input, allocations: input.allocations.map((a) => ({ ...a, categoryId: null })) })).transaction.id;
+      });
+    }
+    v1Tx.set(x.id, id);
+    put("transactions", x.id, { table: "fin.transactions", id });
+  }
+
+  // provenance of the legacy statement keys (never a fabricated statement line, P20)
+  for (const x of t.transactions.filter((x) => x.import_key && v1Tx.has(x.id))) {
+    await inTransaction(db, async (tx) => {
+      await tx.update(fin.transactions).set({ legacyImportKey: x.import_key }).where(and(eq(fin.transactions.ownerId, ctx.ownerId), eq(fin.transactions.id, v1Tx.get(x.id)!)));
+      await audit(tx, ctx, { entity: "transaction", entityId: v1Tx.get(x.id)!, action: "restore-legacy-key", after: { legacyImportKey: true } });
+    });
+  }
+  return { bank, cash, cibus, card, cat, catByKey, v1Tx, envelopeByCat, envelopeFor, product, store };
+}
+
+// small indirections so the uncategorised path uses the same writers as the services
+import { insertTransaction } from "@/server/transactions";
+import { merchants as merchantsTable } from "@/db/fin";
+import { nameKey } from "@/domain/references";
+const createTransactionIn = insertTransaction;
+async function createEntryMerchant(tx: Parameters<typeof insertTransaction>[0], ctx: Ctx, name: string) {
+  const [row] = await tx.insert(merchantsTable).values({ ownerId: ctx.ownerId, name, nameKey: nameKey(name) }).returning();
+  await audit(tx, ctx, { entity: "merchant", entityId: row!.id, action: "create", after: row });
+  return row!.id;
+}
+
+
+// ── the user's original statements (encrypted copies kept next to the dump) ──────────────────────────────
+
+import { spawnSync } from "node:child_process";
+
+import { type StatementLine, findHeaderRow, guessMapping, normalizeRows, parseAmountText } from "@/domain/imports/parse";
+import { readStatementFile } from "@/server/imports";
+
+import { KEY_FILE } from "./source.mjs";
+
+export async function readStatement(kind: "card" | "bank") {
+  const name = CONFIG.statements[kind].file;
+  const manifest = JSON.parse(readFileSync(`${PROTECTED_DIR}/statements/manifest.json`, "utf8")) as { files: { original: string; sha256: string; copy: string }[] };
+  const entry = manifest.files.find((f) => f.original === name);
+  if (!entry) throw new Error("statement not preserved");
+  const dec = spawnSync("openssl", ["enc", "-d", "-aes-256-cbc", "-pbkdf2", "-pass", `file:${KEY_FILE}`, "-in", `${PROTECTED_DIR}/statements/${entry.copy}`], { maxBuffer: 1 << 28 });
+  if (dec.status !== 0 || sha256(dec.stdout) !== entry.sha256) throw new Error("the preserved statement does not decrypt to its original");
+  const bytes = new Uint8Array(dec.stdout);
+  const file = await readStatementFile(bytes, name);
+  const headerRow = findHeaderRow(file.rows);
+  const header = file.rows[headerRow]!;
+  const mapping = guessMapping(header);
+  const { lines, skipped } = normalizeRows(file.rows.slice(headerRow + 1), mapping, kind);
+  return { name, bytes, sha: entry.sha256, title: file.rows.slice(0, headerRow), header, headerRow, mapping, lines, skipped };
+}
+
+/** The legacy rule (`normalizeName` + `merchantKey`), to recognise the lines the legacy import kept. */
+const legacyMerchantKey = (m: string) =>
+  m.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim().replace(/[^\p{L}\p{N} ]/gu, "").trim();
+
+export interface LineMatch {
+  line: StatementLine;
+  legacy: LTx | null;
+  how: "import-key" | "imported-date-amount" | "manual-same-day" | null;
+  /** Other legacy operations of the same day and amount (possible duplicates, or what made the legacy import skip the line). */
+  twins: LTx[];
+}
+
+/** Which legacy operation each statement line is — deterministic: the legacy import key first, then date + amount. */
+export function matchLines(kind: "card" | "bank", lines: readonly StatementLine[], all: readonly LTx[]): LineMatch[] {
+  const used = new Set<string>();
+  const seen = new Map<string, number>();
+  const keys = lines.map((l) => {
+    const base = `${l.date}|${Math.abs(l.amount)}|${legacyMerchantKey(l.description)}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return `${base}|${n}`;
+  });
+  const out: LineMatch[] = lines.map((line) => ({ line, legacy: null, how: null, twins: [] }));
+  const take = (m: LineMatch, x: LTx | undefined, how: LineMatch["how"]) => {
+    if (!x || m.legacy) return;
+    m.legacy = x;
+    m.how = how;
+    used.add(x.id);
+  };
+  const same = (x: LTx, l: StatementLine) => x.date === l.date && x.amount === Math.abs(l.amount) && l.amount < 0;
+  const byCreation = (a: LTx, b: LTx) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
+  out.forEach((m, i) => take(m, all.find((x) => x.import_key === keys[i] && x.method === kind && !used.has(x.id)), "import-key"));
+  for (const m of out) take(m, all.filter((x) => x.import_key && x.method === kind && !used.has(x.id) && same(x, m.line)).sort(byCreation)[0], "imported-date-amount");
+  for (const m of out) take(m, all.filter((x) => !x.import_key && x.method === kind && !used.has(x.id) && same(x, m.line)).sort(byCreation)[0], "manual-same-day");
+  for (const m of out) m.twins = all.filter((x) => x.id !== m.legacy?.id && same(x, m.line));
+  return out;
+}
+
+export interface InstallmentFact {
+  row: number; purchaseDate: string; chargeDate: string | null; k: number; n: number;
+  /** This instalment (agorot) and the original purchase amount as the issuer states it. */
+  amount: number; total: number | null; type: string;
+}
+
+/** What the card statement itself says of an instalment line (no inference). */
+export function installmentFacts(st: Awaited<ReturnType<typeof readStatement>>): InstallmentFact[] {
+  const col = (name: string) => st.header.findIndex((h) => String(h).trim() === name);
+  const total = col(CONFIG.statements.card.totalHeader);
+  const type = col(CONFIG.statements.card.typeHeader);
+  return st.lines.filter((l) => l.installment).map((l) => ({
+    row: l.row, purchaseDate: l.date, chargeDate: l.chargeDate, k: l.installment!.k, n: l.installment!.n,
+    amount: Math.abs(l.amount), total: total >= 0 ? (parseAmountText(String((l.raw as unknown[])[total] ?? "")) ?? null) : null, type: String((l.raw as unknown[])[type] ?? "").trim(),
+  }));
+}
+
+
+// ── instalment purchases, statements, balances ──────────────────────────────
+
+import { addMonthsClamped } from "@/domain/dates";
+import { declareBalance } from "@/server/balances";
+import { confirmSettlement } from "@/server/commitments";
+import { applyImport, createDraft, previewImport, updateDraft } from "@/server/imports";
+import { type TransactionView, getTransaction, updateTransaction } from "@/server/transactions";
+import type { TransactionInput } from "@/server/validate";
+
+/** How a statement line is decided, and why (kept for the decision register). */
+export interface LineDecision { source: "card" | "bank"; row: number; date: string; action: string; why: string; legacyId: string | null; v1Id: string | null }
+
+const BANK_RULES = CONFIG.statements.bank.rules.map((r) => ({ test: new RegExp(r.pattern), decision: r.decision, why: r.why }));
+
+const inputOf = (v: TransactionView): TransactionInput => {
+  const t = v.transaction;
+  return {
+    kind: t.kind as TransactionInput["kind"], date: t.date, amount: t.amount, funding: t.funding, status: t.status, method: t.method, merchantId: t.merchantId, storeId: t.storeId, accountId: t.accountId,
+    counterAccountId: t.counterAccountId, cardId: t.cardId, paymentMethodId: t.paymentMethodId, commitmentId: t.commitmentId, direction: t.direction, scheduleComplete: t.scheduleComplete, fixedVariable: t.fixedVariable,
+    recurring: t.recurring, note: t.note, counterparty: t.counterparty, envelopeId: t.envelopeId, cashRounding: t.cashRounding, litersMilli: t.litersMilli, pricePerLiter: t.pricePerLiter,
+    allocations: v.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount, ...(a.label ? { label: a.label } : {}) })),
+    settlements: v.settlements.map((x) => ({ date: x.date, amount: x.amount, status: x.status, accountId: x.accountId })),
+  };
+};
+const byDate = <T extends { date: string | null; id: string }>(a: T, b: T) => (a.date ?? "").localeCompare(b.date ?? "") || a.id.localeCompare(b.id);
+
+export async function reconstruct(db: FinDb, ctx: Ctx, src: ReturnType<typeof loadSource>, opts: { installmentObligations: "attach" | "omit" }) {
+  const { t } = src;
+  const ledger: Ledger = { map: {}, issues: [] };
+  const decisions: LineDecision[] = [];
+  const cardSt = await readStatement("card");
+  const bankSt = await readStatement("bank");
+  const cardMatches = matchLines("card", cardSt.lines, t.transactions);
+  const bankMatches = matchLines("bank", bankSt.lines, t.transactions);
+  if (cardSt.lines.some((l) => String((l.raw as unknown[])[cardSt.header.findIndex((h) => String(h).startsWith(CONFIG.statements.card.last4Header))] ?? "").trim() !== CONFIG.card.last4)) throw new Error("a card line is not of the declared card");
+
+  // which instalment lines can be rebuilt as V1 instalment purchases (issuer evidence only)
+  const facts = installmentFacts(cardSt);
+  const plans = facts.map((f) => {
+    const legacy = cardMatches.find((m) => m.line.row === f.row)!.legacy;
+    const months = f.chargeDate ? (Number(f.chargeDate.slice(0, 4)) - Number(f.purchaseDate.slice(0, 4))) * 12 + Number(f.chargeDate.slice(5, 7)) - Number(f.purchaseDate.slice(5, 7)) : null;
+    const first = f.total !== null ? f.total - (f.n - 1) * f.amount : null;
+    const reasons: string[] = [];
+    if (f.type !== CONFIG.statements.card.regularInstallmentType) reasons.push(`type de transaction « ${f.type} » (plan de crédit : intérêts non indiqués)`);
+    if (f.total === null) reasons.push("montant d'origine absent");
+    if (months === null || f.k !== months) reasons.push("le numéro de paiement ne suit pas un échéancier mensuel depuis le mois d'achat");
+    if (first === null || first <= 0) reasons.push("les paiements ne reconstituent pas le montant d'origine");
+    if (!legacy) reasons.push("aucune opération dans l'ancienne application");
+    return { f, legacy, firstDebit: f.chargeDate ? addMonthsClamped(f.chargeDate, -(f.k - 1)) : null, firstAmount: first, rebuild: reasons.length === 0, reasons };
+  });
+  const rebuilt = plans.filter((p) => p.rebuild);
+  const core = await reconstructLegacy(db, ctx, t, ledger, { installmentRows: new Set(rebuilt.map((p) => p.legacy!.id)) });
+  const { card, bank, cat, catByKey, v1Tx } = core;
+  const put = (table: string, id: string, to: { table: string; id: string | null; note?: string }) => ((ledger.map[table] ??= {})[id] = to);
+
+  // 9. instalment purchases: recognised once, on the purchase date, for the original amount; the schedule is the issuer's
+  for (const p of rebuilt) {
+    const { f } = p;
+    const x = p.legacy!;
+    const created = await createEntry(
+      db, ctx,
+      { draft: { ...emptyDraft("installment", f.purchaseDate, `card:${card.id}`), amount: toShekelsString(f.total!), categoryId: cat(x.category_id) ?? catByKey.get("other")!, note: x.note ?? "", installments: { count: String(f.n), first: p.firstDebit!, fees: "" } }, merchantName: x.merchant?.trim() ? x.merchant.trim().slice(0, 80) : null },
+      today,
+    );
+    const id = created.transaction.transaction.id;
+    const view = await getTransaction(db, ctx, id);
+    const input = inputOf(view);
+    const schedule = [...view.settlements].sort(byDate).map((s, i) => ({ date: s.date, amount: i === 0 ? p.firstAmount! : f.amount, status: "expected" as const, accountId: s.accountId }));
+    await updateTransaction(db, ctx, id, view.transaction.revision, {
+      ...input,
+      // the legacy row had no category: the purchase stays uncategorised
+      allocations: x.category_id ? input.allocations : (input.allocations ?? []).map((a) => ({ ...a, categoryId: null })),
+      envelopeId: x.to_repay && opts.installmentObligations === "attach" ? (core.envelopeFor(x) ?? null) : null,
+      settlements: schedule,
+    });
+    v1Tx.set(x.id, id);
+    put("transactions", x.id, { table: "fin.transactions", id, note: `instalment purchase ${f.k}/${f.n} rebuilt (legacy: one instalment as an expense)` });
+    await inTransaction(db, async (tx) => {
+      await tx.update(fin.transactions).set({ legacyImportKey: x.import_key }).where(and(eq(fin.transactions.ownerId, ctx.ownerId), eq(fin.transactions.id, id)));
+      await audit(tx, ctx, { entity: "transaction", entityId: id, action: "restore-legacy-key", after: { legacyImportKey: true } });
+    });
+  }
+  // an instalment line that cannot be rebuilt keeps its legacy form; its charge date is the statement's
+  for (const p of plans.filter((p) => !p.rebuild && p.legacy)) {
+    const id = v1Tx.get(p.legacy!.id)!;
+    const view = await getTransaction(db, ctx, id);
+    if (p.f.chargeDate) await updateTransaction(db, ctx, id, view.transaction.revision, { ...inputOf(view), note: [view.transaction.note, `Paiement ${p.f.k} sur ${p.f.n} (${p.f.type}) — achat d'origine à reconstituer`].filter(Boolean).join(" — ").slice(0, 300), settlements: view.settlements.map((s) => ({ date: p.f.chargeDate, amount: s.amount, status: "expected" as const, accountId: s.accountId })) });
+    ledger.issues.push({ id: `installment-unresolved:${p.legacy!.id}`, severity: "decision", subject: "instalment", detail: `conservé comme la dépense de l'ancienne application (un seul paiement) : ${p.reasons.join(" ; ")}` });
+  }
+
+  // 10. the card statement, through the V1 import
+  const cardBatch = (await createDraft(db, ctx, { source: { kind: "card", cardId: card.id }, fileName: cardSt.name, bytes: cardSt.bytes }, today)) as unknown as string;
+  // a period is required to apply an import and becomes verified coverage: only the file's own range of ordinary purchase dates is claimed
+  // (the billing cycle's real bounds are not in the file)
+  const purchaseDates = cardSt.lines.filter((l) => !l.installment).map((l) => l.date).sort();
+  const cardPeriod = { from: purchaseDates[0]!, to: purchaseDates.at(-1)! };
+  {
+    const [b0] = await db.select().from(fin.importBatches).where(eq(fin.importBatches.id, cardBatch));
+    await updateDraft(db, ctx, cardBatch, b0!.revision, { period: cardPeriod });
+  }
+  const cardPlan = await previewImport(db, ctx, cardBatch, today);
+  const cardDecisions = [];
+  for (const l of cardPlan.lines) {
+    const m = cardMatches.find((x) => x.line.row === l.line.row)!;
+    const plan = plans.find((p) => p.f.row === l.line.row);
+    const txId = m.legacy ? (v1Tx.get(m.legacy.id) ?? null) : null;
+    const note = (action: string, why: string) => decisions.push({ source: "card", row: l.line.row, date: l.line.date, action, why, legacyId: m.legacy?.id ?? null, v1Id: txId });
+    if (plan && !plan.rebuild) {
+      cardDecisions.push({ row: l.line.row, decision: { action: "later" as const } });
+      note("later", "paiement d'un plan non reconstructible : la ligne reste en attente, la dépense de l'ancienne application est conservée");
+    } else if (!txId) {
+      cardDecisions.push({ row: l.line.row, decision: { action: "later" as const } });
+      note("later", "aucune opération de l'ancienne application pour cette ligne : laissée en attente");
+    } else {
+      const view = await getTransaction(db, ctx, txId);
+      const open = [...view.settlements].sort(byDate);
+      const settlement = plan ? open[plan.f.k - 1] : (open.find((s) => l.candidates.some((c) => c.settlementId === s.id)) ?? open[0]);
+      if (!settlement || settlement.amount !== Math.abs(l.line.amount)) throw new Error(`statement row ${l.line.row}: no settlement of that amount on its operation`);
+      // the engine offers the earliest open instalment of a plan; the statement names the k-th: that one is matched (manual rule)
+      const proposed = l.proposal.transactionId === txId && l.proposal.settlementId === settlement.id;
+      const candidate = l.candidates.some((c) => c.transactionId === txId && c.settlementId === settlement.id);
+      cardDecisions.push({ row: l.line.row, decision: { action: "match" as const, transactionId: txId, settlementId: settlement.id, ...(candidate ? {} : { manual: true }) } });
+      note("match", `${plan ? `paiement ${plan.f.k}/${plan.f.n} de l'achat reconstruit ; ` : ""}lien ${m.how}${proposed ? " ; aussi la proposition du moteur V1" : candidate ? " ; parmi les candidats du moteur V1" : " ; choisi par le lien avec l'ancienne application (règle manuelle)"}`);
+    }
+  }
+  const cardApplied = await applyImport(db, ctx, cardBatch, { token: cardPlan.token, expectedRevision: cardPlan.batch.revision, decisions: cardDecisions, rules: [] }, today);
+
+  // 11. the bank statement: its own period, then line by line
+  const period = bankSt.title.map((r) => r.join(" ")).join(" ").match(new RegExp(CONFIG.statements.bank.periodPattern));
+  const bankBatch = (await createDraft(db, ctx, { source: { kind: "bank", accountId: bank.id }, fileName: bankSt.name, bytes: bankSt.bytes }, today)) as unknown as string;
+  if (!period) throw new Error("the bank statement does not state its period");
+  const bankPeriod = { from: `${period[3]}-${period[2]}-${period[1]}`, to: `${period[6]}-${period[5]}-${period[4]}` };
+  {
+    const [b0] = await db.select().from(fin.importBatches).where(eq(fin.importBatches.id, bankBatch));
+    await updateDraft(db, ctx, bankBatch, b0!.revision, { period: bankPeriod });
+  }
+  const bankPlan = await previewImport(db, ctx, bankBatch, today);
+  const bankDecisions = [];
+  for (const l of bankPlan.lines) {
+    const m = bankMatches.find((x) => x.line.row === l.line.row)!;
+    const txId = m.legacy ? (v1Tx.get(m.legacy.id) ?? null) : null;
+    const note = (action: string, why: string, v1Id: string | null = txId) => decisions.push({ source: "bank", row: l.line.row, date: l.line.date, action, why, legacyId: m.legacy?.id ?? null, v1Id });
+    const rule = BANK_RULES.find((r) => r.test.test(l.line.description.trim()));
+    if (txId) {
+      const view = await getTransaction(db, ctx, txId);
+      const settlement = view.settlements.find((s) => s.accountId === bank.id && s.amount === Math.abs(l.line.amount));
+      if (!settlement) throw new Error(`bank row ${l.line.row}: no settlement of that amount on its operation`);
+      bankDecisions.push({ row: l.line.row, decision: { action: "match" as const, transactionId: txId, settlementId: settlement.id, ...(l.candidates.some((c) => c.transactionId === txId && c.settlementId === settlement.id) ? {} : { manual: true }) } });
+      note("match", `lien ${m.how}${l.proposal.transactionId === txId ? " ; aussi la proposition du moteur V1" : ""}`);
+    } else if (rule?.decision === "bill" && Number(l.line.date.slice(8)) === CONFIG.card.debitDay) {
+      // the monthly bill: the instalments due that day are part of it; the rest is purchases the legacy data does not hold
+      const due = await db.select({ id: fin.transactionSettlements.id }).from(fin.transactionSettlements).innerJoin(fin.transactions, eq(fin.transactions.id, fin.transactionSettlements.transactionId))
+        .where(and(eq(fin.transactionSettlements.ownerId, ctx.ownerId), eq(fin.transactionSettlements.date, l.line.date), eq(fin.transactions.cardId, card.id), eq(fin.transactions.commitmentType, "installment")));
+      bankDecisions.push({ row: l.line.row, decision: { action: "bill-new" as const, cardId: card.id, attach: due.map((d) => d.id) } });
+      note("bill-new", `${rule.why}, le jour de débit de la carte : relevé mensuel, avec les ${due.length} échéance(s) dues ce jour ; le reste demeure inexpliqué`, null);
+    } else if (rule?.decision.startsWith("income:")) {
+      bankDecisions.push({ row: l.line.row, decision: { action: "create" as const, kind: "income" as const, categoryId: catByKey.get(rule.decision.split(":")[1]!)!, merchantName: null, merchantId: null, counterAccountId: null } });
+      note("create income", rule.why, null);
+    } else {
+      bankDecisions.push({ row: l.line.row, decision: { action: "later" as const } });
+      note("later", rule ? `${rule.why}, hors du jour de débit : nature non établie` : l.line.amount > 0 ? "crédit dont le relevé n'établit pas la nature" : "débit sans opération dans l'ancienne application", null);
+    }
+  }
+  const bankApplied = await applyImport(db, ctx, bankBatch, { token: bankPlan.token, expectedRevision: bankPlan.batch.revision, decisions: bankDecisions, rules: [] }, today);
+
+  // 12. instalments the issuer counts as already paid (payment k of n ⇒ k − 1 before it): confirmed, unless a bill already carries them
+  for (const p of rebuilt) {
+    const view = await getTransaction(db, ctx, v1Tx.get(p.legacy!.id)!);
+    for (const s of [...view.settlements].sort(byDate).slice(0, p.f.k - 1)) if (s.status === "expected" && !s.viaCardBillId) await confirmSettlement(db, ctx, s.id, today);
+  }
+
+  // 13. balances printed on the bank statement: the balance at the end of each day that has movements.
+  // Within a day the file's order is not the bank's processing order, so the end-of-day balance is the one printed
+  // balance of that day that equals the previous end-of-day balance plus the day's movements (exact check, never a guess).
+  const balanceCol = bankSt.header.findIndex((h) => String(h).trim() === CONFIG.statements.bank.balanceHeader);
+  const days = new Map<string, { sum: number; printed: number[] }>();
+  for (const l of bankSt.lines) {
+    const b = parseAmountText(String((l.raw as unknown[])[balanceCol] ?? ""));
+    const d = days.get(l.date) ?? { sum: 0, printed: [] };
+    d.sum += l.amount;
+    if (b !== null) d.printed.push(b);
+    days.set(l.date, d);
+  }
+  const balances: { date: string; amount: number }[] = [];
+  let previous: number | null = null;
+  for (const [date, d] of [...days.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const end: number | null = previous === null ? (d.printed.length === 1 ? d.printed[0]! : null) : d.printed.includes(previous + d.sum) ? previous + d.sum : null;
+    if (end === null) {
+      ledger.issues.push({ id: `balances:${date}`, severity: "check", subject: "balances", detail: "le solde de fin de journée ne peut pas être établi à partir des soldes imprimés : non déclaré à partir de ce jour" });
+      break;
+    }
+    balances.push({ date, amount: end });
+    previous = end;
+  }
+  for (const b of balances) await declareBalance(db, ctx, { accountId: bank.id, date: b.date, amount: b.amount, note: "Relevé bancaire : solde en fin de journée" }, today);
+
+  // 14. the learned merchant → category rules, as import rules of legacy origin
+  let rules = 0;
+  for (const r of t.category_rules) {
+    if (r.merchant_key.length < 3 || r.merchant_key.length > 120) {
+      ledger.issues.push({ id: `rule:${r.merchant_key.length}`, severity: "info", subject: "rule", detail: "une règle apprise fait moins de 3 caractères : non reprise (minimum V1)" });
+      continue;
+    }
+    await inTransaction(db, async (tx) => {
+      const [row] = await tx.insert(fin.importRules).values({ ownerId: ctx.ownerId, pattern: r.merchant_key, categoryId: cat(r.category_id), origin: "legacy" }).returning();
+      await audit(tx, ctx, { entity: "import_rule", entityId: row!.id, action: "restore", after: row });
+    });
+    rules++;
+  }
+  return { ledger, decisions, plans, cardMatches, bankMatches, core, cardSt, bankSt, cardApplied, bankApplied, cardPeriod, bankPeriod, balances, rules };
+}
+

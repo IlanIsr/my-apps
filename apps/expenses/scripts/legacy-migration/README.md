@@ -13,3 +13,7 @@ One-time tooling for the single migration of the legacy Expenses data to V1 (DEC
 - `restore-to-neon.mjs` — R2b: an actual restoration of the dump into a disposable Neon branch.
 - `migrate-real.mjs` — applies the V1 migrations to the dedicated real-data branch, behind endpoint guards.
 - `owner-map.mjs` — writes the explicit owner mapping (production id → development id for local consultation; identity at the cutover).
+- `preserve-statements.mjs` — keeps verified encrypted copies of the user's original statement files, originals untouched.
+- `reconstruct.ts` — the reconstruction itself, through the application's services; every private value comes from a protected local configuration file.
+- `dry-run.ts` — runs the reconstruction twice in an in-memory PGlite (no Neon database opened), verifies it and writes the private report.
+- `report.ts`, `register.ts` — the private dry-run report and the migration decision register.
