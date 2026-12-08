@@ -127,11 +127,11 @@ test.describe("desktop", () => {
 
   test("QA11-12 — an instalment purchase is summarised by its own schedule, never the card's ordinary debit date", async ({ page }) => {
     const o = owner();
-    let [bank] = await sql`select id from fin.accounts where owner_id = ${o} and name = 'QA11 Banque'`;
-    bank ??= (await sql`insert into fin.accounts (owner_id, name, type) values (${o}, 'QA11 Banque', 'bank') returning id`)[0];
-    let [card] = await sql`select id from fin.cards where owner_id = ${o} and name = 'QA11 Visa'`;
+    let [bank] = await sql`select id from fin.accounts where owner_id = ${o} and name = 'P11 Banque'`;
+    bank ??= (await sql`insert into fin.accounts (owner_id, name, type) values (${o}, 'P11 Banque', 'bank') returning id`)[0];
+    let [card] = await sql`select id from fin.cards where owner_id = ${o} and name = 'P11 Visa'`;
     if (!card) {
-      card = (await sql`insert into fin.cards (owner_id, account_id, name, last4) values (${o}, ${bank!.id}, 'QA11 Visa', '4242') returning id`)[0];
+      card = (await sql`insert into fin.cards (owner_id, account_id, name, last4) values (${o}, ${bank!.id}, 'P11 Visa', '4242') returning id`)[0];
       await sql`insert into fin.card_config_versions (owner_id, card_id, effective_month, debit_type, debit_day) values (${o}, ${card!.id}, '2020-01', 'deferred', 10)`;
     }
     await page.goto("/transactions");
@@ -141,7 +141,7 @@ test.describe("desktop", () => {
     await page.getByRole("menuitemradio", { name: /Achat en plusieurs fois/ }).click();
     await d.getByLabel("Montant total", { exact: true }).fill("1200");
     await d.getByLabel("Nombre d’échéances").fill("12");
-    await pick(d, page, "Carte", "QA11 Visa ••4242");
+    await pick(d, page, "Carte", "P11 Visa ••4242");
     const first = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     await d.getByLabel("Première échéance").fill(first);
     const more = d.getByRole("button", { name: /Plus d’options/ });
