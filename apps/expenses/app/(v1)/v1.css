@@ -124,7 +124,8 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
   .ex-app .cm-types { grid-template-columns: minmax(0, 1fr); }
   .ex-app .cm-page .ex-card__head .cm-sect__tools .ex-seg { flex-wrap: wrap; }
   /* the receipt save bar sits above the fixed bottom tab bar, buttons side by side, the note hidden */
-  .ex-app .cm-savebar { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); margin: 0 -16px; padding: 8px 12px; }
+  /* (its negative margin matches the page's 10 px padding on a phone: never wider than the screen — geometry audit) */
+  .ex-app .cm-savebar { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); margin: 0 -10px; padding: 8px 12px; }
   .ex-app .cm-savebar > .ex-subtle { display: none; }
   .ex-app .cm-savebar > .ex-btn { flex: 1; min-width: 0; white-space: normal; }
 }
@@ -323,3 +324,10 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .st-export-group { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); }
 .ex-app .st-export-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); }
 .ex-app .st-export-field { flex: 1 1 260px; min-width: 0; max-width: 420px; }
+
+/* Geometry audit — an action inside a notice (e.g. « Ajouter un ajustement de 0,10 ₪ ») wraps within it, never past the screen. */
+.ex-app .ex-alert .ex-btn { white-space: normal; height: auto; min-height: var(--control-sm); max-width: 100%; text-align: start; padding-block: 6px; }
+.ex-app .ex-alert .ex-stack > .ex-btn { align-self: flex-start; }
+/* Geometry audit — a card's footer actions wrap on a narrow phone instead of running past the screen. */
+.ex-app .cm-sectfoot { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ex-app .cm-sectfoot > .ex-btn { max-width: 100%; }
