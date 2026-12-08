@@ -524,6 +524,23 @@ The private values behind these decisions (institution, card, names, amounts) ar
 - **Cibus.** Restricted monthly allowances (monthly credit, renewal on the first day, expiry at month end, no carry-over, outside ordinary liquidity and savings) are a non-blocking backlog item: Trello https://trello.com/c/EvjGQmDv. Not part of the one-time migration.
 - Production, `main`, `preprod`, the backups and the real-data destination are unchanged. Phase 12.5 (application) and Phase 13 are not started.
 
+### D-039 Final migration decisions after the user's review; revised dry run; rotation phases A and B (2026-12-09)
+
+The user reviewed the first dry-run report and its 48 decisions. The decisions below supersede the initial interpretations; private values stay in the protected folder.
+
+- **Accepted:** the deterministic mappings and the earlier user decisions. Later statements are imported by the user through the normal V1 workflows, outside the migration.
+- **Loans.** The bank loans the user identified become loan commitments with the lender's figures; the outstanding is a declaration at the lender's date, from which no reconstructed payment is subtracted. Proceeds are financing, never income. Principal is never an expense; interest and fees are. A next instalment's split is not applied to an earlier one, and no repayment is invented: a repayment whose split is unknown stays a pending bank line.
+- **Instalment purchases.** All confirmed: recognised once, on the purchase date, for the original amount — including the one financed by a credit plan, whose unconfirmed financing cost is not recorded. Known instalment amounts and numbering are kept; an inferred schedule is never a confirmed payment; nothing is marked bank-confirmed because its number precedes the statement's; later imports can reconcile the history.
+- **Outstanding returns.** The ones the user declared wrong (purchases that are not funded by a cash envelope) are removed, their expenses and commitments kept. The others are confirmed; the category the user also funds in cash gets its envelope, attached to it. An unconfigured allocation must not read as a declared zero.
+- **A corrected amount.** One purchase is corrected by one agora to its statement amount; the two purchases of that day are distinct and each is reconciled with its own statement line; the original value and the correction's provenance are kept.
+- **Unmatched card purchases** are kept with estimated debit dates; their reconciliation is deferred; they are not added to a card settlement.
+- **Card settlements.** The expected settlement carries the whole statement total (statement total, matched, unmatched and confirmed bank debit are distinguished). Confirmed debits by the card issuer are bank movements without consumption expense, kept for later reconciliation; no expense explains a residual. A figure displayed by the issuer's application is context only.
+- **Income:** the two credits the user confirmed; no recurring rule.
+- **Budgets and the cash spending objective:** the legacy month only; the objective is never an envelope allocation.
+- **Technical:** printed receipt totals preserved as provenance; uncategorised stays uncategorised; legacy import keys kept without fabricated lines; observed dates are not coverage; reconciliation also checks the merchant; balances at their exact dates; the month stays open; the reconstruction reference date is 2026-12-08.
+- **Revised dry run:** 31 / 31 checks, deterministic, independent of the execution date; 51 register entries. The first dry run is preserved unchanged. One point stays open (the unsplit loan repayment) and a few implementation choices are submitted for approval. Nothing is applied to `v1-real`.
+- **Credential rotation.** Phases A (rehearsal on a disposable branch) and B (preprod, e2e, test; the real-data branch was already independent) are done by local scripts that never show a secret (`scripts/credentials/`); local connection files moved outside synchronised folders, the repository keeps links. Phase C (production) is **not** authorised yet; the reconstruction on `v1-real` waits for both the revised dry run's approval and the rotation.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |

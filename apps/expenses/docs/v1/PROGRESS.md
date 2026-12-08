@@ -21,7 +21,7 @@ The continuation point for every session; update it at the end of each work bloc
 | 9: Financial projections | ✅ approved (2026-12-04), with the D-023 clarifications |
 | 10: Closing, reports, delivery, CLI, exports | ✅ accepted: infrastructure checks passed on the Preview (user, 2026-12-07); final corrections D-027 (FIN-001/002/003) done |
 | 11: Integration, UI quality, final audit | ✅ approved by the user (2026-12-08, D-034); acceptance baseline `bab4979` |
-| 12: Historical data reintegration (preprod) | 🚧 12.1 – 12.4 done; the dry run (21 / 21 checks, nothing written to `v1-real`) is under the user's independent review — **reconstruction not approved, 12.5 not started** (D-038) |
+| 12: Historical data reintegration (preprod) | 🚧 12.1 – 12.4 done; revised dry run of 2026-12-09 (D-039): 31 / 31 checks, nothing written to `v1-real` — **waits for the user's approval of the revised result and for the credential rotation; 12.5 not started** |
 | 13: Production cutover | ⬜ needs its own explicit approval |
 
 ## Phase 0: audit and preparation (done)
@@ -356,12 +356,14 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 
 **After the dry run (D-038, 2026-12-08).** The reconstruction is not approved: the user reviews the report and the 48 decisions; the generated files are preserved (their SHA-256 are recorded next to them). The migration reference date is fixed in the private configuration and the result no longer depends on the execution date (`dry-run.ts --verify` with a shifted clock: same digest). Credential rotation is decided for before Phase 13: plan in the protected folder (CUTOVER.md P13-3), not executed. Cibus allowances: Trello https://trello.com/c/EvjGQmDv (backlog, non-blocking).
 
-**Not done, by instruction:** any reconstruction of financial records in `v1-real`, any statement import there, any production or Preview change, any credential rotation. Detailed results (with fingerprints) and the security review are only in `~/expenses-backups/phase12/`.
+**Revised dry run and rotation phases A / B (D-039, 2026-12-09).** The user's review decisions are implemented in `reconstruct.ts` (loans, the six instalment purchases, removed and corrected obligations, the corrected amount, issuer debits as confirmed movements without expense, whole-statement card settlement, no inferred coverage, merchant-aware matching, provenance of printed totals); revised simulation 31 / 31, same digest on two runs and with a shifted clock; new private folder with `rapport.md`, `registre-decisions.md` (51 entries), `ledger.json`; the first dry run is untouched. Credential rotation: rehearsal on a disposable branch (deleted), then preprod, e2e and test rotated to independent credentials stored outside synchronised folders (repository env files are links), Vercel Preview / Development updated, Preview build, CLI guards, real-database tests (17 / 17) and an E2E journey verified; acceptance data and the nine PDFs intact; the previous shared credential is refused by the rotated environments and still valid for production, which is not rotated. Scripts: `scripts/credentials/`.
+
+**Not done, by instruction:** any reconstruction of financial records in `v1-real`, any statement import there, any production change, the production credential rotation (phase C). Detailed results (with fingerprints) and the security review are only in `~/expenses-backups/phase12/`.
 
 ## Open items for the user
 
-- Phase 12: the user's independent review of the private dry-run report and of the 48 decisions; the reconstruction is applied to `v1-real` only after explicit approval (Phase 12.5 not started).
-- Security: approve the credential rotation plan, phase by phase (protected folder; CUTOVER.md P13-3) — to be done before Phase 13.
+- Phase 12: approve the revised dry run (one open point: the unsplit loan repayment; a few implementation choices listed in the private report); the reconstruction is applied to `v1-real` only after that approval and the credential rotation.
+- Security: approve phase C of the credential rotation (production; exact procedure and rollback in the protected folder; CUTOVER.md P13-3).
 - Backlog (non-blocking): Cibus restricted monthly allowances, Trello https://trello.com/c/EvjGQmDv; A11Y-001 / P7-09, Trello https://trello.com/c/nFx87loU.
 - Not passed, non-blocking: DEC-25 (an Android camera check: permission denial, a real scan, cancellation, nothing stored; enabling photo reading on the Preview is the user's decision); A11Y-001 / P7-09 (Trello https://trello.com/c/nFx87loU); Safari iOS / VoiceOver (no device).
 

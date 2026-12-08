@@ -2,7 +2,7 @@
 
 This repository is **public**. This file holds procedures, safeguards and pass / fail results only — never a profile of the real dataset (no counts by month, merchant, category or method, no amounts, no owner id). Detailed inventories and reconciliation reports with real figures live in the protected folder `~/expenses-backups/` (D-008), outside Git.
 
-Status (2026-12-08): **12.1 inventory, 12.2 rehearsals, 12.3 destination and the 12.4 mapping with its dry run are done.** The dry run rebuilt everything in an in-memory database through the application's own services and passed its 21 checks. **Nothing has been written to `v1-real`. The reconstruction is not approved: the user reviews the dry-run report and the 48 decisions independently before authorising anything** (both documents are in the protected folder and are preserved as generated).
+Status (2026-12-09): **12.1 – 12.3 are done; the 12.4 mapping was revised with the user's decisions of 2026-12-09 and simulated again: 31 / 31 checks, deterministic.** Nothing has been written to `v1-real`. The reconstruction is applied only after the user approves the revised result **and** the credential rotation is completed (CUTOVER.md P13-3). Both dry runs (the first one and the revised one) are preserved in the protected folder.
 
 This is a one-time migration (D-036): the rehearsals and the preproduction reconstruction only validate the single production migration. The tooling is `scripts/legacy-migration/` — temporary, outside the application's runtime, deleted after the validated cutover. No migration framework, no synchronisation, no interface.
 
@@ -73,64 +73,70 @@ The user confirmed the two files as their personal statements provided they were
 
 Expected structure (from the headers only): the card statement has a few title rows, then one row per transaction with the purchase date, merchant, issuer category, last four digits of the card, transaction type (regular / instalments / credit), debited amount and currency, original amount and currency, debit date, notes (instalment k of n, standing order) and technical columns; the bank statement has a few title rows, then one row per movement with date, value date, description, reference, operation type, debit, credit and running balance.
 
-## 4. Mapping (12.4) — decided, simulated, not applied
+## 4. Mapping (12.4) — revised 2026-12-09, simulated, not applied
 
-Every private value (account and card identities, record names, statement files and the wording of their columns and lines, the per-line decisions on bank lines) lives in a protected local configuration file, never in this repository. The complete register — one entry per decision, with source records, original and V1 representation, reason, evidence, alternatives, financial effect, confidence, remaining uncertainty, approval and reversal — is private (`registre-decisions.md`).
+Every private value (account, card and loan identities and figures, record names, statement files and the wording of their columns and lines, the confirmed instalment purchases, the corrections and the figures the user expects) lives in a protected local configuration file, never in this repository. The complete register — one entry per decision, with source records, original and V1 representation, reason, evidence, alternatives, financial effect, confidence, remaining uncertainty, approval and reversal — is private (`registre-decisions.md`, 51 entries).
 
-| Legacy | V1 | Basis |
+| Legacy / statement | V1 | Basis |
 |---|---|---|
 | Category (default key) | V1 default category of the same key | Deterministic |
 | — | One bank account, one cash wallet, one card on that account (deferred; debit day from two consecutive months of evidence), one Cibus account (type `cibus`, not liquid) | User decisions |
+| — | The loans the user declared from the lender's figures: commitment, variable rate margin, and the outstanding as declared by the lender at its own date (nothing reconstructed is subtracted from it) | User decision |
 | Transaction | Personal expense: same purchase date, amount (D-012), category, merchant text, method | Source fact |
-| No category | Left uncategorised (listed by « À vérifier »), never filed under an invented category | Source fact |
+| An amount the user corrected from the statement | The corrected amount, with a note on the operation; the original value stays in the ledger and in the audit trail | User decision |
+| No category | Left uncategorised (listed by « À vérifier ») | User decision |
 | Detail lines, litres | Allocation detail lines; litres and price per litre | Deterministic |
 | Cash | Settled on the day on the cash wallet; no balance, no withdrawal invented | User decision |
-| Card purchase not on the statement | Expected debit by the card's rule (D-010), never confirmed | V1 rule |
-| Statement-import key | `legacy_import_key` (provenance) | Deterministic |
-| Personal receipt + its transaction | One final personal receipt carrying its single transaction; the legacy id is the receipt's client key, so it can never be created twice | Source fact |
+| Card purchase not on the statement | Kept; debit estimated by the card's rule (D-010), never confirmed, attached to no card settlement; reconciliation deferred | User decision |
+| Statement-import key | `legacy_import_key` (provenance); no statement line is fabricated | User decision |
+| Personal receipt + its transaction | One final personal receipt carrying its single transaction; the legacy id is the receipt's client key | Source fact |
 | Friend's receipt | External receipt: price evidence only, structurally without transaction (D-006) | Source fact |
-| Printed total of a cash receipt | Kept only when it equals the lines; otherwise the amount paid stays on the transaction (D-012) | Deterministic |
-| Products, barcodes | One product per product, same barcode and unit | Deterministic |
-| Store labels of products | Re-learnt by V1 from the receipt lines themselves | Deterministic |
-| Store | A merchant and a store of the same name; address to complete (V1 requires one) | Deterministic |
-| Instalment line « k of n » of the card statement | An instalment purchase recognised once, on its date, for its original amount (P14); issuer-consistent monthly schedule; earlier instalments confirmed, the statement's one reconciled, later ones expected | User decision + proposed interpretation |
-| Instalment line of a credit plan (interest not stated) | Kept in its legacy form, flagged unresolved | Open |
-| Category goals | Budgets for the legacy month only | User decision |
-| Cash goal | Cash spending cap for that month only | Proposed |
-| Cash category flag, « à remettre » | One envelope per category concerned, allocation 0 from the migration month; every outstanding return kept, none marked settled; an envelope needed only for obligations has no category attached | User decisions |
+| Printed total of a cash receipt | Kept only when it equals the lines; otherwise the amount paid stays on the transaction and the original printed total is preserved as provenance (ledger and audit) | User decision |
+| Products, barcodes, store labels | One product per product; labels re-learnt by V1 from the receipt lines | Deterministic |
+| Store | A merchant and a store of the same name; address to complete | Deterministic |
+| Instalment line « k of n » of the card statement | An instalment purchase recognised once, on its date, for the original amount the user confirmed (P14). A schedule is complete only when every instalment is known (equal instalments): its dates follow the card's monthly debit and are estimates. Otherwise only the statement's instalment is recorded. **No instalment is marked confirmed**: only a statement can do that | User decision |
+| An instalment purchase financed by a credit plan | Recognised for its original amount; no interest is recorded without evidence | User decision |
+| Loan proceeds on the bank statement | A borrowing on the loan — never income | User decision |
+| A loan repayment whose principal / interest split the lender has not stated | Neither an expense (principal is not one) nor a repayment (V1 needs the exact split): the bank line stays pending, nothing is invented | Open |
+| Category goals; cash goal | Budgets, and a cash spending cap, for the legacy month only; the cap is never an envelope allocation | User decision |
+| Cash category flag, « à remettre » | One envelope per category the user funds in cash, attached to its category; allocation not configured (V1 stores an amount: 0 with a reason saying so); the outstanding returns the user confirmed are kept, none settled; the ones the user declared wrong are removed, their expenses kept | User decisions |
 | Learned category rules | Import rules of origin `legacy` | Deterministic |
-| Statement lines | Kept through the V1 import: matched to the operation they are (legacy import key, else date and amount), never a second expense; lines without established nature stay pending | Source fact / open |
-| Printed bank balances | Declared end-of-day balances, each proved by exact arithmetic on the day's movements | Source fact |
+| Card statement lines | Matched through the V1 import to the operation they are — legacy import key, else date and amount, and in every case the merchant's identity; never a second expense. The expected card settlement carries the whole statement total | User decision |
+| Coverage | Only the period the bank statement prints is declared. No coverage is derived from the dates observed on the card statement (the import needs a period; the coverage it would claim is withdrawn, audited) | User decision |
+| Debits by the card issuer on the bank statement | Confirmed bank movements recorded as card settlements without content: no expense, nothing attached, the whole amount left explicitly unreconciled | User decision |
+| Bank credits the user confirmed | Income, at the statement's dates; no recurring rule | User decision |
+| Printed bank balances | Declared end-of-day balances at their exact dates, each proved by exact arithmetic | Source fact |
 
-Never created: closings, reports, reconciliation or coverage beyond the files' own periods, opening balances, cash withdrawals, Cibus allowances, loans, recurring operations, adjustment transactions.
+Never created: closings, reports, coverage or reconciliation beyond the evidence, opening balances, cash withdrawals, Cibus allowances, loan repayments without their split, financing interest without evidence, recurring operations, adjustment transactions.
 
-**Cibus.** V1 supports a Cibus account (not liquid, apart from savings) and a Cibus payment method; purchases count in consumption. It does not model a monthly allowance that expires. The migration needs none of it; the gap and the smallest possible evolution are described in the private report for the user's decision — nothing was developed.
+**Cibus.** Accepted as a non-liquid account for this migration; the monthly allowance and its effect on potential savings are a backlog item (Trello https://trello.com/c/EvjGQmDv), not part of the migration.
 
 ## 5. Reconstruction tooling (12.5) — written, run as a dry run only
 
 Part of the temporary `scripts/legacy-migration/` (no framework, no interface, removed after the cutover):
 
-- `reconstruct.ts` — the reconstruction itself, in dependency order, through the application's services (validation, triggers, audit origin `restore`; statement imports keep origin `import`). Two narrow direct writes only, both audited and on columns meant for the restore: the legacy import key and the legacy import rules.
-- `dry-run.ts` — runs it twice in an in-memory PGlite holding the real V1 schema, reads the result back and verifies it; no Neon database is opened.
+- `reconstruct.ts` — the reconstruction itself, in dependency order, through the application's services (validation, triggers, audit origin `restore`; statement imports keep origin `import`). Three narrow direct writes only, all audited: the legacy import key and the legacy import rules (columns meant for the restore), and the withdrawal of the coverage the card import would claim.
+- `dry-run.ts` — runs it twice in an in-memory PGlite holding the real V1 schema, reads the result back and verifies it; no Neon database is opened; each run writes a new folder and never touches an earlier one.
 - `report.ts`, `register.ts` — the private report and the decision register.
 
 **Fixed reference date.** Every rule that depends on a date (expected or confirmed settlements, the month the envelopes start, statement requirements) uses the migration reference date of the private configuration — the date of the dry run under review — never the system clock. Proved by re-running the reconstruction with the process clock shifted by 45 and by 400 days: the result digest is the preserved dry run's (`dry-run.ts --verify`, which writes nothing).
 
 Idempotency and duplicate prevention: the destination must be empty for the owner; receipts carry their legacy id as client key; each legacy transaction maps to exactly one V1 operation (checked); a statement line can be matched once. The apply step (not written yet) will run the same code on `v1-real` behind the existing guards and must reproduce the approved result digest.
 
-## 6. Verification (12.6) — dry run of 2026-12-08: 21 / 21
+## 6. Verification (12.6) — revised dry run of 2026-12-09: 31 / 31
 
-- Every legacy transaction has exactly one V1 operation; outside the rebuilt instalment purchases, amount, purchase date, method and category are identical.
-- Receipts one to one: a personal receipt has one transaction of the legacy amount, an external one none; every receipt line has the same paid amount; one price observation per line; products and barcodes one to one.
-- Monthly totals, and totals by category, method and merchant: V1 minus legacy equals the instalment correction to the agora — no unexplained difference; the V1 accounting engine gives the same monthly gross expenses as a direct read.
-- Instalment schedules add up to the purchase amount, with the statement's instalment in its place.
-- Every statement line of both files is kept; no operation is matched to two lines.
-- Every outstanding cash return of the legacy application is present and unsettled.
-- One declared balance per day with movements on the bank statement.
-- Every V1 row belongs to the destination owner; audit origins are `restore` and `import` only; no closing, report, email recipient or job exists.
-- Two independent runs give the same result.
+- **Source integrity:** the dump is the manifest's; the decrypted statements equal their originals.
+- **Owner isolation:** every V1 row belongs to the destination owner; audit origins are `restore` and `import` only; no closing, report, email recipient, job or recurring rule exists.
+- **Duplicate prevention:** every legacy transaction has exactly one destination (a V1 operation, or the pending bank line of the unsplit loan repayment); no operation is matched to two statement lines; every matched card line also agrees on the merchant.
+- **Fidelity:** outside the rebuilt instalment purchases, amount (after the approved correction), purchase date, method and category are identical; receipts, lines, price observations, products and barcodes one to one; printed totals preserved as provenance.
+- **Accounting invariants:** each instalment purchase is recognised once for its original amount, and no instalment is confirmed; income is exactly the credits the user confirmed and holds no loan proceeds; no loan principal is an expense and no repayment is invented; the loans' outstanding is the lender's declaration; the card settlements carry no expense; the expected card settlement equals the statement total; the confirmed bank flows of the ledger are exactly the statement lines taken in.
+- **Totals:** monthly totals and totals by category, method and merchant differ from the legacy ones only by the identified accounting corrections, to the agora; the V1 accounting engine gives the same gross expenses as a direct read. The legacy totals are not a target where the approved rules change them.
+- **The figures the user expects** (outstanding returns, unmatched card purchases, statement total, issuer debits, income) are verified independently against the reconstruction.
+- **Determinism:** two independent runs give the same result; the result does not depend on the execution date (verified with a shifted clock).
 
-The report with figures (counts, monthly, category and merchant totals, instalment details, statement matching, obligations, missing information, expected differences) and the source → destination ledger are in the protected folder only.
+The first dry run listed 20 checks in its report table and counted the determinism check apart (21 announced): it is now in the table, so the number is the same everywhere.
+
+The reports with figures and the source → destination ledgers of both dry runs are in the protected folder only.
 
 ## 7. Rollback and restart
 

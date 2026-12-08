@@ -15,3 +15,8 @@ Scripts:
 - `runtime-role.mjs` — creates, checks or drops a restricted runtime role (reads and writes data, cannot change the structure).
 - `vercel-env.mjs` — sets a Vercel environment variable from a protected file (value through standard input).
 - `scan.mjs` — searches the repository, the tool histories and the temporary folders for any secret currently held in the protected files (counts only).
+- `verify-build-migrate.mjs` — runs a build's migration step (`drizzle-kit migrate`) as a given Git revision would, with a protected credential: tells whether a role is enough for that build.
+- `verify-independence.mjs` — checks that each environment's credential opens that environment only, and that a previous shared credential is refused where it must be.
+- `with-env.mjs` — runs a command with a protected connection in its environment (never in its arguments).
+
+Found during the rehearsal: Postgres keeps the text of `ALTER ROLE … PASSWORD` / `CREATE ROLE … PASSWORD` in the compute's statement statistics until the compute restarts. After a rotation the endpoint is restarted (or left to suspend) so that no statement text holding a password remains.

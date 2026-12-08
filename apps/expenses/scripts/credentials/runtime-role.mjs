@@ -1,9 +1,12 @@
 /**
  * A restricted runtime role: it reads and writes the application's data and cannot change the structure.
  *
- *   node scripts/credentials/runtime-role.mjs create --owner <file>:<VAR> --to <protected file>:<VAR> [--role expenses_app] [--journal]
- *   node scripts/credentials/runtime-role.mjs check  --url <file>:<VAR>
- *   node scripts/credentials/runtime-role.mjs drop   --owner <file>:<VAR> [--role expenses_app]
+ *   node scripts/credentials/runtime-role.mjs create --env <name> --endpoint <ep-id> --owner <file>:<VAR> --to <protected file>:<VAR> [--role expenses_app] [--journal]
+ *   node scripts/credentials/runtime-role.mjs check  --env <name> --endpoint <ep-id> --url <file>:<VAR>
+ *   node scripts/credentials/runtime-role.mjs drop   --env <name> --endpoint <ep-id> --owner <file>:<VAR> [--role expenses_app]
+ *
+ * The environment and its endpoint are named explicitly and checked against the connection; production is
+ * refused without `--production` (only with the user's approval of that phase).
  *
  * `--journal` adds what today's build needs: its migration command re-declares the migration journal
  * (CREATE … IF NOT EXISTS) even when nothing is pending, which Postgres only allows to a role that may
@@ -14,13 +17,19 @@ import process from "node:process";
 
 import { Pool, neon } from "@neondatabase/serverless";
 
-import { args, can, eventually, newPassword, readUrl, ref, run, say, stop, withPassword, writeEnv } from "./lib.mjs";
+import { args, assertTarget, can, endpointOf, eventually, newPassword, readUrl, ref, run, say, stop, withPassword, writeEnv } from "./lib.mjs";
 
 run(async () => {
   const [command] = process.argv.slice(2);
   const role = args("--role") ?? "expenses_app";
   if (!/^[a-z_][a-z0-9_]*$/.test(role)) stop("invalid role name");
   const SCHEMAS = `(select nspname from pg_namespace where nspname in ('public', 'fin'))`;
+  const env = args("--env");
+  const endpoint = args("--endpoint");
+  const given = args("--owner") ?? args("--url");
+  if (!env || !endpoint || !given) stop("usage: runtime-role.mjs create|check|drop --env <name> --endpoint <ep-id> …");
+  if (endpointOf(readUrl(ref(given))) !== endpoint) stop("refused: the connection is not on the expected endpoint");
+  assertTarget(env, endpoint, { production: process.argv.includes("--production"), disposable: env === "disposable" });
 
   if (command === "create") {
     const owner = readUrl(ref(args("--owner")));
@@ -67,6 +76,10 @@ run(async () => {
       }
     };
     try {
+      // the probes below attempt structure changes (each in a transaction that is rolled back): they are only for a role
+      // that must be refused — never run with a role that owns tables or administers roles
+      const self = (await db.query(`select (select count(*)::int from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname in ('public', 'fin') and c.relowner = r.oid) owned, rolcreaterole, rolsuper, (select count(*)::int from pg_auth_members m where m.member = r.oid) memberships from pg_roles r where rolname = current_user`)).rows[0];
+      if (self.owned > 0 || self.rolcreaterole || self.rolsuper || self.memberships > 0) stop("refused: this credential is not a restricted runtime role (the permission probes are not run with an owner)");
       const tables = (await db.query(`select table_schema s, table_name t from information_schema.tables where table_schema in ('public', 'fin') and table_type = 'BASE TABLE' order by 1, 2`)).rows;
       let readable = 0;
       for (const x of tables) readable += (await db.query(`select 1 from "${x.s}"."${x.t}" limit 1`).then(() => 1, () => 0));
