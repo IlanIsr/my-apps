@@ -3,7 +3,7 @@ import { CalendarRange, Handshake, Landmark, Percent, Users } from "lucide-react
 import Link from "next/link";
 
 import { referenceRates } from "@/db/fin";
-import { formatRate } from "@/domain/commitments";
+import { commitmentLabel, formatRate } from "@/domain/commitments";
 import { formatDay } from "@/domain/format";
 import { listCommitments } from "@/server/commitments";
 
@@ -83,7 +83,7 @@ export default async function CommitmentsSettingsPage({ searchParams }: { search
               {loans.map((l) => (
                 <tr key={l.id} className={l.archived ? "fn-superseded" : ""}>
                   <td>
-                    <b style={{ fontWeight: 500 }}>{l.name}</b> {l.archived ? <Badge tone="outline">{f.loan.archivedBadge}</Badge> : null}
+                    <b style={{ fontWeight: 500 }}>{commitmentLabel(l.name, s.locale)}</b> {l.archived ? <Badge tone="outline">{f.loan.archivedBadge}</Badge> : null}
                     <div className="st-meta">{l.counterparty ?? "—"}</div>
                   </td>
                   <td>{l.rate?.kind === "fixed" ? `${f.loan.fixed} · ${pct(l.rate.rate)}` : `${f.loan.variable} · Prime + ${pct(l.rate?.margin)} = ${pct(l.rate?.rate)}`}</td>
@@ -99,7 +99,7 @@ export default async function CommitmentsSettingsPage({ searchParams }: { search
                   <td>
                     <div className="ex-row" style={{ gap: 2, justifyContent: "flex-end" }}>
                       {open(l.id)}
-                      <ArchiveButton c={{ id: l.id, name: l.name, archived: l.archived, history: l.movements.length, outstanding: l.outstanding.amount }} x={x} />
+                      <ArchiveButton c={{ id: l.id, name: commitmentLabel(l.name, s.locale), archived: l.archived, history: l.movements.length, outstanding: l.outstanding.amount }} x={x} />
                     </div>
                   </td>
                 </tr>
@@ -197,7 +197,7 @@ export default async function CommitmentsSettingsPage({ searchParams }: { search
               {plans.map((p) => (
                 <tr key={p.id}>
                   <td>
-                    <b style={{ fontWeight: 500 }}>{p.name}</b>
+                    <b style={{ fontWeight: 500 }}>{commitmentLabel(p.name, s.locale)}</b>
                     <div className="st-meta">{day(p.purchase?.date ?? null)}</div>
                   </td>
                   <td>{p.installments?.count ?? "—"}</td>

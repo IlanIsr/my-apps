@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState, useTransition } from "react";
 
+import { commitmentLabel } from "@/domain/commitments";
 import { type IsoDate, monthOf } from "@/domain/dates";
 import { formatDay, formatMonth } from "@/domain/format";
 import { LATER_WIDGETS, type WidgetId, WIDGETS } from "@/domain/stats/dashboard";
@@ -785,7 +786,7 @@ function WidgetBody({ id, data, labels, figure, projection }: { id: WidgetId; da
             {d.items.map((x) => (
               <Link key={x.id} href={`/statistics/finances/commitments/${x.id}`} className="ov-li">
                 <span className="ov-li__main">
-                  <span className="ov-li__t">{x.name}</span>
+                  <span className="ov-li__t">{commitmentLabel(x.name, locale)}</span>
                   <span className="ex-subtle" style={{ fontSize: 12 }}>{t.finances.types[x.type] ?? x.type}</span>
                 </span>
                 <Amount value={x.outstanding} t={figure} whole direction={x.type === "receivable" ? "in" : undefined} />

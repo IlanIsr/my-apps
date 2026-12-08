@@ -15,6 +15,11 @@
  * Arrow keys move between options, Space / Enter select; RTL mirrors the
  * order (React Aria). The mark is decorative; the state is exposed by
  * `aria-checked` on each option (radio semantics).
+ *
+ * UI-046: a label always stays inside its own option — it wraps (counters
+ * and long translations included) and the option grows in height (HeroUI's
+ * fixed toggle height is lifted); options take the width their content asks
+ * for, so a narrow bar never squeezes one label onto its neighbour.
  */
 
 import type { ComponentType, ReactNode } from "react";
@@ -74,7 +79,7 @@ export interface SegmentedProps<T extends string> {
 export const SEGMENT_SELECTED =
   "data-[selected=true]:border-[var(--accent)] data-[selected=true]:bg-[color-mix(in_oklab,var(--accent)_12%,var(--segment,var(--background)))] data-[selected=true]:font-semibold data-[selected=true]:text-[var(--accent)]";
 export const SEGMENT_OPTION =
-  "inline-flex cursor-[var(--cursor-interactive,pointer)] items-center justify-center gap-1.5 whitespace-nowrap border text-[var(--muted)] outline-none transition-colors motion-reduce:transition-none data-[hovered=true]:not-data-[selected=true]:text-[var(--foreground)] data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-offset-2 data-[focus-visible=true]:outline-[var(--focus,var(--accent))] data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50";
+  "inline-flex h-auto min-w-0 cursor-[var(--cursor-interactive,pointer)] items-center justify-center gap-1.5 py-1 text-center leading-tight whitespace-normal [overflow-wrap:anywhere] border text-[var(--muted)] outline-none transition-colors motion-reduce:transition-none data-[hovered=true]:not-data-[selected=true]:text-[var(--foreground)] data-[focus-visible=true]:outline-2 data-[focus-visible=true]:outline-offset-2 data-[focus-visible=true]:outline-[var(--focus,var(--accent))] data-[disabled=true]:cursor-not-allowed data-[disabled=true]:opacity-50";
 
 export function Segmented<T extends string>({
   value,
@@ -89,7 +94,8 @@ export function Segmented<T extends string>({
 }: SegmentedProps<T>) {
   const chips = variant === "chips";
   const height =
-    size === "sm" ? "min-h-7 px-2.5 text-xs" : "min-h-8 px-3 text-sm";
+    // (the height HeroUI's toggle had, now a minimum: a wrapped label makes the option taller instead of overflowing)
+    size === "sm" ? "min-h-10 md:min-h-9 px-2.5 text-xs" : "min-h-10 md:min-h-9 px-3 text-sm";
   return (
     <ToggleButtonGroup
       aria-label={ariaLabel}
@@ -125,7 +131,7 @@ export function Segmented<T extends string>({
           {({ isSelected }: { isSelected: boolean }) => (
             <>
               {isSelected ? <SelectionMark /> : o.icon}
-              <span className="min-w-0 truncate">{o.label}</span>
+              <span className="min-w-0">{o.label}</span>
             </>
           )}
         </ToggleButton>

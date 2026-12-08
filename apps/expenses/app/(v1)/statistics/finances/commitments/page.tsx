@@ -1,7 +1,7 @@
 import { HandCoins, Handshake, Landmark, Split } from "lucide-react";
 import Link from "next/link";
 
-import { commitmentDisplayName, formatRate } from "@/domain/commitments";
+import { commitmentLabel, commitmentDisplayName, formatRate } from "@/domain/commitments";
 import { freshness } from "@/domain/balances";
 import { formatDay } from "@/domain/format";
 import { listCommitments } from "@/server/commitments";
@@ -53,7 +53,7 @@ export default async function CommitmentsPage({ searchParams }: { searchParams: 
             <Landmark className="ex-ic" aria-hidden />
             <span className="ov-li__main">
               <span className="ov-li__t">
-                {l.name} {l.archived ? <Badge tone="outline">{t.loan.archivedBadge}</Badge> : null}
+                {commitmentLabel(l.name, s.locale)} {l.archived ? <Badge tone="outline">{t.loan.archivedBadge}</Badge> : null}
               </span>
               <span className="ex-subtle" style={{ fontSize: 12 }}>
                 {l.counterparty ?? "—"}

@@ -158,6 +158,8 @@ export const frTransactions = {
       switchToInstallment: "Passer en achat échelonné",
       notes: "Notes",
       notesPlaceholder: "Ajouter une note",
+      summarySchedule: "{n, plural, one {# échéance le {date}} other {# échéances à partir du {date}}}",
+      summaryScheduleIncomplete: "échéancier à compléter",
       summaryDeferred: "débit ≈ {date}",
       summaryImmediate: "débit immédiat",
       summaryNoDebit: "aucun débit",

@@ -13,6 +13,7 @@ import { Check, ChevronLeft, ChevronRight, CircleCheck, Clock, Download, FileTex
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { commitmentLabel } from "@/domain/commitments";
 import { type Step, type StepKey, type StepState, closedAs, statementScope } from "@/domain/closing";
 import type { ClosingSnapshot, Named } from "@/domain/closing-snapshot";
 import { formatDay, formatMonth, formatPercent } from "@/domain/format";
@@ -552,7 +553,7 @@ function StepBody({
           {d.loans.map((l) => (
             <div key={l.id} className={`ov-li ${l.confirmed ? "" : "ov-li--warn"}`}>
               <span className="ov-li__main">
-                <span className="ov-li__t">{l.name}</span>
+                <span className="ov-li__t">{commitmentLabel(l.name, locale)}</span>
                 <span className="ex-subtle" style={{ fontSize: 12 }}>
                   {l.confirmed ? t.body.loanConfirmed : t.body.loanUnconfirmed}
                 </span>
@@ -563,7 +564,7 @@ function StepBody({
           {d.debts.map((x) => (
             <div key={x.id} className={`ov-li ${x.stale ? "ov-li--warn" : ""}`}>
               <span className="ov-li__main">
-                <span className="ov-li__t">{x.name}</span>
+                <span className="ov-li__t">{commitmentLabel(x.name, locale)}</span>
                 <span className="ex-subtle" style={{ fontSize: 12 }}>
                   {t.body.debtLast(x.last ? day(x.last) : null)}
                 </span>

@@ -125,11 +125,12 @@ export function ShoppingView({
     <div className="ov-page cm-page">
       <div className="cm-grid">
         <section className="ex-card">
-          <div className="ex-card__head">
+          {/* UI-047: on a phone the title has its own row, the grouping control the full width below */}
+          <div className="ex-card__head sh-head">
             <span className="ex-card__title">
               <ListChecks className="ex-ic ex-ic--sm" aria-hidden /> {s.title}
             </span>
-            <span className="cm-sect__tools">
+            <span className="cm-sect__tools sh-head__tools">
               <Segmented aria-label={s.groupBy} value={group} onChange={setGroup} options={(["aisle", "store", "none"] as const).map((k) => ({ value: k, label: s.groupings[k] }))} />
             </span>
           </div>
@@ -148,30 +149,36 @@ export function ShoppingView({
                     .map((i) => {
                       const q = quoteOf(i.id);
                       return (
-                        <div className="ov-li" key={i.id} style={{ cursor: "default", margin: 0, width: "100%", flexWrap: "wrap", rowGap: 4, minWidth: 0 }} data-testid="shopping-item">
-                          <Checkbox checked={i.checked} onChange={(v) => void run(updateShoppingItemAction(i.id, { checked: v }))}>
-                            <span style={{ textDecoration: i.checked ? "line-through" : undefined }}>{i.name}</span>
-                          </Checkbox>
-                          {i.productId ? (
-                            <Link href={`/commerce/products/${i.productId}`} className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" aria-label={`${s.openProduct} · ${i.name}`} title={s.openProduct}>
-                              <Package className="ex-ic ex-ic--sm" aria-hidden />
-                            </Link>
-                          ) : null}
-                          <span style={{ flex: 1 }} />
-                          {!i.checked ? (
-                            q && q.cost !== null ? (
-                              <span className="ex-subtle" style={{ fontSize: 12 }}>
-                                <Amount value={q.cost} t={fig} /> · {s.sources[q.source]}
-                                {q.promoSkipped ? ` · ${s.promoSkipped[q.promoSkipped as PromoExclusion]}` : ""}
-                              </span>
-                            ) : (
-                              <Badge tone="warning">{s.reasons[reasonOf(i.id) ?? "never-seen"]}</Badge>
-                            )
-                          ) : null}
-                          <span style={{ width: 72 }}>
+                        // UI-047: checkbox and name (wrapping), quantity and delete on one row; the price under the name on a phone
+                        <div className="ov-li sh-item" key={i.id} data-testid="shopping-item">
+                          <span className="sh-item__main">
+                            <Checkbox checked={i.checked} onChange={(v) => void run(updateShoppingItemAction(i.id, { checked: v }))}>
+                              <span style={{ textDecoration: i.checked ? "line-through" : undefined }}>{i.name}</span>
+                            </Checkbox>
+                            {i.productId ? (
+                              <Link href={`/commerce/products/${i.productId}`} className="ex-btn ex-btn--ghost ex-btn--icon ex-btn--sm" aria-label={`${s.openProduct} · ${i.name}`} title={s.openProduct}>
+                                <Package className="ex-ic ex-ic--sm" aria-hidden />
+                              </Link>
+                            ) : null}
+                          </span>
+                          <span className="sh-item__price">
+                            {!i.checked ? (
+                              q && q.cost !== null ? (
+                                <span className="ex-subtle" style={{ fontSize: 12 }}>
+                                  <Amount value={q.cost} t={fig} /> · {s.sources[q.source]}
+                                  {q.promoSkipped ? ` · ${s.promoSkipped[q.promoSkipped as PromoExclusion]}` : ""}
+                                </span>
+                              ) : (
+                                <Badge tone="warning">{s.reasons[reasonOf(i.id) ?? "never-seen"]}</Badge>
+                              )
+                            ) : null}
+                          </span>
+                          <span className="sh-item__qty">
                             <QuantityInput item={i} onSave={(m) => void run(updateShoppingItemAction(i.id, { quantityMilli: m }))} label={`${s.quantity} ${unitOf(i)}`} initial={qtyText(i)} />
                           </span>
-                          <Button size="sm" variant="ghost" iconOnly label={c.archive} icon={<Trash2 className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => void run(removeShoppingItemsAction([i.id]))} />
+                          <span className="sh-item__del">
+                            <Button size="sm" variant="ghost" iconOnly label={c.archive} icon={<Trash2 className="ex-ic ex-ic--sm" aria-hidden />} onClick={() => void run(removeShoppingItemsAction([i.id]))} />
+                          </span>
                         </div>
                       );
                     })}

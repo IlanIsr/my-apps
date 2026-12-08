@@ -459,3 +459,17 @@ describe("UI-032 / UI-034 / UI-035 allocation and detail states", () => {
     expect(allocationState("", [{ amount: "5" }], { categories: false })).toEqual({ state: "no_total", amount: 0 });
   });
 });
+
+describe("QA11-12 an instalment purchase is summarised by its own schedule", () => {
+  it("first instalment and count, never the deferred card's ordinary debit day; incomplete schedule said as such", () => {
+    const cards = [{ id: "visa", debitType: "deferred" as const, debitDay: 10 }];
+    const d = { kind: "installment" as const, date: "2026-12-08", payment: "card:visa", settlementDate: null, installments: { count: "12", first: "2026-12-08", fees: "" } };
+    expect(debitDateOf(d, cards)).toEqual({ kind: "schedule", date: "2026-12-08", count: 12 });
+    expect(debitDateOf({ ...d, installments: { count: "", first: "2026-12-08", fees: "" } }, cards)).toEqual({ kind: "schedule", date: "2026-12-08", count: null });
+    // the booked schedule agrees: twelve debits of 100 ILS from the first instalment date
+    const t = ok(draft({ kind: "installment", amount: "1200", categoryId: "home", payment: "card:visa", installments: { count: "12", first: "2026-12-08", fees: "" } })).transaction;
+    expect(t.settlements).toHaveLength(12);
+    expect(t.settlements[0]).toMatchObject({ date: "2026-12-08", amount: 10000 });
+    expect(t.settlements.map((s) => s.date)).not.toContain("2027-01-10");
+  });
+});

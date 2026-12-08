@@ -178,3 +178,81 @@ test("RTL and dark theme: the same controls mirror and stay legible", async ({ p
   await page.getByTestId("switch").locator('[data-slot="switch-control"]').click();
   await expect(sw).toBeChecked();
 });
+
+/** Every label inside its own option; no two options overlap; nothing clipped inside an option. */
+async function segmentProblems(page: Page, testId: string, optionSelector: string): Promise<string[]> {
+  return page.getByTestId(testId).evaluate((root, sel) => {
+    const out: string[] = [];
+    const opts = [...root.querySelectorAll(sel)] as HTMLElement[];
+    const boxes = opts.map((o) => o.getBoundingClientRect());
+    opts.forEach((o, i) => {
+      const b = boxes[i]!;
+      // the glyphs themselves (one rect per line of text, plus the mark / icon boxes), not the label span's box
+      const range = document.createRange();
+      range.selectNodeContents(o);
+      for (const r of range.getClientRects()) {
+        if (r.width === 0) continue;
+        if (r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5) out.push(`« ${o.textContent} »: content outside its option`);
+      }
+      for (const span of o.querySelectorAll("span")) if (span.scrollWidth > span.clientWidth + 1) out.push(`« ${o.textContent} »: label cut`);
+      if (o.scrollWidth > o.clientWidth + 1) out.push(`« ${o.textContent} »: clipped`);
+      for (let j = i + 1; j < opts.length; j++) {
+        const c = boxes[j]!;
+        if (b.left < c.right - 0.5 && c.left < b.right - 0.5 && b.top < c.bottom - 0.5 && c.top < b.bottom - 0.5) out.push(`« ${o.textContent} » overlaps « ${opts[j]!.textContent} »`);
+      }
+    });
+    return [...new Set(out)];
+  }, optionSelector);
+}
+
+test("UI-046 — long labels with counters stay inside their own segment (toggle and link segments), selected and not, LTR and RTL", async ({ page }) => {
+  for (const dir of ["ltr", "rtl"]) {
+    await page.evaluate((d) => document.documentElement.setAttribute("dir", d), dir);
+    expect(await segmentProblems(page, "segmented-long", '[role="radio"], button')).toEqual([]);
+    expect(await segmentProblems(page, "segmented-links-long", "a")).toEqual([]);
+    // squeezed into equal shares on one row by a toolbar: the labels wrap inside their own option
+    expect(await segmentProblems(page, "segmented-squeezed", '[role="radio"], button')).toEqual([]);
+    expect(await segmentProblems(page, "segmented-links-squeezed", "a")).toEqual([]);
+    // the selected option keeps its mark inside it
+    await expect(page.getByTestId("segmented-long").getByRole("radio", { name: /Groupes équivalents/ })).toBeChecked();
+    await expect(page.getByTestId("segmented-links-long").getByRole("link", { name: /Commerçants et magasins/ })).toHaveAttribute("aria-current", "page");
+  }
+  // a choice still works and moves the selection, once
+  await page.getByTestId("segmented-long").getByRole("radio", { name: /Doublons/ }).click();
+  await expect(page.getByTestId("segmented-long").getByRole("radio", { name: /Doublons/ })).toBeChecked();
+  expect(await segmentProblems(page, "segmented-long", '[role="radio"], button')).toEqual([]);
+});
+
+test("UI-021 follow-up — a combo field's text and placeholder never run under its chevron, LTR and RTL", async ({ page }) => {
+  for (const dir of ["ltr", "rtl"]) {
+    await page.evaluate((d) => document.documentElement.setAttribute("dir", d), dir);
+    const r = await page.getByTestId("combo-long").evaluate((root) => {
+      const input = root.querySelector("input")!;
+      const trig = root.querySelector('[data-slot="combo-box-trigger"], .combo-box__trigger, button')!;
+      const ib = input.getBoundingClientRect();
+      const tb = trig.getBoundingClientRect();
+      const cs = getComputedStyle(input);
+      const rtl = getComputedStyle(root).direction === "rtl";
+      // the text area of the input (content box) vs the chevron
+      const contentStart = ib.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+      const contentEnd = ib.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+      return { rtl, overlap: rtl ? contentStart < tb.right - 0.5 : contentEnd > tb.left + 0.5 };
+    });
+    expect(r.rtl).toBe(dir === "rtl");
+    expect(r.overlap).toBe(false);
+  }
+});
+
+test("UI-045 — header counters centred, one or two digits", async ({ page }) => {
+  for (const id of ["count-1", "count-2", "count-3"]) {
+    const d = await page.getByTestId(id).evaluate((e) => {
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      const t = range.getBoundingClientRect();
+      const b = e.getBoundingClientRect();
+      return { dx: Math.abs(t.left + t.width / 2 - (b.left + b.width / 2)), dy: Math.abs(t.top + t.height / 2 - (b.top + b.height / 2)) };
+    });
+    expect(d.dx, id).toBeLessThanOrEqual(1);
+    expect(d.dy, id).toBeLessThanOrEqual(1.5);
+  }
+});

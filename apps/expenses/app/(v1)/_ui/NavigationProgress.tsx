@@ -11,6 +11,9 @@
  */
 
 import { usePathname, useSearchParams } from "next/navigation";
+
+/** Any part of the app can show the bar while it prepares something (detail: true / false), e.g. a dialog loading its form. */
+export const PENDING_EVENT = "ex:pending";
 import { useEffect, useRef, useState } from "react";
 
 export function NavigationProgress({ label }: { label: string }) {
@@ -59,8 +62,13 @@ export function NavigationProgress({ label }: { label: string }) {
       setPending(true);
       timer.current = setTimeout(stop, 10_000);
     };
+    const onPending = (e: Event) => setPending(!!(e as CustomEvent<boolean>).detail);
     document.addEventListener("click", onClick, true);
-    return () => document.removeEventListener("click", onClick, true);
+    window.addEventListener(PENDING_EVENT, onPending);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      window.removeEventListener(PENDING_EVENT, onPending);
+    };
   }, []);
 
   return (

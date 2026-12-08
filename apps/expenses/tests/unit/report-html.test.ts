@@ -263,3 +263,32 @@ describe("QA11-09 projection table layout (Hebrew page 6)", () => {
     expect(REPORT_CSS).toContain(".rp-t .rp-nw { white-space: nowrap; }");
   });
 });
+
+describe("QA11-08 follow-up — historical system labels in every commitment list of the report", () => {
+  it("a snapshot frozen before the correction (French system name in instalments AND projection endings) renders in EN and HE; a typed name stays", () => {
+    const base = sampleSnapshot();
+    const sys = "Achat en plusieurs fois · 2026-12-07";
+    const snapshot = {
+      ...base,
+      installments: [...base.installments, { name: sys, total: 120_000, remaining: 110_000, end: "2027-11-07" }],
+      projection: { ...base.projection!, endings: [...base.projection!.endings, { name: sys, date: "2027-11-07" }] },
+    };
+    for (const [locale, label] of [["en", "Instalment purchase"], ["he", "רכישה בתשלומים"], ["fr", "Achat en plusieurs fois"]] as const) {
+      const html = render(locale, { snapshot });
+      expect(html).toContain(label);
+      if (locale !== "fr") expect(html, locale).not.toContain("Achat en plusieurs fois");
+      // the typed names are never translated
+      expect(html).toContain("Réfrigérateur");
+      expect(html).toContain("Prêt auto");
+    }
+  });
+
+  it("one display function for screens: system labels per language, equal to the quick-add labels; typed names untouched", async () => {
+    const { commitmentLabel, SYSTEM_INSTALLMENT_LABEL } = await import("@/domain/commitments");
+    for (const l of ["fr", "en", "he"] as const) expect(SYSTEM_INSTALLMENT_LABEL[l]).toBe(v1Dictionary(l).quickAdd.kinds.installment.label);
+    expect(commitmentLabel("Achat en plusieurs fois · 2026-12-07", "en")).toMatch(/^Instalment purchase · 7 Dec 2026$/);
+    expect(commitmentLabel("Instalment purchase · 2026-12-07", "fr")).toMatch(/^Achat en plusieurs fois · 7 déc\.? 2026$/);
+    expect(commitmentLabel("רכישה בתשלומים · 2026-12-07", "he")).toContain("רכישה בתשלומים · ");
+    for (const typed of ["Prêt maison", "Achat en plusieurs fois chez Ikea", "Achat en plusieurs fois · demain"]) expect(commitmentLabel(typed, "en")).toBe(typed);
+  });
+});

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { freshness } from "@/domain/balances";
-import { commitmentDisplayName, formatRate } from "@/domain/commitments";
+import { commitmentLabel, commitmentDisplayName, formatRate } from "@/domain/commitments";
 import { formatDay } from "@/domain/format";
 import { getCommitment } from "@/server/commitments";
 
@@ -30,7 +30,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
   const fresh = freshness(c.lastDeclared ? { id: "", date: c.lastDeclared.date, amount: 0, supersededBy: null } : null, s.today, thresholds);
   const back = { href: "/statistics/finances/commitments", label: t.crumbs.commitments };
   const crumbs = [t.crumbs.statistics, t.crumbs.finances, t.crumbs.commitments];
-  const archive = <ArchiveButton c={{ id: c.id, name: c.name, archived: c.archived, history: c.movements.length, outstanding: c.outstanding.amount }} x={x} />;
+  const archive = <ArchiveButton c={{ id: c.id, name: commitmentLabel(c.name, s.locale), archived: c.archived, history: c.movements.length, outstanding: c.outstanding.amount }} x={x} />;
   const archivedBadge = c.archived ? <Badge tone="outline">{t.loan.archivedBadge}</Badge> : null;
 
   if (c.type === "loan") {
@@ -42,7 +42,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
         <PageHead
           back={back}
           crumbs={crumbs}
-          title={c.name}
+          title={commitmentLabel(c.name, s.locale)}
           icon={Landmark}
           badges={
             <>

@@ -277,7 +277,8 @@ export function renderReport(input: ReportInput): string {
     if (n.key === "#reimbursement") return esc(t.special.reimbursement);
     return esc((n.key && input.categoryNames[n.key]) || t.special.unknown);
   };
-  // QA11-08: a name the system generated is written in the report's language; a name the user typed stays as typed
+  // QA11-08: a commitment name the system generated is written in the report's language (installments, loans, debts,
+  // projection endings — snapshots frozen before the correction included); a name the user typed stays as typed
   const installmentName = (name: string) => {
     const d = commitmentDisplayName(name, t.rps.installmentLabel, (iso) => day(iso));
     return d.system ? esc(d.text) : user(name);
@@ -453,11 +454,11 @@ export function renderReport(input: ReportInput): string {
             [t.col.loan, t.col.outstanding, t.col.principalRepaid, t.col.interest, t.col.fees, t.col.monthly, t.col.expectedEnd],
             s.loans.map(
               (l) =>
-                `<tr>${td(user(l.name) + (l.rate !== null ? `<div class="rp-muted">${esc(formatPercent(l.rate / 1_000_000, locale))}</div>` : ""))}${td(money(l.outstanding) + (l.freshness === "old" || l.freshness === "never" ? `<div class="rp-muted">${esc(t.balance.stale(l.outstandingDate ? day(l.outstandingDate) : null))}</div>` : l.outstandingDate ? `<div class="rp-muted">${esc(day(l.outstandingDate))}</div>` : ""), true)}${td(money(l.principal), true)}${td(money(l.interest), true)}${td(money(l.fees), true)}${td(money(l.monthly), true)}${td(l.end ? esc(day(l.end)) : esc(t.empty.noEnd), true)}</tr>`,
+                `<tr>${td(installmentName(l.name) + (l.rate !== null ? `<div class="rp-muted">${esc(formatPercent(l.rate / 1_000_000, locale))}</div>` : ""))}${td(money(l.outstanding) + (l.freshness === "old" || l.freshness === "never" ? `<div class="rp-muted">${esc(t.balance.stale(l.outstandingDate ? day(l.outstandingDate) : null))}</div>` : l.outstandingDate ? `<div class="rp-muted">${esc(day(l.outstandingDate))}</div>` : ""), true)}${td(money(l.principal), true)}${td(money(l.interest), true)}${td(money(l.fees), true)}${td(money(l.monthly), true)}${td(l.end ? esc(day(l.end)) : esc(t.empty.noEnd), true)}</tr>`,
             ),
           )
         : "") +
-        (s.debts.length ? table([t.sections.debts, t.col.direction, t.col.outstanding, t.col.expectedEnd], s.debts.map((d) => `<tr>${td(user(d.name))}${td(esc(d.direction === "owe" ? t.col.iOwe : t.col.owedToMe))}${td(money(d.outstanding) + (d.freshness === "old" || d.freshness === "never" ? `<div class="rp-muted">${esc(t.balance.stale(d.asOf ? day(d.asOf) : null))}</div>` : d.freshness === "attention" && d.asOf ? `<div class="rp-muted">${esc(t.balance.attention(day(d.asOf)))}</div>` : ""), true)}${td(d.end ? esc(day(d.end)) : esc(t.empty.noEnd), true)}</tr>`)) : "") +
+        (s.debts.length ? table([t.sections.debts, t.col.direction, t.col.outstanding, t.col.expectedEnd], s.debts.map((d) => `<tr>${td(installmentName(d.name))}${td(esc(d.direction === "owe" ? t.col.iOwe : t.col.owedToMe))}${td(money(d.outstanding) + (d.freshness === "old" || d.freshness === "never" ? `<div class="rp-muted">${esc(t.balance.stale(d.asOf ? day(d.asOf) : null))}</div>` : d.freshness === "attention" && d.asOf ? `<div class="rp-muted">${esc(t.balance.attention(day(d.asOf)))}</div>` : ""), true)}${td(d.end ? esc(day(d.end)) : esc(t.empty.noEnd), true)}</tr>`)) : "") +
         (s.installments.length ? table([t.sections.installments, t.col.total, t.col.outstanding, t.col.expectedEnd], s.installments.map((i) => `<tr>${td(installmentName(i.name))}${td(money(i.total), true)}${td(money(i.remaining), true)}${td(i.end ? esc(day(i.end)) : esc(t.empty.noEnd), true)}</tr>`)) : "") +
         (!s.loans.length && !s.debts.length && !s.installments.length ? `<p class="rp-muted">${esc(t.empty.commitments)}</p>` : ""),
     );
@@ -493,7 +494,7 @@ export function renderReport(input: ReportInput): string {
             `<tr><td class="rp-nw">${esc(t.col.months(h.months))}</td>${td(money(h.end, { est: true }), true)}${td(money(h.low, { est: true }) + (h.lowMonth ? `<div class="rp-muted">${esc(formatMonth(h.lowMonth, locale))}</div>` : ""), true)}${td(negCell(h))}</tr>`,
         ),
       ) +
-      `<p class="rp-muted">${esc(t.rps.asOf(day(pr.asOf)))} ${esc(t.rps.est)} ${pr.missing ? esc(t.rps.miss(pr.missing)) : ""} ${pr.endings.length ? esc(t.rps.endings(pr.endings.map((e) => `${e.name} (${formatMonth(e.date.slice(0, 7), locale)})`).join(", "))) : ""} · ${esc(t.reliability[pr.reliability] ?? pr.reliability)}</p>` +
+      `<p class="rp-muted">${esc(t.rps.asOf(day(pr.asOf)))} ${esc(t.rps.est)} ${pr.missing ? esc(t.rps.miss(pr.missing)) : ""} ${pr.endings.length ? esc(t.rps.endings(pr.endings.map((e) => `${commitmentDisplayName(e.name, t.rps.installmentLabel, (iso) => day(iso)).text} (${formatMonth(e.date.slice(0, 7), locale)})`).join(", "))) : ""} · ${esc(t.reliability[pr.reliability] ?? pr.reliability)}</p>` +
       missingList
     : `<p class="rp-muted">${esc(t.empty.projection)}</p>`;
   const limitationText = (l: ClosingSnapshot["limitations"][number]) => {

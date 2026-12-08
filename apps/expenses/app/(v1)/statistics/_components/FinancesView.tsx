@@ -10,6 +10,7 @@
 
 import Link from "next/link";
 
+import { commitmentLabel } from "@/domain/commitments";
 import { formatDay } from "@/domain/format";
 import type { financesView } from "@/server/stats";
 
@@ -135,7 +136,7 @@ export function FinancesView({ data, figure }: { data: Data; figure: Figure }) {
                 {data.commitments.map((c) => (
                   <Link key={c.id} href={`/statistics/finances/commitments/${c.id}`} className="ov-li">
                     <span className="ov-li__main">
-                      <span className="ov-li__t">{c.name}</span>
+                      <span className="ov-li__t">{commitmentLabel(c.name, locale)}</span>
                       <span className="ex-subtle" style={{ fontSize: 12 }}>
                         {t.finances.types[c.type] ?? c.type}
                         {c.counterparty ? ` · ${c.counterparty}` : ""}

@@ -16,6 +16,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Drawer } from "@repo/ui/drawer";
 import Link from "next/link";
 
+import { commitmentLabel } from "@/domain/commitments";
 import { formatDay } from "@/domain/format";
 import { FAVORITE_FIELDS, type FavoriteField, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
 
@@ -248,7 +249,7 @@ export function DetailPanel({
               )
             : null}
           {s.counterAccountId ? row("→", account(s.counterAccountId)) : null}
-          {data.commitment ? row(t.commitment, data.commitment.name) : null}
+          {data.commitment ? row(t.commitment, commitmentLabel(data.commitment.name, locale)) : null}
           {/* TX-08 / TX-09: the receipt, or entering it for this operation; the reconciliation entry point */}
           {data.receipt ? row(t.receipt, <Link href={`/commerce/receipts/${data.receipt.id}`}>{t.openReceipt}</Link>) : null}
         </div>

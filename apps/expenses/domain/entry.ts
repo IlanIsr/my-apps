@@ -679,10 +679,15 @@ export function draftFromFavorite(f: FavoriteTemplate, today: IsoDate, defaultPa
  * someone else.
  */
 export function debitDateOf(
-  d: Pick<EntryDraft, "kind" | "date" | "payment" | "settlementDate">,
+  d: Pick<EntryDraft, "kind" | "date" | "payment" | "settlementDate"> & { installments?: EntryDraft["installments"] },
   cards: readonly { id: string; debitType: "immediate" | "deferred"; debitDay: number | null }[],
-): { kind: "manual" | "estimated" | "immediate" | "not_applicable"; date: IsoDate | null } {
+): { kind: "manual" | "estimated" | "immediate" | "not_applicable" | "schedule"; date: IsoDate | null; count?: number | null } {
   if (d.kind === "thirdparty") return { kind: "not_applicable", date: null };
+  // QA11-12: an instalment purchase is debited by its own schedule (first instalment, count) — never the card's ordinary debit day
+  if (d.kind === "installment") {
+    const n = Number(d.installments?.count);
+    return { kind: "schedule", date: d.installments?.first && isIsoDate(d.installments.first) ? d.installments.first : null, count: Number.isInteger(n) && n > 0 ? n : null };
+  }
   if (d.settlementDate) return { kind: "manual", date: d.settlementDate };
   if (!isIsoDate(d.date)) return { kind: "immediate", date: null };
   const card = d.payment.startsWith("card:") ? cards.find((c) => c.id === d.payment.slice(5)) : null;

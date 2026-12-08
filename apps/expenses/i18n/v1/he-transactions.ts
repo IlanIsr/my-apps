@@ -158,6 +158,8 @@ export const heTransactions = {
       switchToInstallment: "מעבר לרכישה בתשלומים",
       notes: "הערות",
       notesPlaceholder: "הוספת הערה",
+      summarySchedule: "{n, plural, one {תשלום אחד ב־{date}} other {# תשלומים החל מ־{date}}}",
+      summaryScheduleIncomplete: "לוח התשלומים טרם הושלם",
       summaryDeferred: "חיוב ≈ {date}",
       summaryImmediate: "חיוב מיידי",
       summaryNoDebit: "ללא חיוב",

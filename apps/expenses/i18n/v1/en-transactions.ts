@@ -158,6 +158,8 @@ export const enTransactions = {
       switchToInstallment: "Switch to an instalment purchase",
       notes: "Notes",
       notesPlaceholder: "Add a note",
+      summarySchedule: "{n, plural, one {# instalment on {date}} other {# instalments from {date}}}",
+      summaryScheduleIncomplete: "schedule to complete",
       summaryDeferred: "debit ≈ {date}",
       summaryImmediate: "immediate debit",
       summaryNoDebit: "no debit",

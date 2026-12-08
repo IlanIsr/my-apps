@@ -145,17 +145,20 @@ export function Alert({
   title,
   children,
   actions,
+  quiet,
   "data-testid": testId,
 }: {
   severity: keyof typeof SEVERITY_ICON;
   title?: ReactNode;
   children?: ReactNode;
   actions?: ReactNode;
+  /** A notice present from the start whose text may change as the user types: not a live region (A11Y-001 — never re-announced on each keystroke). */
+  quiet?: boolean;
   "data-testid"?: string;
 }) {
   const Icon = SEVERITY_ICON[severity];
   return (
-    <div className={`ex-alert ex-alert--${severity}`} role={severity === "danger" ? "alert" : "status"} data-testid={testId}>
+    <div className={`ex-alert ex-alert--${severity}`} role={quiet ? "note" : severity === "danger" ? "alert" : "status"} data-testid={testId}>
       <Icon className="ex-ic" aria-hidden />
       <div className="ex-alert__body">
         {title ? <div className="ex-alert__title">{title}</div> : null}

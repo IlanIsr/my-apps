@@ -47,6 +47,7 @@ import { Button, Checkbox, Chips, Combo, Field, Segmented, Select, TextInput } f
 import { Alert, Badge } from "../../_ui/feedback";
 import { CategoryIcon } from "../../_ui/icons";
 import { Amount, Sensitive, usePrivacy } from "../../_ui/privacy";
+import { PENDING_EVENT } from "../../_ui/NavigationProgress";
 import { useToast } from "../../_ui/Toast";
 import { type EntryOptions, createEntryAction, entryOptionsAction, updateEntryAction } from "../actions";
 
@@ -147,6 +148,9 @@ export interface QuickAddTexts {
   };
   advanced: {
     more: string;
+    /** QA11-12: an instalment purchase is summarised by its schedule. */
+    summarySchedule: string;
+    summaryScheduleIncomplete: string;
     /** UI-031: how the debit date was obtained. */
     debitImmediate: string;
     debitManual: string;
@@ -225,7 +229,9 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
 
   const start = useCallback(
     async (req: QuickAddRequest) => {
-      setOpen(true);
+      // A11Y-001: the dialog opens once its form exists, so its amount field takes the focus directly — opened empty while
+      // the options loaded, the dialog container itself took the focus first (TalkBack then read the whole dialog)
+      window.dispatchEvent(new CustomEvent(PENDING_EVENT, { detail: true }));
       setTried(false);
       setServerError(null);
       setAdv(false);
@@ -238,7 +244,12 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
       setD(null);
       setOpts(null);
       const r = await entryOptionsAction();
-      if (!r.ok) return setLoadError(true);
+      window.dispatchEvent(new CustomEvent(PENDING_EVENT, { detail: false }));
+      if (!r.ok) {
+        setLoadError(true);
+        setOpen(true);
+        return;
+      }
       setLoadError(false);
       const o = r.data;
       setOpts(o);
@@ -248,6 +259,7 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
       setD(base);
       setMerchantText(base.merchantId ? (o.merchants.find((m) => m.id === base.merchantId)?.name ?? "") : "");
       setDateMode(base.date === o.today ? "today" : base.date === addDays(o.today, -1) ? "yesterday" : "other");
+      setOpen(true);
     },
     [],
   );
@@ -798,7 +810,18 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
     const debit = debitDateOf(d, opts.cards);
     const debitDay = (iso: string | null) => (iso ? formatDay(iso, locale, { today: opts.today }) : "—");
     const summary = [
-      debit.kind === "not_applicable" ? t.advanced.summaryNoDebit : k === "income" ? null : debit.kind === "immediate" ? t.advanced.summaryImmediate : plural(t.advanced.summaryDeferred, { date: debitDay(debit.date) }, locale),
+      debit.kind === "not_applicable"
+        ? t.advanced.summaryNoDebit
+        : k === "income"
+          ? null
+          : debit.kind === "schedule"
+            ? // QA11-12: the instalment schedule itself, never the card's ordinary debit date
+              debit.count && debit.date
+              ? plural(t.advanced.summarySchedule, { n: debit.count, date: debitDay(debit.date) }, locale)
+              : t.advanced.summaryScheduleIncomplete
+            : debit.kind === "immediate"
+              ? t.advanced.summaryImmediate
+              : plural(t.advanced.summaryDeferred, { date: debitDay(debit.date) }, locale),
       d.fixedVariable === "fixed" ? t.advanced.fixed.toLowerCase() : t.advanced.variable.toLowerCase(),
       d.recurring || recurrence ? t.advanced.summaryRecurring : null,
     ]
@@ -1023,11 +1046,11 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
           </MenuPopover>
         </Dropdown>
       </div>
-      {favName ? <Alert severity="info">{plural(t.favoriteBanner, { name: favName }, locale) + (d.amount ? "" : ` · ${t.favoriteBannerAmount}`)}</Alert> : null}
+      {favName ? <Alert severity="info" quiet>{plural(t.favoriteBanner, { name: favName }, locale) + (d.amount ? "" : ` · ${t.favoriteBannerAmount}`)}</Alert> : null}
       {k === "loan_pay" ? null : d.liters && (k === "expense" || k === "thirdparty") ? (
         // FIN-005 / UI-043: in litres the amount is a computed result, shown read-only — never a stale typed amount
         <div className="ex-field" data-testid="fuel-amount">
-          <div className="en-amount en-amount--computed" aria-live="polite">
+          <div className="en-amount en-amount--computed">
             {fuel ? <Amount value={fuel.paid} t={c.figures} /> : <span className="ex-subtle">—</span>}
           </div>
           <span className="ex-help">{t.fromLiters}</span>

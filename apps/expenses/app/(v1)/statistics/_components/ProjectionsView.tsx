@@ -15,6 +15,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { commitmentLabel } from "@/domain/commitments";
 import type { IsoDate } from "@/domain/dates";
 import { formatDay, formatMonth, formatPercent } from "@/domain/format";
 import type { Agorot } from "@/domain/money";
@@ -185,7 +186,7 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                 <Link key={x.id} href={x.href} className="ov-li ov-li--warn">
                   <span className="ov-li__date">{day(x.dueDate)}</span>
                   <span className="ov-li__main">
-                    <span className="ov-li__t">{x.name}</span>
+                    <span className="ov-li__t">{commitmentLabel(x.name, locale)}</span>
                   </span>
                   {x.cash === null ? <span className="ex-subtle">{p.exposure.unknownCash}</span> : <Amount value={x.cash} t={figure} direction={x.cash > 0 ? "in" : undefined} />}
                 </Link>
@@ -351,7 +352,7 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                 {result.endings.map((e) => (
                   <Link key={e.id} href={`/statistics/finances/commitments/${e.id}`} className="ov-li">
                     <span className="ov-li__main">
-                      <span className="ov-li__t">{e.name}</span>
+                      <span className="ov-li__t">{commitmentLabel(e.name, locale)}</span>
                       <span className="ex-subtle" style={{ fontSize: 12 }}>
                         {p.endings.ends(day(e.endDate))}
                         {e.within ? null : ` · ${p.endings.outside}`}
@@ -394,7 +395,7 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                   {result.debt.map((d) => (
                     <tr key={d.id}>
                       <td>
-                        <Link href={`/statistics/finances/commitments/${d.id}`}>{d.name}</Link>
+                        <Link href={`/statistics/finances/commitments/${d.id}`}>{commitmentLabel(d.name, locale)}</Link>
                       </td>
                       {d.values.map((v, i) => (
                         <td key={i} className="ex-num">

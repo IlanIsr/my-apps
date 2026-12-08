@@ -10,9 +10,8 @@ import { type ReactNode, createContext, useContext, useId } from "react";
 import { Button as HeroButton } from "@repo/ui/button";
 import { CheckboxField } from "@repo/ui/checkbox-field";
 import { ChoiceCards as SharedChoiceCards, type ChoiceCardOption } from "@repo/ui/choice-cards";
-import { ComboBox } from "@repo/ui/combo-box";
+import { ComboField } from "@repo/ui/combo-box";
 import { Input } from "@repo/ui/input";
-import { ListBox } from "@repo/ui/list-box";
 import { Segmented as SharedSegmented } from "@repo/ui/segmented";
 import { SelectField } from "@repo/ui/select-field";
 import { SwitchField } from "@repo/ui/switch-field";
@@ -258,8 +257,9 @@ export function ChoiceCards<T extends string>(props: { value: T; onChange: (v: T
 }
 
 /**
- * Free text with suggestions (HeroUI ComboBox, custom values allowed):
- * controlled by its text; `onPick` fires with the chosen suggestion's key.
+ * Free text with suggestions (shared `ComboField`: custom values allowed,
+ * the chevron's room reserved in LTR and RTL — UI-021): controlled by its
+ * text; `onPick` fires with the chosen suggestion's key.
  */
 export function Combo({
   value,
@@ -280,36 +280,17 @@ export function Combo({
   const q = value.trim().toLowerCase();
   const shown = (q ? options.filter((o) => o.label.toLowerCase().includes(q)) : options).slice(0, 50);
   return (
-    <ComboBox
+    <ComboField
       aria-label={ariaLabel}
-      allowsCustomValue
-      allowsEmptyCollection
-      menuTrigger="input"
-      inputValue={value}
-      onInputChange={onChange}
-      onSelectionChange={(key) => {
-        if (key === null) return;
-        const o = options.find((x) => x.key === String(key));
-        if (o) onChange(o.label);
-        onPick?.(String(key));
-      }}
-      items={shown}
-      className="min-w-0"
-      fullWidth
-    >
-      <ComboBox.InputGroup>
-        <Input id={field?.id} className="ex-input" placeholder={placeholder} dir="auto" />
-        <ComboBox.Trigger />
-      </ComboBox.InputGroup>
-      <ComboBox.Popover>
-        <ListBox>
-          {(o: Option) => (
-            <ListBox.Item id={o.key} textValue={o.label}>
-              {o.label}
-            </ListBox.Item>
-          )}
-        </ListBox>
-      </ComboBox.Popover>
-    </ComboBox>
+      aria-describedby={field?.describedBy}
+      id={field?.id}
+      value={value}
+      onChange={onChange}
+      onPick={onPick}
+      options={shown}
+      placeholder={placeholder}
+      isInvalid={field?.invalid}
+      inputClassName={`ex-input ${field?.invalid ? "ex-input--invalid" : ""}`}
+    />
   );
 }

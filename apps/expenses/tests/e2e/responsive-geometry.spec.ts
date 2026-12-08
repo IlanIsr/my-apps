@@ -51,6 +51,9 @@ async function seed() {
   if (!m) return;
   await sql`insert into fin.stores (owner_id, merchant_id, name, name_key, kind, address) values (${o}, ${m.id}, 'QA11 Succursale centre-ville très longue', 'qa11 succursale centre-ville tres longue', 'physical', 'Rue de la Paix 1'), (${o}, ${m.id}, 'QA11 Boutique en ligne', 'qa11 boutique en ligne', 'online', null)`;
   const [c] = await sql`select id from fin.categories where owner_id = ${o} and default_key = 'groceries'`;
+  // a shopping list with long product names (UI-047)
+  const [p] = await sql`insert into fin.products (owner_id, name, name_key, unit) values (${o}, 'Lait demi-écrémé bio en bouteille de verre consignée d’un litre', 'qa11 lait demi ecreme bio long', 'unit') on conflict do nothing returning id`;
+  if (p) await sql`insert into fin.shopping_items (owner_id, product_id, quantity_milli) values (${o}, ${p.id}, 2000)`;
   for (const [d, a] of [["2026-10-02", 134630], ["2026-11-03", 25000], ["2026-11-20", 99999]] as const) {
     const [t] = await sql`insert into fin.transactions (owner_id, kind, date, amount, method, merchant_id) values (${o}, 'expense', ${d}, ${a}, 'cash', ${m.id}) returning id`;
     if (c) await sql`insert into fin.transaction_allocations (owner_id, transaction_id, category_id, amount) values (${o}, ${t!.id}, ${c.id}, ${a})`;
@@ -108,6 +111,45 @@ async function problems(page: Page): Promise<string[]> {
       const r = c.getBoundingClientRect();
       if (r.left < -1 || r.right > vw + 1) out.push(`control « ${name(c)} » outside the screen (${Math.round(r.left)}…${Math.round(r.right)})`);
     }
+    // UI-046: inside every segmented control, each label within its own option, no option over its neighbour
+    for (const seg of document.querySelectorAll(".segmented")) {
+      if (!visible(seg)) continue;
+      const opts = [...seg.querySelectorAll(":scope > button, :scope > a")] as HTMLElement[];
+      const boxes = opts.map((o) => o.getBoundingClientRect());
+      opts.forEach((o, i) => {
+        const b = boxes[i]!;
+        // the text itself (each line of glyphs), not its span's box: a nowrap text overflows a shrunk span without moving it
+        const range = document.createRange();
+        range.selectNodeContents(o);
+        for (const r of range.getClientRects()) {
+          if (r.width && (r.left < b.left - 0.5 || r.right > b.right + 0.5 || r.top < b.top - 0.5 || r.bottom > b.bottom + 0.5)) out.push(`segment « ${name(o)} »: label outside its option`);
+        }
+        for (const span of o.querySelectorAll("span")) if (span.scrollWidth > span.clientWidth + 1) out.push(`segment « ${name(o)} »: label cut`);
+        for (let j = i + 1; j < opts.length; j++) {
+          const c = boxes[j]!;
+          if (b.left < c.right - 0.5 && c.left < b.right - 0.5 && b.top < c.bottom - 0.5 && c.top < b.bottom - 0.5) out.push(`segment « ${name(o)} » overlaps « ${name(opts[j]!)} »`);
+        }
+      });
+    }
+    // UI-021: a combo field's text never under its chevron (placeholder included), on the chevron's side whatever the text
+    for (const input of document.querySelectorAll(".combo-field input")) {
+      if (!visible(input)) continue;
+      const trig = input.parentElement?.querySelector("button");
+      if (!trig) continue;
+      const ib = input.getBoundingClientRect();
+      const tb = trig.getBoundingClientRect();
+      const cs = getComputedStyle(input);
+      const start = ib.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft);
+      const end = ib.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+      const chevronLeft = tb.left + tb.width / 2 < ib.left + ib.width / 2;
+      if ((chevronLeft && start < tb.right - 0.5) || (!chevronLeft && end > tb.left + 0.5)) out.push(`combo « ${name(input)} »: text under the chevron`);
+    }
+    // UI-047: a shopping row's delete action never alone on a row below
+    for (const row of document.querySelectorAll(".sh-item")) {
+      const main = row.querySelector(".sh-item__main")?.getBoundingClientRect();
+      const del = row.querySelector(".sh-item__del")?.getBoundingClientRect();
+      if (main && del && del.top >= main.bottom - 1) out.push(`shopping row « ${name(row)} »: delete on a row of its own`);
+    }
     // merchant figures never overlap
     for (const row of document.querySelectorAll(".cm-mrow")) {
       const ms = [...row.querySelectorAll(".cm-m")].filter(visible).map((m) => m.getBoundingClientRect());
@@ -148,6 +190,18 @@ for (const [locale, theme, widths] of [
           await page.waitForTimeout(150);
           for (const p of await problems(page)) found.push(`${path} @${width}: ${p}`);
         }
+      }
+      // the quick entry dialog (its segmented choices, combos and selects), opened at each width
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: width < 720 ? 800 : 900 });
+        await page.goto("/transactions");
+        await page.waitForLoadState("networkidle");
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent("expenses:quick-add", { detail: {} })));
+        await expect(page.getByRole("dialog")).toBeVisible();
+        await expect(page.getByRole("dialog").locator("input").first()).toBeVisible();
+        await page.waitForTimeout(200);
+        for (const p of await problems(page)) found.push(`quick entry @${width}: ${p}`);
+        await page.keyboard.press("Escape");
       }
     } finally {
       await prefs("fr", "light");
