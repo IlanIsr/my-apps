@@ -2,7 +2,7 @@
  * The Expenses CLI (spec §39, DECISIONS D-024) — the same services as the
  * UI, nothing privileged:
  *
- * - explicit environment (`--env preprod|e2e|test|prod`, checked against
+ * - explicit environment (`--env preprod|e2e|test|real|prod`, checked against
  *   the database endpoint) and owner (`--owner <Clerk user id>`);
  * - read-only by default: a command that changes data only describes what
  *   it would do, unless `--apply` is given;

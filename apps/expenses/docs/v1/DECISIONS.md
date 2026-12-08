@@ -488,6 +488,17 @@ The user's targeted Android campaign on Preview `8d0b3c4` validated QA11-08, QA1
 - **Clarification of D-034.** « Synthetic data only » on `preprod` is exact for the V1 schema `fin`. The legacy `public` tables of `preprod` also hold a few rows dating from before V1 that are copies of production rows; they are outside the V1 model, not shown by the V1 interface, and left untouched.
 - **Still deferred or open:** A11Y-001 / P7-09 (Trello https://trello.com/c/nFx87loU); Safari iOS and VoiceOver unverified; DEC-25 open — it does not block the inventory and must be verified before the cutover; `AI_PHOTO_ENABLED` is not enabled on the Preview without approval.
 
+### D-036 Phase 12.2 / 12.3: rehearsals passed, dedicated branch prepared; one-time migration (user decisions, 2026-12-08)
+
+- **Authorised by the user:** the local manifest and R1; a temporary Neon child branch of the backup for R2, deleted afterwards (the backup branch never modified); then, R1 and R2 having passed, the dedicated `v1-real` branch with the approved migrations `0012`–`0031`. Not authorised yet: reconstructing or inserting any financial record, importing statements, any production change.
+- **One-time migration.** The rehearsals and the preproduction reconstruction only validate the single production migration: no generic framework, no synchronisation, no interface; the simplest tooling that keeps integrity, repeatability, duplicate prevention, auditability and rollback safety (`scripts/legacy-migration/`, outside the runtime, deleted after the validated cutover).
+- **Consultation is local only.** No Vercel Preview holds real data; no Preview variable changed; `preprod` (legacy rows, synthetic V1 data, nine archived PDFs) stays intact — verified after the step.
+- **Results (RESTORE.md §2–3).** R1: the encrypted dump restores into an in-memory Postgres, 20 / 20 checks, repeatable. R2a: the Neon backup branch is an exact copy of production. R2b: the encrypted dump was actually restored into Neon on the disposable branch and verified — a branch clone alone is not counted as that proof. `v1-real`: legacy data identical to production, journal 32 / 32, V1 schema identical to accepted `preprod`'s and empty. Sources unchanged.
+- **Found and recorded:** the dump keeps timestamps at millisecond precision (technical columns only; the destination is built from the Neon branch, which keeps full precision); `v1-real` has its own database credential.
+- **Owner mapping (RESTORE.md §3a):** explicit and per environment; the source owner is never rewritten; identity at the cutover.
+- **Financial decisions are the user's and are not assumed:** accounts and cards, the Cibus account, declared balances, instalment reconstruction, budget effective periods, cash envelopes and allocations, statement coverage, missing income, other historical sources. The two original statements are neither modified nor imported.
+- **Phase 13 prerequisites recorded (CUTOVER.md):** build-time migrations to separate from production builds (proposal, not implemented), maintenance mode, credential rotation (plan in the protected folder, needs approval), the cutover dump format, DEC-25.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |

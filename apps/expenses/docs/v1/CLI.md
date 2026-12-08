@@ -3,10 +3,10 @@
 The CLI runs the **same services** as the app (validation, locks, audit, owner isolation, closing invalidation). It never bypasses a rule and embeds no AI assistant.
 
 ```
-pnpm --filter expenses cli <command> --env <preprod|e2e|test|prod> --owner <Clerk user id> [--json] [--apply]
+pnpm --filter expenses cli <command> --env <preprod|e2e|test|real|prod> --owner <Clerk user id> [--json] [--apply]
 ```
 
-- `--env` is mandatory. The database URL of that environment (`scripts/cli-targets.json`: `DATABASE_URL` from `apps/expenses/.env` for preprod, `.env.e2e.local`, `.env.test.local`, `EXPENSES_PROD_DATABASE_URL`) is refused unless its Neon endpoint is the environment's. Production also needs `--confirm-prod`.
+- `--env` is mandatory. The database URL of that environment (`scripts/cli-targets.json`: `DATABASE_URL` from `apps/expenses/.env` for preprod, `.env.e2e.local`, `.env.test.local`, `EXPENSES_PROD_DATABASE_URL`; `real` = the Phase 12 real-data branch, `EXPENSES_REAL_DATABASE_URL`, kept only in the protected folder) is refused unless its Neon endpoint is the environment's. Production also needs `--confirm-prod`.
 - `--owner` is mandatory: every command reads and writes that owner's data only.
 - **Read-only by default**: a command that changes data only says what it would do; add `--apply` to do it.
 - `--json` prints one JSON object per command on stdout. By default the output contains no amount, no email address and no credential; files are written only where `--out` / `--plan` say.

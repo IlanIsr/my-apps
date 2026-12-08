@@ -31,7 +31,7 @@ async function main(): Promise<number> {
   const env = typeof flags.env === "string" ? flags.env : null;
   const targets = JSON.parse(readFileSync(`${root}/scripts/cli-targets.json`, "utf8")) as Record<string, Target | string>;
   const target = env ? targets[env] : undefined;
-  if (!env || !target || typeof target === "string") throw new CliError("missing or unknown --env (preprod, e2e, test, prod)");
+  if (!env || !target || typeof target === "string") throw new CliError("missing or unknown --env (preprod, e2e, test, real, prod)");
   if (env === "prod" && flags["confirm-prod"] !== true) throw new CliError("production needs --confirm-prod");
   if (target.envFile && existsSync(`${root}/${target.envFile}`) && !process.env[target.urlVar]) process.loadEnvFile(`${root}/${target.envFile}`);
   const url = process.env[target.urlVar];

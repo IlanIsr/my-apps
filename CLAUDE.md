@@ -179,7 +179,7 @@ Neon project **`translation`** (id `long-hill-81870617`, Frankfurt, personal Neo
 
 ### expenses V1 — CLI (branch `expenses-v1`, not in production yet)
 
-`pnpm --filter expenses cli <command> --env preprod|e2e|test|prod --owner <Clerk user id> [--json] [--apply]` — the V1 services from the terminal (closing preview / ack / review / confirm with stale-plan protection, revalidation, reports, exports). Read-only unless `--apply`; the database must be the `--env` one (Neon endpoint checked, `apps/expenses/scripts/cli-targets.json`); production also needs `--confirm-prod`; audit origin `script` (`claude_cli` with `--claude`); no amount or address in its output by default — amounts only when explicitly asked with `--amounts --json` (`month`, `register`, `status`, `quality`, closing preview / dry-run impact), each such output audited without its figures; errors go to stderr as codes. Details: `apps/expenses/docs/v1/CLI.md`.
+`pnpm --filter expenses cli <command> --env preprod|e2e|test|real|prod --owner <Clerk user id> [--json] [--apply]` — the V1 services from the terminal (closing preview / ack / review / confirm with stale-plan protection, revalidation, reports, exports). Read-only unless `--apply`; the database must be the `--env` one (Neon endpoint checked, `apps/expenses/scripts/cli-targets.json`); production also needs `--confirm-prod`; audit origin `script` (`claude_cli` with `--claude`); no amount or address in its output by default — amounts only when explicitly asked with `--amounts --json` (`month`, `register`, `status`, `quality`, closing preview / dry-run impact), each such output audited without its figures; errors go to stderr as codes. Details: `apps/expenses/docs/v1/CLI.md`.
 
 ### landing → Vercel (`myappshub.dev`)
 

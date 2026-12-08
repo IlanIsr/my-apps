@@ -21,7 +21,7 @@ The continuation point for every session; update it at the end of each work bloc
 | 9: Financial projections | ✅ approved (2026-12-04), with the D-023 clarifications |
 | 10: Closing, reports, delivery, CLI, exports | ✅ accepted: infrastructure checks passed on the Preview (user, 2026-12-07); final corrections D-027 (FIN-001/002/003) done |
 | 11: Integration, UI quality, final audit | ✅ approved by the user (2026-12-08, D-034); acceptance baseline `bab4979` |
-| 12: Historical data reintegration (preprod) | 🚧 authorised 2026-12-08 (D-035); 12.1 read-only inventory done; plan in RESTORE.md waits for the user's approval — no sensitive write before it |
+| 12: Historical data reintegration (preprod) | 🚧 12.1 inventory, 12.2 rehearsals and 12.3 destination done (2026-12-08, D-035 / D-036); no financial record reconstructed — the mapping decisions and the reintegration wait for the user |
 | 13: Production cutover | ⬜ needs its own explicit approval |
 
 ## Phase 0: audit and preparation (done)
@@ -350,11 +350,14 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 
 **12.1 inventory (read-only, done 2026-12-08).** Tag `expenses-v1-phase11-accepted` → `bab4979` pushed. The 2026-12-01 encrypted dump is readable, complete and identical to production as of today (counts and content digests); production unchanged since; the Neon backup branch exists, not read yet. Environments, sources, the proposed rehearsal (local PGlite for the dump, a temporary child branch for the Neon backup), the destination (a new branch from the backup, never `preprod`), the mapping principles, the tool, the verification matrix and the rollback are in RESTORE.md. The repository being public, the detailed inventory (real counts) is only in `~/expenses-backups/phase12/`.
 
-**Not done, waiting for approval:** manifest, rehearsal R1 / R2, destination branch, decisions file, reintegration tool, any write of real data.
+**12.2 rehearsals and 12.3 destination (done 2026-12-08, D-036).** Manifest written; R1 (encrypted dump → in-memory PGlite) 20 / 20, repeatable; R2a (Neon backup branch, through a temporary child) exact copy of production; R2b (encrypted dump actually restored into Neon on that disposable branch) verified; temporary branch deleted. `v1-real` (`br-odd-butterfly-b91mejik`, endpoint `ep-green-surf-b97yg8zg`, target `real`) created from the backup branch with its own credential; migrations `0012`–`0031` applied in one transaction; V1 schema identical to accepted `preprod`'s and empty; legacy rows identical to production. Sources (dump, backup branch, production) and `preprod` (nine PDFs, digest of D-034) unchanged. Owner mapping, statement preservation procedure, rollback and restart: RESTORE.md. Phase 13 prerequisites (build-time migrations, maintenance mode, credentials, dump format): CUTOVER.md. Temporary tooling: `scripts/legacy-migration/` (deleted after the cutover). Checks: lint, types, unit + PGlite 735 / 735.
+
+**Not done, by instruction:** any reconstruction of financial records in the V1 schema, any statement import, any production or Preview change. Detailed results (with fingerprints) and the security review are only in `~/expenses-backups/phase12/`.
 
 ## Open items for the user
 
-- Phase 12: approve (or amend) the plan of RESTORE.md and answer the questions of the preparation report (review access, original statement files, accounts and card, instalment lines, budgets and envelopes).
+- Phase 12: the financial decisions (accounts and cards, Cibus, balances, instalments, budget periods, envelopes, statement coverage, income, other sources) and the confirmation of the two original statements — then the mapping and the reintegration plan for approval.
+- Security: decide on the credential rotation plan (protected folder; CUTOVER.md P13-3).
 - Not passed, non-blocking: DEC-25 (an Android camera check: permission denial, a real scan, cancellation, nothing stored; enabling photo reading on the Preview is the user's decision); A11Y-001 / P7-09 (Trello https://trello.com/c/nFx87loU); Safari iOS / VoiceOver (no device).
 
 ## Commands
