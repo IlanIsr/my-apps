@@ -307,7 +307,7 @@ The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own v
 
 **Findings corrected (D-027):** FIN-001 closing status wording (statement applicability, reconciliation and validation apart), FIN-002 potential savings amount vs rate, FIN-003 unknown negative periods (and the engine's stale balance after an uncomputable month); with them PDF-001 / PDF-002 / PDF-004. Version 1 of the acceptance month stays archived as it was.
 
-## Phase 11 — integration, UI quality, final audit (2026-12-07, awaiting approval)
+## Phase 11 — integration, UI quality, final audit (2026-12-07; final acceptance corrections D-031 2026-12-08, awaiting approval)
 
 **Done:** D-027 (FIN-001/002/003, PDF-001/002/004); shared @repo/ui primitives (D-028) and every app's wrappers on them; UI-001…UI-014 (UI-008 withdrawn); I18N-001; PDF-003 high-volume test; D-029: pending statement lines (list + side-by-side resolution), modification history, data centre, analysis / product / price exports, saved product and receipt views, category merge moving every reference, receipt entered from an operation, origin banner, merchant filters and sorts, product « my purchases », shopping item → product, next card debit, error / not-found states per module, mobile save bar following the keyboard (`visualViewport`).
 
@@ -323,11 +323,11 @@ The 54 passes are the 45 desktop + 9 mobile journeys, each run once in its own v
 
 **Fixed and verified (each reproduced by a failing test first):** security QA11-01 (history typed at any depth, nothing raw), QA11-10 (merge fingerprint: not a credential, no longer audited / shown / exported; JSON export allowlist), QA11-11; financial FIN-005, QA11-02, QA11-03, QA11-07 (migration 0031), QA11-04, FIN-004, FIN-006; the report-delivery race found by the intermittent Neon test; shared UI UI-015/021/024/029 and the new `SegmentedLinks`, `MenuPopover`, modal `xl`, `ModalActions.cancel`; quick entry UI-019/022/023/025/026/027/028/030/031/032/033/034/035/036/037/042/043; navigation UI-010/016/017/018/020, QA11-05, QA11-06; responsive UI-039/040/041/044 and every defect the new geometry audit found (receipt editor on a phone); i18n I18N-001/002, QA11-08, QA11-09. Not reproduced (kept as is): FIN-004's double count, UI-038's missing preview; UI-026's cause found (empty name silently skipped). Details: DECISIONS D-031, TRACEABILITY « Phase 11 final acceptance ».
 
-**Validation (final commit, see the report):** RESULTS_PLACEHOLDER
+**Validation (final commit, see the report):** code commit `ddcff62` (the final commit adds only this documentation) — unit + PGlite 732 / 732 (74 files); real Neon `test` branch 17 / 17 on `f6bf591` (server code unchanged since), the delivery-concurrency test re-run 3 / 3; `pnpm lint` and `pnpm check-types` 11 / 11; `next build` of the seven apps, 0 warning, PDF trace check passed; Playwright full suite 180 = 93 passed, 87 skipped (79 journeys written for one viewport skip themselves in the other project; 8 opt-in screenshot tests need `VISUAL_DIR`), 0 failed, 0 retried; new geometry audit (25 screens, 320–1440 px, FR / HE / dark) 0 problem. The after-screenshots (synthetic data) revealed the invisible privacy mask, fixed before this run. Vercel build warning of `15e466c`: drizzle-kit's websocket notice for the Neon driver, informational (D-031).
 
 ## Open items for the user
 
-- Approve Phase 11 (final report, manual checklist).
+- Targeted re-check of the D-031 corrections (Android checklist in the final report), then approve Phase 11.
 - Phase 12 only after explicit approval.
 
 ## Commands
