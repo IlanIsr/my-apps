@@ -240,6 +240,18 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .en-grid, .ex-app .en-adv { align-items: start; }
 .ex-app .en-readonly { display: flex; align-items: center; background: var(--surface-sunken); color: var(--ink-muted); }
 @media (max-width: 719px) { .ex-app .en-pair { grid-template-columns: minmax(0, 1fr); } }
+/* UI-049 — the collapsed « more options » summary wraps inside the dialog (never a horizontal scroll); on a phone it goes below its heading. */
+.ex-app .en-more { height: auto; min-height: var(--control-sm); max-width: 100%; white-space: normal; flex-wrap: wrap; justify-content: flex-start; text-align: start; column-gap: 6px; row-gap: 2px; padding-block: 4px; }
+.ex-app .en-more__summary { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 719px) {
+  .ex-app .en-more { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .ex-app .en-more__sep { display: none; }
+  .ex-app .en-more__summary { grid-column: 2; }
+}
+/* UI-049 — the « what this operation changes » heading: its title wraps, its direction badge keeps whole words and goes to the next line when there is no room (it was squeezed to one letter per line at 320 px). */
+.ex-app .en-eff__h { height: auto; min-height: var(--control-md); white-space: normal; flex-wrap: wrap; justify-content: flex-start; row-gap: 4px; }
+.ex-app .en-eff__h b { flex: 1 1 auto; min-width: 0; }
+.ex-app .en-eff__h .ex-badge { overflow-wrap: normal; }
 
 /* UI-025 — confirmation toast: its own class (strict privacy hides value tooltips, never a confirmation), readable size, room for one action. */
 .ex-toast { background: var(--surface-inverse); color: var(--on-inverse); border-radius: var(--radius-sm); box-shadow: var(--shadow-2); display: inline-flex; align-items: center; gap: 12px; max-width: min(36rem, 100%); padding: 10px 14px; font-size: 14px; line-height: 20px; }

@@ -830,9 +830,17 @@ export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
     return (
       <>
         <div className="cm-wide">
-          <Button variant="ghost" size="sm" icon={<ChevronDown className={`${ic} ${adv ? "" : "ov-closed"}`} />} onClick={() => setAdv(!adv)}>
-            {t.advanced.more}
-            {adv ? null : <span className="ex-subtle"> · {summary}</span>}
+          {/* UI-049: the collapsed summary wraps inside the dialog (below the heading on a phone), never widens it */}
+          <Button variant="ghost" size="sm" className="en-more" icon={<ChevronDown className={`${ic} ${adv ? "" : "ov-closed"}`} />} onClick={() => setAdv(!adv)}>
+            <span className="en-more__label">{t.advanced.more}</span>
+            {adv ? null : (
+              <>
+                <span className="en-more__sep ex-subtle">·</span>
+                <span className="en-more__summary ex-subtle" data-testid="advanced-summary">
+                  {summary}
+                </span>
+              </>
+            )}
           </Button>
         </div>
         {adv ? (

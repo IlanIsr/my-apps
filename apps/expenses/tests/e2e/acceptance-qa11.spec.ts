@@ -236,6 +236,105 @@ test.describe("mobile", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   });
 
+  test("UI-049 — the collapsed « more options » summary wraps inside the entry dialog (below its heading on a phone), never a horizontal scroll: every operation type, FR / EN / HE", async ({ page }) => {
+    test.setTimeout(420_000);
+    const o = owner();
+    // the QA11-12 synthetic bank and deferred card (E2E naming: P11 …)
+    let [bank] = await sql`select id from fin.accounts where owner_id = ${o} and name = 'P11 Banque'`;
+    bank ??= (await sql`insert into fin.accounts (owner_id, name, type) values (${o}, 'P11 Banque', 'bank') returning id`)[0];
+    let [card] = await sql`select id from fin.cards where owner_id = ${o} and name = 'P11 Visa'`;
+    if (!card) {
+      card = (await sql`insert into fin.cards (owner_id, account_id, name, last4) values (${o}, ${bank!.id}, 'P11 Visa', '4242') returning id`)[0];
+      await sql`insert into fin.card_config_versions (owner_id, card_id, effective_month, debit_type, debit_day) values (${o}, ${card!.id}, '2020-01', 'deferred', 10)`;
+    }
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+    const first = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date(Date.now() + 86400000));
+    const empty = { amount: "", date: today, categoryId: null, merchantId: null, storeId: null, payment: "cash", accountId: null, toAccountId: null, settlementDate: null, liters: null, lines: null, split: null, fixedVariable: null, recurring: false, note: "", linkedTo: null, expected: false, commitmentId: null, counterparty: "", components: null, installments: null, envelopeId: null };
+    // the folded types, each with its longest summary (schedule / deferred debit / no debit, nature, recurring)
+    const folded: [string, Record<string, unknown>][] = [
+      ["installment", { amount: "1200", payment: `card:${card!.id}`, installments: { count: "12", first, fees: "" }, fixedVariable: "variable" }],
+      ["expense", { amount: "35", payment: `card:${card!.id}`, fixedVariable: "fixed", recurring: true }],
+      ["income", { amount: "9000", accountId: bank!.id, fixedVariable: "fixed", recurring: true }],
+      ["thirdparty", { amount: "80", counterparty: "P11 Famille", fixedVariable: "variable" }],
+    ];
+    const others = ["transfer", "refund", "reimbursement", "loan_in", "loan_pay", "debt_in", "debt_pay", "lent", "recv_pay", "adjust"];
+    const found: string[] = [];
+    const summaries: Record<string, string> = {};
+    for (const locale of ["fr", "en", "he"] as const) {
+      await prefs({ locale });
+      await page.setViewportSize({ width: 412, height: 915 });
+      await page.goto("/transactions");
+      for (const [kind, patch] of [...folded, ...others.map((x) => [x, {}] as [string, Record<string, unknown>])]) {
+        const isFolded = folded.some(([f]) => f === kind);
+        await page.setViewportSize({ width: 412, height: 915 });
+        await page.evaluate((detail) => window.dispatchEvent(new CustomEvent("expenses:quick-add", { detail })), { kind, draft: { ...empty, kind, ...patch } });
+        const d = page.getByRole("dialog");
+        await expect(d.locator("input").first()).toBeVisible();
+        if (isFolded) {
+          await expect(d.getByTestId("advanced-summary")).toBeVisible();
+          summaries[`${locale} ${kind}`] = (await d.getByTestId("advanced-summary").innerText()).trim();
+        }
+        for (const width of [320, 360, 412, 1024]) {
+          await page.setViewportSize({ width, height: width < 720 ? 800 : 900 });
+          await page.waitForTimeout(150);
+          const problems = await page.evaluate(() => {
+            const out: string[] = [];
+            const dlg = document.querySelector("[role=dialog]")!;
+            // nothing inside the dialog scrolls horizontally
+            for (const e of [dlg, ...dlg.querySelectorAll("*")]) {
+              const s = getComputedStyle(e);
+              if ((s.overflowX === "auto" || s.overflowX === "scroll") && e.scrollWidth > e.clientWidth + 1) out.push(`« ${e.className.toString().slice(0, 40)} » scrolls horizontally by ${e.scrollWidth - e.clientWidth}px`);
+            }
+            const db = dlg.getBoundingClientRect();
+            if (db.left < -0.5 || db.right > window.innerWidth + 0.5) out.push("dialog outside the screen");
+            const btn = dlg.querySelector(".en-more");
+            const sum = dlg.querySelector("[data-testid=advanced-summary]");
+            if (btn && sum) {
+              const bb = btn.getBoundingClientRect();
+              if (bb.left < db.left - 0.5 || bb.right > db.right + 0.5) out.push("« more options » outside the dialog");
+              // the text itself (each line of glyphs) inside its button
+              const range = document.createRange();
+              range.selectNodeContents(btn);
+              for (const r of range.getClientRects()) if (r.width && (r.left < bb.left - 0.5 || r.right > bb.right + 0.5)) out.push("summary text outside its button");
+              const label = btn.querySelector(".en-more__label")!.getBoundingClientRect();
+              const sb = sum.getBoundingClientRect();
+              // on a phone, below the heading, starting where the heading starts
+              const rtl = document.documentElement.dir === "rtl";
+              if (window.innerWidth < 720 && (sb.top < label.bottom - 1 || Math.abs(rtl ? sb.right - label.right : sb.left - label.left) > 1)) out.push("summary not below its heading");
+            }
+            // the other folded heading of the dialog (« what this operation changes » + its direction badge): text inside, badge on one line, never over the title
+            const eh = dlg.querySelector(".en-eff__h");
+            const badge = eh?.querySelector(".ex-badge");
+            const title = eh?.querySelector("b");
+            if (eh && badge && title) {
+              const hb = eh.getBoundingClientRect();
+              const all = document.createRange();
+              all.selectNodeContents(eh);
+              for (const r of all.getClientRects()) if (r.width && (r.left < hb.left - 0.5 || r.right > hb.right + 0.5 || r.top < hb.top - 0.5 || r.bottom > hb.bottom + 0.5)) out.push("effects heading text outside its button");
+              const br = document.createRange();
+              br.selectNodeContents(badge);
+              if (new Set([...br.getClientRects()].filter((r) => r.width).map((r) => Math.round(r.top))).size > 1) out.push("effects badge on several lines");
+              const a = badge.getBoundingClientRect();
+              const b = title.getBoundingClientRect();
+              if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) out.push("effects badge over its title");
+            }
+            return out;
+          });
+          for (const p of problems) found.push(`${locale} ${kind} @${width}: ${p}`);
+        }
+        await page.keyboard.press("Escape");
+        await expect(d).toHaveCount(0);
+      }
+    }
+    // each summary really is the long one of its type, in its language (QA11-12 wording kept)
+    expect(summaries["fr installment"]).toMatch(/^12 échéances à partir du .+, variable$/);
+    expect(summaries["en installment"]).toMatch(/^12 instalments from .+, variable$/);
+    expect(summaries["he installment"]).toMatch(/^12 תשלומים החל מ־.+, /);
+    expect(summaries["fr expense"]).toMatch(/^débit ≈ .+, fixe, récurrente$/);
+    expect(summaries["fr thirdparty"]).toBe("aucun débit, variable");
+    expect(found).toEqual([]);
+  });
+
   test("UI-023 — the other operations menu uses the screen's width, scrolls inside, never widens the page", async ({ page }) => {
     await page.goto("/transactions");
     await page.getByRole("button", { name: "Ajouter" }).last().click();

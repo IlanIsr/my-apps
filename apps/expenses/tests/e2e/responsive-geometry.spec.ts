@@ -150,6 +150,13 @@ async function problems(page: Page): Promise<string[]> {
       const del = row.querySelector(".sh-item__del")?.getBoundingClientRect();
       if (main && del && del.top >= main.bottom - 1) out.push(`shopping row « ${name(row)} »: delete on a row of its own`);
     }
+    // UI-049: nothing inside an open dialog scrolls horizontally (its scrolling body exempts its controls from the check above)
+    for (const dlg of document.querySelectorAll("[role=dialog]")) {
+      for (const e of [dlg, ...dlg.querySelectorAll("*")]) {
+        const s = getComputedStyle(e);
+        if ((s.overflowX === "auto" || s.overflowX === "scroll") && e.scrollWidth > e.clientWidth + 1) out.push(`dialog « ${name(e)} » scrolls horizontally by ${e.scrollWidth - e.clientWidth}px`);
+      }
+    }
     // merchant figures never overlap
     for (const row of document.querySelectorAll(".cm-mrow")) {
       const ms = [...row.querySelectorAll(".cm-m")].filter(visible).map((m) => m.getBoundingClientRect());
