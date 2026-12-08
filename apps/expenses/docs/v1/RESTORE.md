@@ -2,7 +2,7 @@
 
 This repository is **public**. This file holds procedures, safeguards and pass / fail results only — never a profile of the real dataset (no counts by month, merchant, category or method, no amounts, no owner id). Detailed inventories and reconciliation reports with real figures live in the protected folder `~/expenses-backups/` (D-008), outside Git.
 
-Status (2026-12-08): **12.1 inventory, 12.2 rehearsals, 12.3 destination and the 12.4 mapping with its dry run are done.** The dry run rebuilt everything in an in-memory database through the application's own services and passed its 21 checks. **Nothing has been written to `v1-real`: the actual reconstruction waits for the user's approval of the dry-run report and of the decision register** (both in the protected folder).
+Status (2026-12-08): **12.1 inventory, 12.2 rehearsals, 12.3 destination and the 12.4 mapping with its dry run are done.** The dry run rebuilt everything in an in-memory database through the application's own services and passed its 21 checks. **Nothing has been written to `v1-real`. The reconstruction is not approved: the user reviews the dry-run report and the 48 decisions independently before authorising anything** (both documents are in the protected folder and are preserved as generated).
 
 This is a one-time migration (D-036): the rehearsals and the preproduction reconstruction only validate the single production migration. The tooling is `scripts/legacy-migration/` — temporary, outside the application's runtime, deleted after the validated cutover. No migration framework, no synchronisation, no interface.
 
@@ -113,6 +113,8 @@ Part of the temporary `scripts/legacy-migration/` (no framework, no interface, r
 - `reconstruct.ts` — the reconstruction itself, in dependency order, through the application's services (validation, triggers, audit origin `restore`; statement imports keep origin `import`). Two narrow direct writes only, both audited and on columns meant for the restore: the legacy import key and the legacy import rules.
 - `dry-run.ts` — runs it twice in an in-memory PGlite holding the real V1 schema, reads the result back and verifies it; no Neon database is opened.
 - `report.ts`, `register.ts` — the private report and the decision register.
+
+**Fixed reference date.** Every rule that depends on a date (expected or confirmed settlements, the month the envelopes start, statement requirements) uses the migration reference date of the private configuration — the date of the dry run under review — never the system clock. Proved by re-running the reconstruction with the process clock shifted by 45 and by 400 days: the result digest is the preserved dry run's (`dry-run.ts --verify`, which writes nothing).
 
 Idempotency and duplicate prevention: the destination must be empty for the owner; receipts carry their legacy id as client key; each legacy transaction maps to exactly one V1 operation (checked); a statement line can be matched once. The apply step (not written yet) will run the same code on `v1-real` behind the existing guards and must reproduce the approved result digest.
 

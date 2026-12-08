@@ -5,7 +5,11 @@
  * destination ledger and the result digest go to the protected folder; the
  * terminal shows the checks only (no amount, no name).
  *
- *   node --conditions=react-server --import tsx scripts/legacy-migration/dry-run.ts [--today YYYY-MM-DD] [--installment-obligations attach|omit]
+ * Every date-dependent rule uses the fixed migration reference date of the private configuration, never the
+ * system clock. `--verify <result.json>` runs the reconstruction and only compares its result digest with a
+ * preserved dry run (nothing is written).
+ *
+ *   node --conditions=react-server --import tsx scripts/legacy-migration/dry-run.ts [--installment-obligations attach|omit] [--verify <result.json>]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
@@ -40,6 +44,13 @@ const second = await once();
 const checks = [...first.report.checks, { name: "deux exécutions indépendantes donnent le même résultat (déterministe)", ok: first.digest === second.digest, detail: "" }];
 for (const c of checks) console.log(`${c.ok ? "pass" : "FAIL"}  ${c.name}`);
 
+const verify = args.includes("--verify") ? args[args.indexOf("--verify") + 1] : null;
+if (verify) {
+  const preserved = JSON.parse(readFileSync(verify, "utf8")) as { digest: string; obligations: string; today: string };
+  const same = preserved.digest === first.digest && preserved.obligations === obligations && preserved.today === today;
+  console.log(`\n${same ? "pass" : "FAIL"}  same result digest as the preserved dry run (reference date ${today}; system date ${new Date().toISOString().slice(0, 10)})`);
+  process.exit(same && checks.every((c) => c.ok) ? 0 : 1);
+}
 const dir = `${PROTECTED_DIR}/phase12/dry-run-${new Date().toISOString().replace(/[:.]/g, "-")}`;
 mkdirSync(dir, { recursive: true, mode: 0o700 });
 const put = (name: string, text: string) => writeFileSync(`${dir}/${name}`, text, { mode: 0o600, flag: "wx" });

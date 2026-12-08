@@ -9,10 +9,9 @@
  * database. Private results (with amounts) go to the protected folder only;
  * the terminal shows counts and pass / fail.
  *
- *   node --conditions=react-server --import tsx scripts/legacy-migration/dry-run.ts [--today YYYY-MM-DD]
+ *   node --conditions=react-server --import tsx scripts/legacy-migration/dry-run.ts
  */
 import { readFileSync } from "node:fs";
-import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { PGlite } from "@electric-sql/pglite";
@@ -22,7 +21,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 
 import * as fin from "@/db/fin";
 import * as legacySchema from "@/db/schema";
-import { financialToday } from "@/domain/dates";
+import { isIsoDate } from "@/domain/dates";
 import { buildEntry, emptyDraft, type EntryDraft } from "@/domain/entry";
 import { toShekelsString } from "@/domain/money";
 import { createAccount, createCard } from "@/server/accounts";
@@ -60,16 +59,18 @@ export interface Ledger {
   issues: { id: string; severity: "info" | "decision" | "check"; subject: string; detail: string }[];
 }
 
-const args = process.argv.slice(2);
-const flag = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-export const today = flag("--today") ?? financialToday();
-
 /**
  * The user's decisions and every private value (account and card identities, the names the records get,
  * the statement files and the wording of their columns and lines) live in the protected folder, never in
  * this public repository: `~/expenses-backups/phase12/migration-config.json`.
  */
 export interface MigrationConfig {
+  /**
+   * The migration reference date: « today » for every rule that depends on a date (expected / confirmed
+   * settlements, the month the envelopes start, statement requirements). Fixed with the approved dry run, so
+   * the day the reconstruction is executed can never change a historical financial decision.
+   */
+  referenceDate: string;
   accounts: { bank: { name: string; institution: string }; cash: { name: string }; cibus: { name: string } };
   card: { name: string; last4: string; debitDay: number };
   envelopeNames: Record<string, string>;
@@ -83,6 +84,9 @@ export interface MigrationConfig {
   privateNotes?: Record<string, string>;
 }
 export const CONFIG = JSON.parse(readFileSync(`${PROTECTED_DIR}/phase12/migration-config.json`, "utf8")) as MigrationConfig;
+if (!isIsoDate(CONFIG.referenceDate)) throw new Error("the migration reference date is missing from the private configuration");
+/** Never the system clock: the reference date of the private configuration. */
+export const today = CONFIG.referenceDate;
 
 export async function openDryRunDb() {
   const client = new PGlite();
@@ -147,7 +151,7 @@ export async function reconstructLegacy(db: FinDb, ctx: Ctx, t: ReturnType<typeo
   for (const c of t.categories.filter((c) => c.cash_envelope || obligationCats.has(c.id))) {
     const name = CONFIG.envelopeNames[c.key!];
     if (!name) throw new Error("an envelope category has no configured name");
-    const e = await createEnvelope(db, ctx, { name, allocation: 0, categoryIds: c.cash_envelope ? [cat(c.id)!] : [], effectiveFrom: { mode: "custom", month: flag("--envelopes-from") ?? month(today) } }, today);
+    const e = await createEnvelope(db, ctx, { name, allocation: 0, categoryIds: c.cash_envelope ? [cat(c.id)!] : [], effectiveFrom: { mode: "custom", month: month(today) } }, today);
     envelopeByCat.set(c.id, e.id);
     put("categories.cash_envelope", c.id, { table: "fin.envelopes", id: e.id, note: c.cash_envelope ? "cash category" : "obligations only, no category membership" });
   }

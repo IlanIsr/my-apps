@@ -21,7 +21,7 @@ The continuation point for every session; update it at the end of each work bloc
 | 9: Financial projections | ✅ approved (2026-12-04), with the D-023 clarifications |
 | 10: Closing, reports, delivery, CLI, exports | ✅ accepted: infrastructure checks passed on the Preview (user, 2026-12-07); final corrections D-027 (FIN-001/002/003) done |
 | 11: Integration, UI quality, final audit | ✅ approved by the user (2026-12-08, D-034); acceptance baseline `bab4979` |
-| 12: Historical data reintegration (preprod) | 🚧 12.1 – 12.3 done; 12.4 mapping and dry run done (2026-12-08, D-037): 21 / 21 checks in memory, nothing written to `v1-real` — the actual reconstruction waits for the user's approval of the private dry-run report and decision register |
+| 12: Historical data reintegration (preprod) | 🚧 12.1 – 12.4 done; the dry run (21 / 21 checks, nothing written to `v1-real`) is under the user's independent review — **reconstruction not approved, 12.5 not started** (D-038) |
 | 13: Production cutover | ⬜ needs its own explicit approval |
 
 ## Phase 0: audit and preparation (done)
@@ -354,12 +354,15 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 
 **12.4 mapping and dry run (done 2026-12-08, D-037).** The user's financial decisions are recorded (D-037); the two statements are identified and kept as encrypted copies; `reconstruct.ts` rebuilds the legacy data through the application's services and imports both statements through the V1 import workflow; `dry-run.ts` ran it twice in an in-memory PGlite: 21 / 21 checks, same result digest. Private deliverables in `~/expenses-backups/phase12/dry-run-…/`: `rapport.md` (counts, mapping, monthly / category / merchant totals, instalments, statement matching, obligations, missing information, expected differences, Cibus), `registre-decisions.md` (48 decisions), `ledger.json`. Checks of the repository: lint, types, unit + PGlite.
 
-**Not done, by instruction:** any reconstruction of financial records in `v1-real`, any statement import there, any production or Preview change. Detailed results (with fingerprints) and the security review are only in `~/expenses-backups/phase12/`.
+**After the dry run (D-038, 2026-12-08).** The reconstruction is not approved: the user reviews the report and the 48 decisions; the generated files are preserved (their SHA-256 are recorded next to them). The migration reference date is fixed in the private configuration and the result no longer depends on the execution date (`dry-run.ts --verify` with a shifted clock: same digest). Credential rotation is decided for before Phase 13: plan in the protected folder (CUTOVER.md P13-3), not executed. Cibus allowances: Trello https://trello.com/c/EvjGQmDv (backlog, non-blocking).
+
+**Not done, by instruction:** any reconstruction of financial records in `v1-real`, any statement import there, any production or Preview change, any credential rotation. Detailed results (with fingerprints) and the security review are only in `~/expenses-backups/phase12/`.
 
 ## Open items for the user
 
-- Phase 12: review the private dry-run report and the decision register (8 proposed interpretations, 8 unresolved ambiguities), then approve or amend before the reconstruction is applied to `v1-real`.
-- Security: approve the credential rotation procedure (protected folder; CUTOVER.md P13-3) — recommended without waiting for the cutover.
+- Phase 12: the user's independent review of the private dry-run report and of the 48 decisions; the reconstruction is applied to `v1-real` only after explicit approval (Phase 12.5 not started).
+- Security: approve the credential rotation plan, phase by phase (protected folder; CUTOVER.md P13-3) — to be done before Phase 13.
+- Backlog (non-blocking): Cibus restricted monthly allowances, Trello https://trello.com/c/EvjGQmDv; A11Y-001 / P7-09, Trello https://trello.com/c/nFx87loU.
 - Not passed, non-blocking: DEC-25 (an Android camera check: permission denial, a real scan, cancellation, nothing stored; enabling photo reading on the Preview is the user's decision); A11Y-001 / P7-09 (Trello https://trello.com/c/nFx87loU); Safari iOS / VoiceOver (no device).
 
 ## Commands

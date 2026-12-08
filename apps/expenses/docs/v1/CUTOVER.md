@@ -19,9 +19,17 @@ Cutover order with it: maintenance on → fresh backup → guarded migration →
 
 Not implemented yet (PLAN, Phase 13 prerequisites): a flag read by the proxy, the server actions, the CLI and the job routes, and a way to stop writes of the legacy production deployment during the cutover. The legacy part is a small production change with its own approval.
 
-## P13-3 Database credentials
+## P13-3 Database credentials — rotation before Phase 13 (user decision, 2026-12-08)
 
-Reviewed in Phase 12; the findings and the step-by-step rotation procedure are in the protected folder, not in this repository. Conclusion: the rotation should not wait for the cutover; it is independent of V1 and is run only on the user's explicit approval. Principles: each environment has its own database credential; a rotation in production runs with the user's approval and without interruption (new credential in place and verified before the previous one is invalidated); a newly created branch gets its own password at once (`scripts/legacy-migration/branch-credential.mjs`, done for `v1-real`).
+The user decided that the database credentials are rotated **before** Phase 13. A plan is prepared in the protected folder (no value is ever written in this repository, a report, a log or a conversation) and waits for the user's approval; nothing has been executed.
+
+- **Scope:** production, preprod, e2e, test and the real-data branch; one independent credential per environment (the real-data branch already has its own).
+- **Least privilege where applicable:** in production the application gets a runtime role limited to reading and writing data; the owner role is kept for migrations only (P13-1). The other environments keep an owner role, because Preview builds apply migrations and the tests rebuild their schemas. The restricted role is rehearsed first on a disposable branch — including today's build, which runs the migration command even with nothing pending.
+- **Overlap:** possible and used in production (a second role is created while the first stays valid, so there is no downtime); not possible when a single role's password is reset, which is acceptable outside production.
+- **Order:** rehearsal → non-production environments → production (new role, variable, redeployment of the same commit, verification) → revocation of the previous credential → cleanup. Each phase has its checks and its rollback.
+- **Storage:** local connection files move to a directory outside any synchronised folder; the repository keeps links only. Secrets are generated and installed by a local script that never prints them.
+- **After the V1 cutover:** the runtime role is granted the V1 schema; migrations stay with the owner role through the guarded command.
+- A branch created from another inherits its roles: it gets its own password at once (`scripts/legacy-migration/branch-credential.mjs`).
 
 ## P13-4 The cutover dump
 

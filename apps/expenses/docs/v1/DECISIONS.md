@@ -516,6 +516,14 @@ The private values behind these decisions (institution, card, names, amounts) ar
 - **Result.** The mapping is written (RESTORE.md §4) and simulated: 21 / 21 checks, deterministic; 48 register entries, of which 8 proposed interpretations and 8 unresolved ambiguities are submitted to the user. Nothing is applied to `v1-real` before the user approves the dry-run report.
 - **Credentials.** The review concluded that the production database credential must be rotated without waiting for the cutover; a step-by-step procedure is prepared in the protected folder and waits for the user's explicit approval. Nothing in production was changed.
 
+### D-038 Dry run under review; fixed reference date; credential rotation before Phase 13; Cibus allowance in the backlog (user decisions, 2026-12-08)
+
+- **The reconstruction is not approved.** The user reviews the private report and the 48 migration decisions independently. The dry-run report, the register and the ledger are preserved as generated. Not approved automatically: loan principal repayments shown as expenses, loan proceeds shown as income, unverified instalment totals, duplicate transactions, unexplained card debits, unsupported reimbursement obligations. The approved accounting rules hold even where they create intentional differences from the legacy totals.
+- **Fixed migration reference date.** The approved reconstruction must be reproducible: every date-dependent rule uses a reference date fixed in the private configuration (the date of the dry run under review), never the execution date. Implemented and proved with a shifted process clock (RESTORE.md §5).
+- **Credential rotation before Phase 13.** Covers production, preprod, e2e, test and the real-data branch: independent credentials, least privilege where applicable, inventory of what uses them, no avoidable downtime, verification, rollback, revocation after verification, storage outside synchronised folders, no credential in logs, output, Git, reports or messages. Plan prepared (CUTOVER.md P13-3, details in the protected folder); **not executed before the user approves it**.
+- **Cibus.** Restricted monthly allowances (monthly credit, renewal on the first day, expiry at month end, no carry-over, outside ordinary liquidity and savings) are a non-blocking backlog item: Trello https://trello.com/c/EvjGQmDv. Not part of the one-time migration.
+- Production, `main`, `preprod`, the backups and the real-data destination are unchanged. Phase 12.5 (application) and Phase 13 are not started.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |
