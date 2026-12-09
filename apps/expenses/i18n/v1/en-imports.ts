@@ -227,6 +227,7 @@ export const enImports: ImportTexts = {
       title: "Filter the pending lines",
       search: "Search",
       searchPlaceholder: "Description…",
+      charge: "Card debited on",
       source: "Account or card",
       any: "All",
       from: "From",

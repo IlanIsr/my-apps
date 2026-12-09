@@ -114,12 +114,14 @@ export async function unreconciledOperations(db: Executor, ctx: Ctx, month: IsoM
 }
 
 /** Card-bill debits of a range not explained by their linked operations (one per bill). */
-export async function billResiduals(db: Executor, ctx: Ctx, from: IsoDate, to: IsoDate): Promise<{ billId: string; date: IsoDate | null; amount: number }[]> {
+export async function billResiduals(db: Executor, ctx: Ctx, from: IsoDate, to: IsoDate): Promise<{ billId: string; date: IsoDate | null; amount: number; signed: number }[]> {
   const { postings } = await postingsForRange(db, ctx, from, to);
-  const by = new Map<string, { date: IsoDate | null; amount: number }>();
+  const by = new Map<string, { date: IsoDate | null; amount: number; signed: number }>();
   for (const p of postings.filter((x) => x.measure === "external_cash" && x.unreconciled)) {
-    const e = by.get(p.sourceId) ?? { date: p.date, amount: 0 };
+    const e = by.get(p.sourceId) ?? { date: p.date, amount: 0, signed: 0 };
     e.amount += Math.abs(p.amount);
+    // with its sign: positive when the bank debited more than the linked operations explain, negative when less
+    e.signed -= p.amount;
     by.set(p.sourceId, e);
   }
   return [...by].map(([billId, e]) => ({ billId, ...e })).filter((x) => x.amount !== 0);

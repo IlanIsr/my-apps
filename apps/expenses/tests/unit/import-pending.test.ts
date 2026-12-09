@@ -51,3 +51,21 @@ describe("pending statement lines: previous and next in the filtered list", () =
     expect(pendingNeighbours(list, "d")).toEqual({ index: null, total: 3, previous: null, next: null });
   });
 });
+
+describe("REAL-028 — pending card lines by the day their card is debited", () => {
+  const cardLines = [
+    { id: "p", date: "2031-04-28", chargeDate: "2031-05-02", amount: -60_000, description: "Retrait", sourceKey: card, kind: "purchase" },
+    { id: "q", date: "2031-04-30", chargeDate: "2031-05-10", amount: -4_000, description: "Kiosque", sourceKey: card, kind: "purchase" },
+    { id: "r", date: "2031-05-02", amount: -9_000, description: "Frais", sourceKey: acc, kind: "fee" },
+  ];
+  it("the debit-day filter keeps the lines charged that day, and is written in the URL", () => {
+    const f = { ...NO_PENDING_FILTER, source: card, charge: "2031-05-02" };
+    expect(filterPending(cardLines, f).map((l) => l.id)).toEqual(["p"]);
+    expect(pendingQuery(f)).toBe(`?source=${encodeURIComponent(card)}&charge=2031-05-02`);
+    expect(parsePendingFilters({ source: card, charge: "2031-05-02" })).toEqual(f);
+    expect(parsePendingFilters({ charge: "soon" }).charge).toBeNull();
+    expect(activePendingFilters(f)).toBe(2);
+    // a line without a debit day (a bank line) never matches a debit-day filter
+    expect(filterPending(cardLines, { ...NO_PENDING_FILTER, charge: "2031-05-02" }).map((l) => l.id)).toEqual(["p"]);
+  });
+});

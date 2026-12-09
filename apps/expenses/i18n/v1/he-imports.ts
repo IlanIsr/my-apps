@@ -227,6 +227,7 @@ export const heImports: ImportTexts = {
       title: "סינון השורות הממתינות",
       search: "חיפוש",
       searchPlaceholder: "תיאור…",
+      charge: "הכרטיס חויב ב־",
       source: "חשבון או כרטיס",
       any: "הכול",
       from: "מ־",

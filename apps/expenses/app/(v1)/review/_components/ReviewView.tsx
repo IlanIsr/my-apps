@@ -61,6 +61,16 @@ export function ItemRow({ item, today, title, fig, acked, onAck, onReopen }: { i
             <span key={i}>{m}</span>
           ))}
           {item.amount !== null ? <Amount value={item.amount} t={fig} /> : null}
+          {item.parts?.pending ? (
+            <span data-testid="review-part-pending">
+              {t.review.parts.pending(item.parts.pending.count)} <Amount value={item.parts.pending.amount} t={fig} />
+            </span>
+          ) : null}
+          {item.parts && item.parts.unlisted !== 0 ? (
+            <span data-testid="review-part-unlisted">
+              {t.review.parts.unlisted} <Amount value={item.parts.unlisted} t={fig} />
+            </span>
+          ) : null}
           {acked ? (
             <span>
               <Check className="ex-ic ex-ic--sm" aria-hidden /> {t.review.ackedOn(formatDay(acked.ackedAt.slice(0, 10), locale, { today }))}

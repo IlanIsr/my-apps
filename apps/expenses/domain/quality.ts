@@ -104,10 +104,29 @@ export interface QualityItem {
   ackable: boolean;
   /** The account, card or statement the point is about, for display (REAL-027) — never part of the fingerprint. */
   context: string | null;
+  /** A card debit's unexplained part, read against the card's statement (REAL-028) — display only, like `context`. */
+  parts: ResidualParts | null;
 }
 
-export type QualityDraft = Omit<QualityItem, "severity" | "category" | "fingerprint" | "ackable" | "subject" | "count" | "amount" | "date" | "months" | "context"> &
-  Partial<Pick<QualityItem, "subject" | "count" | "amount" | "date" | "months" | "context">>;
+/**
+ * REAL-028 — what an unexplained part of a card debit is made of, from the card's own statement:
+ * - `pending`: statement lines of that debit day still waiting for a decision (their net: purchases add, credits
+ *   subtract) — identified, not processed yet;
+ * - `unlisted`: the rest, which that statement does not list at all (instalments of a plan begun before the imported
+ *   history, another card debited with it, a fee) — nothing to match it with.
+ * Nothing is created from either part.
+ */
+export interface ResidualParts {
+  pending: { count: number; amount: Agorot } | null;
+  unlisted: Agorot;
+}
+
+export function residualParts(residual: Agorot, pending: { count: number; net: Agorot }): ResidualParts {
+  return pending.count > 0 ? { pending: { count: pending.count, amount: pending.net }, unlisted: residual - pending.net } : { pending: null, unlisted: residual };
+}
+
+export type QualityDraft = Omit<QualityItem, "severity" | "category" | "fingerprint" | "ackable" | "subject" | "count" | "amount" | "date" | "months" | "context" | "parts"> &
+  Partial<Pick<QualityItem, "subject" | "count" | "amount" | "date" | "months" | "context" | "parts">>;
 
 /** Fills severity, category, fingerprint and whether it can be acknowledged. */
 export function qualityItem(d: QualityDraft): QualityItem {
@@ -132,6 +151,7 @@ export function qualityItem(d: QualityDraft): QualityItem {
     fingerprint: [d.kind, months.join(","), subject ?? "", count ?? "", amount ?? "", date ?? ""].join("|"),
     ackable: !(severity === "critical" && category === "accounting"),
     context: d.context ?? null,
+    parts: d.parts ?? null,
   };
 }
 

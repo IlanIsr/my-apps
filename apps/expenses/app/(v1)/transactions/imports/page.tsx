@@ -70,7 +70,7 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
       coverage={months.map((m) => monthCoverage(m, cov.requirements, cov.periods, s.today))}
       coverageNav={{ earlier, later }}
       pending={pending}
-      pendingLines={lines.map((l) => ({ id: l.id, date: l.date, amount: l.amount, description: l.description, sourceKey: l.sourceKey, kind: l.kind }))}
+      pendingLines={lines.map((l) => ({ id: l.id, date: l.date, chargeDate: l.chargeDate, amount: l.amount, description: l.description, sourceKey: l.sourceKey, kind: l.kind }))}
       pendingFilters={parsePendingFilters(sp)}
       fig={v1Dictionary(s.locale).common.figures}
       sources={[

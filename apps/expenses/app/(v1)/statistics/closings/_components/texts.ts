@@ -212,6 +212,8 @@ export interface ClosingTexts {
     nothing: string;
     nothingText: string;
     notAckable: string;
+    /** REAL-028: what an unexplained part of a card debit is made of, read against the card's statement. */
+    parts: { pending: (n: number) => string; unlisted: string };
     elsewhere: string;
   };
   settings: {

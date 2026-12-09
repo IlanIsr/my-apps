@@ -14,6 +14,8 @@ export interface PendingLine {
   description: string;
   sourceKey: string;
   kind: string;
+  /** A card line: the day the card is debited for it (null / absent otherwise). */
+  chargeDate?: IsoDate | null;
 }
 
 export interface PendingFilters {
@@ -29,14 +31,16 @@ export interface PendingFilters {
   sign: "debit" | "credit" | null;
   /** The nature read from the statement (a guess until the line is decided). */
   kind: LineKind | null;
+  /** The day the card is debited (REAL-028: the pending lines behind one card debit). */
+  charge: IsoDate | null;
 }
 
-export const NO_PENDING_FILTER: PendingFilters = { source: null, from: null, to: null, q: "", min: null, max: null, sign: null, kind: null };
+export const NO_PENDING_FILTER: PendingFilters = { source: null, from: null, to: null, q: "", min: null, max: null, sign: null, kind: null, charge: null };
 
 export const fold = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 export function activePendingFilters(f: PendingFilters): number {
-  return [f.source, f.from, f.to, f.q.trim() || null, f.min, f.max, f.sign, f.kind].filter((x) => x !== null).length;
+  return [f.source, f.from, f.to, f.q.trim() || null, f.min, f.max, f.sign, f.kind, f.charge].filter((x) => x !== null).length;
 }
 
 /** Newest first; a stable order, so that « next » means the same thing on every screen. */
@@ -56,7 +60,8 @@ export function filterPending<T extends PendingLine>(lines: readonly T[], f: Pen
       (f.min === null || abs >= f.min) &&
       (f.max === null || abs <= f.max) &&
       (!f.sign || (f.sign === "debit" ? l.amount < 0 : l.amount > 0)) &&
-      (!f.kind || l.kind === f.kind)
+      (!f.kind || l.kind === f.kind) &&
+      (!f.charge || l.chargeDate === f.charge)
     );
   });
 }
@@ -85,6 +90,7 @@ export function parsePendingFilters(sp: Params): PendingFilters {
     max: money("max"),
     sign: sign === "debit" || sign === "credit" ? sign : null,
     kind: (LINE_KINDS as readonly string[]).includes(kind) ? (kind as LineKind) : null,
+    charge: day("charge"),
   };
 }
 
@@ -100,6 +106,7 @@ export function pendingQuery(f: PendingFilters): string {
   if (f.max !== null) s.set("max", shekels(f.max));
   if (f.sign) s.set("sign", f.sign);
   if (f.kind) s.set("kind", f.kind);
+  if (f.charge) s.set("charge", f.charge);
   const q = s.toString();
   return q ? `?${q}` : "";
 }

@@ -143,7 +143,7 @@ export interface ImportTexts {
     kindGuess: (kind: string) => string;
     /** REAL-041: matching lines out of all. */
     count: (shown: number, total: number) => string;
-    filters: Record<"title" | "search" | "searchPlaceholder" | "source" | "any" | "from" | "to" | "min" | "max" | "sign" | "debit" | "credit" | "kind" | "reset" | "nothing", string>;
+    filters: Record<"charge" | "title" | "search" | "searchPlaceholder" | "source" | "any" | "from" | "to" | "min" | "max" | "sign" | "debit" | "credit" | "kind" | "reset" | "nothing", string>;
     /** REAL-037: back to the list, and on to the next line. */
     navLabel: string;
     back: string;

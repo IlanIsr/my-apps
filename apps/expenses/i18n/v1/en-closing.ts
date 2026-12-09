@@ -335,6 +335,7 @@ export const enClosing = {
     nothing: "Nothing to review",
     nothingText: "No open point for these filters.",
     notAckable: "Accounting inconsistency: to fix, it cannot be acknowledged.",
+    parts: { pending: (n) => `of which ${n} line${n > 1 ? "s" : ""} of the card statement still pending:`, unlisted: "not on the card’s imported statement:" },
     elsewhere: "These points also appear in the monthly closing.",
   },
   settings: {

@@ -9,10 +9,11 @@ import "server-only";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { cards, categories, monthClosings, receipts, reviewAcks, transactions } from "@/db/fin";
+import { cards, categories, monthClosings, receipts, reviewAcks, statementLines, transactions } from "@/db/fin";
 import { operationHref } from "@/domain/stats/drill";
 import { type IsoDate, addDays, compareDates, daysBetween, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
-import { type QualityItem, type ReviewAck, headerCount, qualityItem, sortItems, splitAcknowledged } from "@/domain/quality";
+import { NO_PENDING_FILTER, pendingQuery } from "@/domain/imports/pending";
+import { type QualityItem, type ReviewAck, headerCount, qualityItem, residualParts, sortItems, splitAcknowledged } from "@/domain/quality";
 
 import { accountBalances } from "./balances";
 import { budgetMonth } from "./budgets";
@@ -59,12 +60,26 @@ export async function qualityItems(db: Executor, ctx: Ctx, today: IsoDate): Prom
   // the card each unexplained settlement belongs to (shown beside the alert)
   const billCards = residuals.length
     ? await db
-        .select({ id: transactions.id, name: cards.name, last4: cards.last4 })
+        .select({ id: transactions.id, cardId: cards.id, name: cards.name, last4: cards.last4 })
         .from(transactions)
         .innerJoin(cards, and(eq(cards.ownerId, transactions.ownerId), eq(cards.id, transactions.cardId)))
         .where(and(eq(transactions.ownerId, ctx.ownerId), inArray(transactions.id, residuals.map((r) => r.billId))))
     : [];
   const cardOf = new Map(billCards.map((c) => [c.id, c.last4 ? `${c.name} ••${c.last4}` : c.name]));
+  // REAL-028: what the card's own statement still holds for each of those debit days (lines left « later »)
+  const waiting = billCards.length
+    ? await db
+        .select({ sourceKey: statementLines.sourceKey, chargeDate: statementLines.chargeDate, amount: statementLines.amount })
+        .from(statementLines)
+        .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later"), inArray(statementLines.sourceKey, [...new Set(billCards.map((c) => `card:${c.cardId}`))])))
+    : [];
+  const cardIdOf = new Map(billCards.map((c) => [c.id, c.cardId]));
+  const partsOf = (r: { billId: string; date: IsoDate | null; signed: number }) => {
+    const source = cardIdOf.has(r.billId) ? `card:${cardIdOf.get(r.billId)}` : null;
+    const lines = source && r.date ? waiting.filter((l) => l.sourceKey === source && l.chargeDate === r.date) : [];
+    // a statement line is signed from the card's side: a purchase is negative, a credit positive
+    return { source, parts: residualParts(r.signed, { count: lines.length, net: lines.reduce((s, l) => s - l.amount, 0) }) };
+  };
   const name = new Map(sources.map((s) => [s.key, s.name]));
   const items: QualityItem[] = [];
   const add = (d: Parameters<typeof qualityItem>[0]) => items.push(qualityItem(d));
@@ -83,7 +98,8 @@ export async function qualityItems(db: Executor, ctx: Ctx, today: IsoDate): Prom
   for (const p of pend) later.set(p.month, (later.get(p.month) ?? 0) + p.n);
   // each alert opens what it is about (REAL-029): the month's pending lines, the card settlement itself in its context
   for (const [m, n] of later) add({ key: `later:${m}`, kind: "deferred-lines", count: n, months: [m], href: `/transactions/imports?from=${monthStart(m)}&to=${monthEnd(m)}#pending` });
-  for (const r of residuals)
+  for (const r of residuals) {
+    const { source, parts } = partsOf(r);
     add({
       key: `bill:${r.billId}`,
       kind: "card-bill-residual",
@@ -91,8 +107,14 @@ export async function qualityItems(db: Executor, ctx: Ctx, today: IsoDate): Prom
       amount: r.amount,
       date: r.date,
       months: r.date ? [monthOf(r.date)] : [],
-      href: operationHref(r.billId, r.date ? { from: r.date, to: r.date, perspective: "settlement", kinds: ["card_bill"] } : undefined),
+      parts,
+      // what can be acted on first: the statement lines still waiting for that debit day; otherwise the debit itself
+      href:
+        parts.pending && source && r.date
+          ? `/transactions/imports${pendingQuery({ ...NO_PENDING_FILTER, source, charge: r.date })}#pending`
+          : operationHref(r.billId, r.date ? { from: r.date, to: r.date, perspective: "settlement", kinds: ["card_bill"] } : undefined),
     });
+  }
   // statements: missing / undetermined days of the elapsed months
   for (let k = LOOKBACK_MONTHS; k >= 0; k--) {
     const m = shiftMonth(cur, -k);

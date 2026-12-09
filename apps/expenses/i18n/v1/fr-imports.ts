@@ -227,6 +227,7 @@ export const frImports: ImportTexts = {
       title: "Filtrer les lignes en attente",
       search: "Rechercher",
       searchPlaceholder: "Libellé…",
+      charge: "Carte débitée le",
       source: "Compte ou carte",
       any: "Tous",
       from: "Du",

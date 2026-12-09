@@ -1278,7 +1278,7 @@ export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, ra
  */
 export async function pendingLineList(db: Executor, ctx: Ctx) {
   return db
-    .select({ id: statementLines.id, date: statementLines.date, amount: statementLines.amount, description: statementLines.description, sourceKey: statementLines.sourceKey, batchId: statementLines.batchId, kind: statementLines.kind })
+    .select({ id: statementLines.id, date: statementLines.date, chargeDate: statementLines.chargeDate, amount: statementLines.amount, description: statementLines.description, sourceKey: statementLines.sourceKey, batchId: statementLines.batchId, kind: statementLines.kind })
     .from(statementLines)
     .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later")))
     .orderBy(desc(statementLines.date), asc(statementLines.id))

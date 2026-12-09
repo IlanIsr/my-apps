@@ -335,6 +335,7 @@ export const frClosing = {
     nothing: "Rien à vérifier",
     nothingText: "Aucun point ouvert pour ces filtres.",
     notAckable: "Incohérence comptable : à corriger, ne peut pas être acquittée.",
+    parts: { pending: (n) => `dont ${n} ligne${n > 1 ? "s" : ""} du relevé de la carte en attente :`, unlisted: "absent du relevé importé de la carte :" },
     elsewhere: "Ces points apparaissent aussi dans la clôture mensuelle.",
   },
   settings: {

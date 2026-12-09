@@ -12,7 +12,7 @@ import "server-only";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { MERCHANT_KINDS, categories, dismissedDuplicates, merchantAliases, merchants, productLabels, receipts, stores, transactions } from "@/db/fin";
+import { MERCHANT_KINDS, categories, dismissedDuplicates, importRules, merchantAliases, merchants, productLabels, receipts, recurringRuleVersions, stores, transactions } from "@/db/fin";
 import { type DuplicateSuggestion, merchantDuplicates, pairKey } from "@/domain/duplicates";
 import { nameKey } from "@/domain/references";
 
@@ -289,6 +289,10 @@ export async function mergeMerchants(
       .update(productLabels)
       .set({ merchantId: targetId })
       .where(and(eq(productLabels.ownerId, ctx.ownerId), eq(productLabels.merchantId, sourceId)));
+    // REAL-045: what will act later follows too — a learned import rule or a recurring rule that named the source
+    // would otherwise file its next operation under an archived, merged merchant
+    await tx.update(importRules).set({ merchantId: targetId }).where(and(eq(importRules.ownerId, ctx.ownerId), eq(importRules.merchantId, sourceId)));
+    await tx.update(recurringRuleVersions).set({ merchantId: targetId }).where(and(eq(recurringRuleVersions.ownerId, ctx.ownerId), eq(recurringRuleVersions.merchantId, sourceId)));
     await tx
       .insert(merchantAliases)
       .values({ ownerId: ctx.ownerId, merchantId: targetId, alias: source.name, aliasKey: source.nameKey, source: "user" })

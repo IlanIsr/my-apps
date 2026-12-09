@@ -145,6 +145,7 @@ export interface PendingLineRow {
   description: string;
   sourceKey: string;
   kind: string;
+  chargeDate?: string | null;
 }
 
 /** The pending lines with their filters: filtered at once in the browser, the filters kept in the URL (REAL-034, REAL-041). */
@@ -201,6 +202,11 @@ function PendingLines({ lines, sources, initial, fig, day }: { lines: PendingLin
             <Field label={p.filters.to}>
               <TextInput type="date" value={f.to ?? ""} onChange={(v) => setF({ ...f, to: v || null })} />
             </Field>
+            {f.charge || lines.some((l) => l.chargeDate) ? (
+              <Field label={p.filters.charge}>
+                <TextInput type="date" value={f.charge ?? ""} onChange={(v) => setF({ ...f, charge: v || null })} />
+              </Field>
+            ) : null}
             <Field label={p.filters.min}>
               <TextInput inputMode="decimal" value={amounts.min} onChange={(v) => amount("min", v)} />
             </Field>
