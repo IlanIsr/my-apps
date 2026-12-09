@@ -502,6 +502,7 @@ export const enPlanning = {
       },
       weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
       prevMonth: "Previous month",
+      monthNav: "Month shown",
       nextMonth: "Next month",
       confirmPanel: {
         title: (n) => `Confirm · ${n}`,

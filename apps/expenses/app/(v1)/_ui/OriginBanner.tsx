@@ -10,7 +10,6 @@
  */
 
 import { CornerUpLeft } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { plural } from "@/domain/format";
@@ -18,13 +17,14 @@ import { plural } from "@/domain/format";
 import { Button } from "./controls";
 import { usePrivacy } from "./privacy";
 import { ORIGIN_KEY, useShellTexts } from "./Shell";
+import { useAppRouter } from "./navigation";
 
 const MODULES = ["/statistics", "/commerce", "/settings", "/transactions/imports", "/transactions/planned", "/review"] as const;
 
 export function OriginBanner({ filtered }: { filtered: boolean }) {
   const t = useShellTexts();
   const { locale } = usePrivacy();
-  const router = useRouter();
+  const router = useAppRouter();
   const [from, setFrom] = useState<string | null>(null);
   useEffect(() => {
     try {

@@ -15,7 +15,7 @@ import { totals } from "@/domain/accounting";
 import { snapshotAt } from "@/domain/balances";
 import { objectActiveIn, planActiveIn, versionAt } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, compareDates, isIsoDate, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
-import { allocatedSavings, cashSavingsGoal, debtGoalProgress, savingsIndicators, spendingGoalProgress } from "@/domain/savings";
+import { allocatedAt, allocatedSavings, cashSavingsGoal, debtGoalProgress, savingsIndicators, spendingGoalProgress } from "@/domain/savings";
 
 import { effectiveFrom } from "./accounts";
 import { budgetMonth } from "./budgets";
@@ -83,6 +83,8 @@ export async function savingsView(db: Executor, ctx: Ctx, month: IsoMonth, today
   return {
     month,
     indicators: savingsIndicators({ income: t.income, netExpense: t.netExpense, allocated: allocatedSavings(entries, month), actual }),
+    /** The allocated balance as the screens show it: null = no allocation recorded up to this month (REAL-010). */
+    allocated: allocatedAt(entries, month),
     accountsWithoutDeclaration: declared.filter((d) => !d).length,
     savingsAccounts: declared.length,
     history,

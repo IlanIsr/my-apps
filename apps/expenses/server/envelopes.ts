@@ -323,6 +323,10 @@ export async function envelopeMonthView(db: Executor, ctx: Ctx, month: IsoMonth,
         archived: !planActiveIn(meta.envelope.archivedAt, month),
         categoryIds: meta.categoryIds,
         ...envelopeMonth(e.version, e.carriedIn, e.spent),
+        // REAL-019: an envelope whose only version never held an amount has no allocation set — said so (with the
+        // reason recorded with it), never presented as a deliberate zero
+        unset: e.version.allocation === 0 && meta.versions.length === 1,
+        reason: versionAt(meta.versions, month)?.reason ?? null,
         surplus: e.version.surplus,
         deficit: e.version.deficit,
         toReturn: activity.toReturn(month, e.id),
@@ -333,6 +337,16 @@ export async function envelopeMonthView(db: Executor, ctx: Ctx, month: IsoMonth,
       };
     }),
     preview,
+    /**
+     * REAL-024: envelopes that did not exist yet this month (their first version is later) but that operations of the
+     * month were filed under — their spending and their cash to return, with no allocation and no balance: none is known.
+     */
+    history: all.flatMap((e) => {
+      const first = e.versions[0]?.effectiveMonth;
+      if (!first || first <= month) return [];
+      const row = { id: e.envelope.id, name: e.envelope.name, spent: activity.spent(month, e.envelope.id), toReturn: activity.toReturn(month, e.envelope.id), firstMonth: first };
+      return row.spent || row.toReturn ? [row] : [];
+    }),
     /** Earlier envelope months not closed yet, which a deduction from savings this month depends on. */
     savingsPending: deducts && unclosedBefore.length > 0,
     unclosedBefore,

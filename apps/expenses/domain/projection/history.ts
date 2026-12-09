@@ -27,6 +27,8 @@ export interface HistoryMonth {
   variable: Agorot;
   /** Non-recurring purchases above the one-off threshold (excluded when `excludeOneOff`). */
   oneOffs: Agorot;
+  /** Statement coverage of the month, for the explanation of the estimate (REAL-018). */
+  coverage?: "complete" | "incomplete" | "undetermined" | "pending" | "unknown";
 }
 
 export interface VariableBase {
@@ -51,6 +53,8 @@ export interface VariableBase {
   byMonth?: Record<IsoMonth, Agorot> | null;
   /** The non-recurring purchases left out as one-offs (transparent, D-022). */
   oneOffItems?: { txId: string; date: string; amount: Agorot }[];
+  /** REAL-018: each month the estimate used, the amount it counted for it and that month's statement coverage. */
+  detail?: { month: IsoMonth; amount: Agorot; coverage: NonNullable<HistoryMonth["coverage"]> | null }[];
 }
 
 const median = (xs: number[]) => {
@@ -69,7 +73,7 @@ export function variableBase(history: readonly HistoryMonth[], settings: Project
   const values = usable.slice(0, n).map((m) => m.variable - (settings.excludeOneOff ? m.oneOffs : 0));
   // prorata: the running month scaled to a whole month counts too (≥ 3 elapsed days)
   if (settings.history.partial === "prorata" && current && current.elapsedDays >= 3) values.unshift(Math.round((current.variable * current.days) / current.elapsedDays));
-  const base = { method: settings.method, usable: usable.length, minMonths: settings.history.minMonths, months: usable.slice(0, n).map((m) => m.month), oneOffsExcluded: settings.excludeOneOff ? usable.slice(0, n).reduce((s, m) => s + m.oneOffs, 0) : 0 };
+  const base = { method: settings.method, usable: usable.length, minMonths: settings.history.minMonths, months: usable.slice(0, n).map((m) => m.month), detail: usable.slice(0, n).map((m) => ({ month: m.month, amount: m.variable - (settings.excludeOneOff ? m.oneOffs : 0), coverage: m.coverage ?? null })), oneOffsExcluded: settings.excludeOneOff ? usable.slice(0, n).reduce((s, m) => s + m.oneOffs, 0) : 0 };
   if (usable.length >= settings.history.minMonths && values.length) {
     const take = values.slice(0, n);
     const monthly = settings.method === "med3" ? median(take) : Math.round(take.reduce((s, v) => s + v, 0) / take.length);

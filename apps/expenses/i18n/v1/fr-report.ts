@@ -251,6 +251,10 @@ export const frReport = {
           return `Taux de « ${m.name} » inconnu : intérêts et capital restant dû non estimés.`;
         case "assumed-payment-day":
           return `Jour de paiement de « ${m.name} » supposé (date anniversaire).`;
+        case "unverified-card-debits":
+          return `${m.count} débit${s(m.count)} de carte attendu${s(m.count)} (${money(m.amount)}) absent${s(m.count)} du relevé importé de la carte.`;
+        case "no-planned-income":
+          return m.recentIncome ? "Aucun revenu futur planifié : la projection n’en compte aucun (ce n’est pas une prévision de revenu nul)." : "Aucun revenu planifié.";
         case "irregular-income":
           return "Revenus irréguliers : non projetés.";
       }

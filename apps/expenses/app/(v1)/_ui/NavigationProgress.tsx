@@ -71,6 +71,12 @@ export function NavigationProgress({ label }: { label: string }) {
     };
   }, []);
 
+  // REAL-002: while a page is on its way its content stays shown, visibly marked as being refreshed
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-nav-pending", pending);
+    return () => document.documentElement.removeAttribute("data-nav-pending");
+  }, [pending]);
+
   return (
     <div className="ex-navprogress" data-active={pending || undefined} data-testid="nav-progress" aria-hidden={!pending}>
       <span className="ex-navprogress__bar" />

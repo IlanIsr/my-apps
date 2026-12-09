@@ -8,7 +8,6 @@
 
 import { ChevronLeft, ChevronRight, ClipboardCheck, FileUp, History, ShieldCheck } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 
 import { monthEnd, monthStart } from "@/domain/dates";
@@ -25,6 +24,7 @@ import { useImportTexts } from "../../../_ui/import-texts";
 import { Amount, type FigureTexts, usePrivacy } from "../../../_ui/privacy";
 import { Section } from "../../../_ui/Section";
 import { confirmRequirementStartAction, declarePastRequirementAction, endRequirementAction, requireStatementsAction } from "../actions";
+import { useAppRouter } from "../../../_ui/navigation";
 
 export interface HistoryRow {
   id: string;
@@ -53,7 +53,7 @@ const TONE = { complete: "success", incomplete: "danger", undetermined: "outline
 /** One source's requirement periods and the explicit start / end controls. */
 function Requirement({ s, today, day }: { s: SourceRow; today: string; day: (d: string) => string }) {
   const t = useImportTexts();
-  const router = useRouter();
+  const router = useAppRouter();
   const [pending, start] = useTransition();
   const [date, setDate] = useState(today);
   const [past, setPast] = useState<{ from: string; to: string }>({ from: "", to: "" });
@@ -333,20 +333,20 @@ export function ImportsView({
             <span className="ex-monthnav" role="group" aria-label={t.coverage.period}>
               {navTo(coverageNav.earlier) ? (
                 <Link className="ex-btn ex-btn--ghost ex-btn--sm ex-btn--icon" href={navTo(coverageNav.earlier)!} aria-label={t.coverage.earlier} title={t.coverage.earlier} scroll={false}>
-                  <ChevronLeft className="ex-ic ex-ic--sm ex-flip" aria-hidden />
+                  <ChevronLeft className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />
                 </Link>
               ) : (
                 <span className="ex-btn ex-btn--ghost ex-btn--sm ex-btn--icon" aria-disabled="true" title={t.coverage.earlier}>
-                  <ChevronLeft className="ex-ic ex-ic--sm ex-flip" aria-hidden />
+                  <ChevronLeft className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />
                 </span>
               )}
               {navTo(coverageNav.later) ? (
                 <Link className="ex-btn ex-btn--ghost ex-btn--sm ex-btn--icon" href={navTo(coverageNav.later)!} aria-label={t.coverage.later} title={t.coverage.later} scroll={false}>
-                  <ChevronRight className="ex-ic ex-ic--sm ex-flip" aria-hidden />
+                  <ChevronRight className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />
                 </Link>
               ) : (
                 <span className="ex-btn ex-btn--ghost ex-btn--sm ex-btn--icon" aria-disabled="true" title={t.coverage.later}>
-                  <ChevronRight className="ex-ic ex-ic--sm ex-flip" aria-hidden />
+                  <ChevronRight className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />
                 </span>
               )}
             </span>

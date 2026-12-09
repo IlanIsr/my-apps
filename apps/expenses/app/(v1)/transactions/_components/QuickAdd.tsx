@@ -12,7 +12,6 @@
 
 import { formatDay, formatMoney, plural } from "@/domain/format";
 import { ChevronDown, Coins, Fuel, List, Plus, Split, Star, X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Dropdown, MenuPopover } from "@repo/ui/dropdown";
@@ -50,6 +49,7 @@ import { Amount, Sensitive, usePrivacy } from "../../_ui/privacy";
 import { PENDING_EVENT } from "../../_ui/NavigationProgress";
 import { useToast } from "../../_ui/Toast";
 import { type EntryOptions, createEntryAction, entryOptionsAction, updateEntryAction } from "../actions";
+import { useAppRouter } from "../../_ui/navigation";
 
 export const ENTRY_CHANGED_EVENT = "expenses:entry-changed";
 
@@ -208,7 +208,7 @@ function contextOf(o: EntryOptions, d: EntryDraft): EntryContext {
 
 export function QuickAdd({ t, c }: { t: QuickAddTexts; c: CommonTexts }) {
   const { locale, level: privacyLevel } = usePrivacy();
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [opts, setOpts] = useState<EntryOptions | null>(null);

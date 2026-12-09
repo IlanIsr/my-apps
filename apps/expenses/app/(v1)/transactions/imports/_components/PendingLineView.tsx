@@ -11,7 +11,6 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, FilePlus2, FileText, Link2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { formatDay, formatMoney, plural } from "@/domain/format";
@@ -29,6 +28,7 @@ import { Amount, type FigureTexts, RawText, usePrivacy } from "../../../_ui/priv
 import { Section } from "../../../_ui/Section";
 import { useToast } from "../../../_ui/Toast";
 import { resolvePendingLineAction } from "../actions";
+import { useAppRouter } from "../../../_ui/navigation";
 
 type View = Awaited<ReturnType<typeof pendingLineView>>;
 
@@ -48,7 +48,7 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
   const { locale, level } = usePrivacy();
   // a figure inside a select's label follows the privacy level too
   const money = (v: number) => (level === "visible" ? formatMoney(v, locale) : fig.masked);
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -110,7 +110,7 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
       <PageHeader band={false} crumbs={<Link href={listHref}>{p.crumb}</Link>} title={p.pageTitle} description={p.help} />
       <nav className="ex-toolbar ex-toolbar--plain" aria-label={p.navLabel} data-testid="pending-nav">
         <Link className="ex-btn ex-btn--secondary" href={listHref}>
-          <ArrowLeft className="ex-ic ex-ic--sm ex-flip" aria-hidden />
+          <ArrowLeft className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />
           {p.back}
         </Link>
         <span className="ex-subtle" style={{ flex: 1 }} role="status">
@@ -119,14 +119,14 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
         </span>
         {nav.previous ? (
           <Link className="ex-btn ex-btn--secondary" href={lineHref(nav.previous)}>
-            <ChevronLeft className="ex-ic ex-ic--sm ex-flip" aria-hidden />
+            <ChevronLeft className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />
             {p.previous}
           </Link>
         ) : null}
         {nav.next ? (
           <Link className="ex-btn ex-btn--secondary" href={lineHref(nav.next)}>
             {p.next}
-            <ChevronRight className="ex-ic ex-ic--sm ex-flip" aria-hidden />
+            <ChevronRight className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />
           </Link>
         ) : null}
       </nav>

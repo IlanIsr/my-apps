@@ -3,7 +3,6 @@
 /** Shared settings texts, the editor's save / cancel bar and the unsaved-change guard. */
 
 import { CircleDot } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import type { ActionCode, ActionResult } from "@/lib/v1/action";
@@ -13,6 +12,7 @@ import { ConfirmDialog } from "../../_ui/feedback";
 import type { FigureTexts } from "../../_ui/privacy";
 import type { ChangeKind } from "./registry";
 import type { ChangeKindTexts } from "./StHead";
+import { useAppRouter } from "../../_ui/navigation";
 
 export type { ChangeKind };
 
@@ -51,7 +51,7 @@ export function errorText(t: CommonTexts, r: ActionResult<unknown>): string | nu
  * inside the app ask first; closing the tab triggers the browser's warning.
  */
 export function useUnsavedGuard(dirty: boolean, c: CommonTexts) {
-  const router = useRouter();
+  const router = useAppRouter();
   const [pending, setPending] = useState<string | null>(null);
   useEffect(() => {
     if (!dirty) return;

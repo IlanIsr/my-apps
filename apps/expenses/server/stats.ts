@@ -18,7 +18,7 @@ import { budgetLines } from "@/domain/budgets";
 import { objectActiveIn, planActiveIn } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, addDays, compareDates, dayOfMonth, daysInMonth, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import { rangeCoverage } from "@/domain/imports/coverage";
-import { allocatedSavings } from "@/domain/savings";
+import { allocatedAt } from "@/domain/savings";
 import { type AnalysisConfig, type CategoryTree, analyse, dailyNet } from "@/domain/stats/analysis";
 import { type DashboardLayout, normalizeLayout } from "@/domain/stats/dashboard";
 import { type Fact, type FactAttrs, factsOf, figures, periodFacts } from "@/domain/stats/facts";
@@ -287,7 +287,7 @@ export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today:
     budget: budgets.any ? { budgeted: budgets.budgeted, spent: budgets.spent, months: budgets.months.length } : null,
     liquidity: declaredSum(live.filter((b) => b.liquid), asOf),
     cash: declaredSum(live.filter((b) => b.type === "cash"), asOf),
-    savings: { allocated: entries.length ? allocatedSavings(entries, monthOf(frame.period.through)) : null, actual: declaredSum(live.filter((b) => b.type === "savings"), asOf) },
+    savings: { allocated: allocatedAt(entries, monthOf(frame.period.through)), actual: declaredSum(live.filter((b) => b.type === "savings"), asOf) },
     commitments: { outstanding: commitments.outstanding, unknownOutstanding: commitments.unknownOutstanding, monthly: commitments.monthly, regularIncome: income, repaidThisPeriod: commitments.principalRepaid },
     pending,
     tracking: frame.tracking,
@@ -554,8 +554,9 @@ export async function financesView(db: Executor, ctx: Ctx, query: StatsQuery, to
     asOf: { date: asOf, today: !frame.period.complete },
     /** Repayments of the period: what is recorded, and the bank debits whose nature (and split) is still unknown (REAL-009). */
     repayments: { principal: commitments.principalRepaid, interest: commitments.interestPaid, recorded: commitments.repaymentsRecorded, pendingDebits },
-    allocated: entries.length ? allocatedSavings(entries, monthOf(today)) : null,
-    savingsHistory: Array.from({ length: 12 }, (_, i) => shiftMonth(monthOf(today), i - 11)).map((m) => ({ month: m, allocated: allocatedSavings(entries, m) })),
+    // nothing recorded yet is null — the tile and the chart then say so instead of « unknown » or a row of zeros
+    allocated: allocatedAt(entries, monthOf(today)),
+    savingsHistory: Array.from({ length: 12 }, (_, i) => shiftMonth(monthOf(today), i - 11)).map((m) => ({ month: m, allocated: allocatedAt(entries, m) })),
     accounts: live.map((b) => ({ id: b.accountId, name: b.name, type: b.type, liquid: b.liquid, declared: b.declared ? { amount: b.declared.amount, date: b.declared.date } : null, estimated: b.estimate.estimated, reliability: b.estimate.reliability, freshness: b.estimate.freshness, projected: b.projection.projected })),
     commitments: [...commitments.owed, ...commitments.lent].map((c) => ({ id: c.id, type: c.type, name: c.name, counterparty: c.counterparty, outstanding: c.outstanding.amount, basis: c.outstanding.basis, declared: c.outstanding.from, after: c.outstanding.after, incomplete: c.outstanding.incomplete ?? null, monthly: c.monthlyPayment, end: c.expectedEndDate })),
   };

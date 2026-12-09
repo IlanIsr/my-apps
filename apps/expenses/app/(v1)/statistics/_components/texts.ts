@@ -125,6 +125,13 @@ export interface StatsTexts {
     perDay: (x: string) => string;
     upcomingEmpty: string;
     upcomingAll: string;
+    /** REAL-005: the widget lists every known movement, with the way to the projection. */
+    upcomingProjection: string;
+    /** REAL-007: tag of the widgets that do not follow the selected period. */
+    scopeNow: string;
+    /** REAL-010 / REAL-021: allocated savings when no allocation has been recorded yet. */
+    noAllocation: string;
+    upcomingMore: (n: number) => string;
     awaiting: string;
     amountEstimated: string;
     recentEmpty: string;
@@ -267,6 +274,7 @@ export interface StatsTexts {
     /** `asOf`: the past period's last day; null = today (REAL-008). */
     periodNote: (asOf: string | null) => string;
     pendingDebitsHelp: string;
+    noAllocationYet: string;
     /** Where an outstanding amount comes from (REAL-006 / REAL-008). */
     basis: { declared: (d: string) => string; declaredPlus: (d: string, n: number) => string; movements: string; unknownBefore: (d: string) => string; incomplete: string; never: string };
   };
@@ -369,6 +377,8 @@ export interface StatsTexts {
     rows: {
       income: string;
       incomeEstimated: string;
+      /** REAL-015: the income rows when no income is planned. */
+      incomeNone: string;
       fixed: string;
       fixedEstimated: string;
       variable: string;
@@ -399,6 +409,10 @@ export interface StatsTexts {
     legend: { selected: string; others: string; start: string; negative: string };
     endings: { title: string; none: string; freed: (x: string) => string; outside: string; ends: (d: string) => string };
     debt: { title: string; none: string };
+    /** REAL-015: the way to plan a recurring income. */
+    planIncome: string;
+    /** REAL-018: an expected card debit absent from its card's imported statement. */
+    unverified: string;
     missing: {
       title: string;
       "undeclared-account": (name: string) => string;
@@ -411,6 +425,8 @@ export interface StatsTexts {
       awaiting: (n: number) => string;
       "assumed-payment-day": (name: string) => string;
       "loan-rate-unknown": (name: string) => string;
+      "no-planned-income": (recentIncome: boolean) => string;
+      "unverified-card-debits": (count: number) => string;
       "irregular-income": string;
     };
     assumptions: {
@@ -422,6 +438,10 @@ export interface StatsTexts {
       oneOff: (x: string) => string;
       oneOffOff: string;
       months: (list: string) => string;
+      /** REAL-018: the months used with their amounts, their coverage, and what the estimate is made of. */
+      monthsUsed: string;
+      coverage: Record<"incomplete" | "undetermined" | "pending" | "unknown", string>;
+      composition: string;
       sources: Record<"history" | "budget" | "none", string>;
       fixed: string;
     };

@@ -8,7 +8,6 @@
 
 import { FileText, Undo2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { formatDay, formatMonth } from "@/domain/format";
@@ -21,6 +20,7 @@ import { useToast } from "../../../_ui/Toast";
 import type { CommonTexts } from "../../../settings/_components/common";
 import { PageHead } from "../../../statistics/finances/_components/head";
 import { rollbackImportAction, rollbackPreviewAction } from "../actions";
+import { useAppRouter } from "../../../_ui/navigation";
 
 export interface DetailBatch {
   id: string;
@@ -53,7 +53,7 @@ type Preview = Extract<Awaited<ReturnType<typeof rollbackPreviewAction>>, { ok: 
 
 export function ImportDetail({ batch, lines, c, fig, today }: { batch: DetailBatch; lines: DetailLine[]; c: CommonTexts; fig: FigureTexts; today: string }) {
   const t = useImportTexts();
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const { locale } = usePrivacy();
   const [preview, setPreview] = useState<Preview | null>(null);

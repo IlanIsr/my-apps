@@ -10,7 +10,6 @@
 import { usePrivacy } from "../../_ui/privacy";
 import { plural } from "@/domain/format";
 import { Info } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { createCategoryAction, updateCategoryAction } from "../../actions";
@@ -22,6 +21,7 @@ import { type CommonTexts, SaveBar, useUnsavedGuard } from "./common";
 import type { ChangeKind } from "./registry";
 import type { SettingsNavTexts } from "./SettingsNav";
 import { type ChangeKindTexts, StHead } from "./StHead";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface CategoryEditorTexts {
   newTitle: string;
@@ -85,7 +85,7 @@ export function CategoryEditor({
   kinds: Record<ChangeKind, ChangeKindTexts>;
 }) {
   const { locale } = usePrivacy();
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const init = {
     name: category?.label ?? "",

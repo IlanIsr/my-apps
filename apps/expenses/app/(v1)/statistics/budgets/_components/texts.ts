@@ -36,11 +36,20 @@ export interface BudgetingTexts {
     states: Record<"ok" | "warn" | "over", string>;
     childrenOver: string;
     unbudgeted: string;
+    /** REAL-023: the three parts of the month's net expenses. */
+    split: Record<"budgeted" | "unbudgeted" | "uncategorized" | "categorize" | "net", string>;
     paceMarker: (pct: string) => string;
     edit: string;
     explain: string;
   };
   envelopes: {
+    /** REAL-019: an allocation that was never set. REAL-024: envelopes used before they existed. */
+    unset: string;
+    unsetAmount: string;
+    setAllocation: string;
+    historyTitle: (month: string) => string;
+    historyNote: string;
+    historyFrom: (month: string) => string;
     title: string;
     summary: (n: number) => string;
     empty: string;
@@ -87,13 +96,18 @@ export interface BudgetingTexts {
     summary: (n: number) => string;
     text: string;
     empty: string;
+    /** REAL-020: totals, outstanding vs completed, single and bulk completion. */
+    remaining: string;
+    pendingCount: (n: number) => string;
+    outstanding: (n: number) => string;
     markOne: string;
-    markAll: string;
+    markAll: (n: number) => string;
+    confirmAll: (n: number) => string;
     done: (n: number) => string;
     undo: string;
     undone: string;
     recent: string;
-    returnedOn: (date: string) => string;
+    returnedOn: (d: string) => string;
   };
   savings: {
     title: string;
@@ -101,6 +115,9 @@ export interface BudgetingTexts {
     potentialMeta: string;
     allocated: string;
     allocatedMeta: string;
+    /** REAL-010: no allocation recorded yet — neither unknown nor zero. */
+    none: string;
+    noneMeta: string;
     actual: string;
     actualMeta: string;
     actualUnknown: string;
@@ -136,6 +153,8 @@ export interface BudgetingTexts {
       planned: string;
       target: string;
       saved: string;
+      /** REAL-025: a calculated figure, not a verified cash balance — and a month is not final because it has ended. */
+      reliability: string;
       toReturn: string;
       none: string;
     };

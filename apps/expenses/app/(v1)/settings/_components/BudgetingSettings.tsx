@@ -8,7 +8,6 @@
  */
 
 import { Archive, ArchiveRestore, History, Pencil, Plus } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { type Pace, PACES } from "@/domain/budgets";
@@ -37,6 +36,7 @@ import type { CommonTexts } from "./common";
 import type { ChangeKind } from "./registry";
 import type { SettingsNavTexts } from "./SettingsNav";
 import { type ChangeKindTexts, StHead } from "./StHead";
+import { useAppRouter } from "../../_ui/navigation";
 
 interface Chrome {
   c: CommonTexts;
@@ -162,7 +162,7 @@ export function BudgetsSettingsView({ rows, currentMonth, locale, fig, c, nav, k
 function BudgetEditor({ row, currentMonth, locale, fig, onDone, c, nav, kinds }: { row: BudgetRow; currentMonth: string; locale: Locale; fig: FigureTexts; onDone: () => void } & Chrome) {
   const all = usePlanningTexts().budgeting;
   const k = all.settings.budgets.editor;
-  const router = useRouter();
+  const router = useAppRouter();
   const [amount, setAmount] = useState(row.amount === null ? "" : fmtInput(row.amount));
   const [pace, setPace] = useState<Pace>(row.pace ?? "linear");
   const [end, setEnd] = useState(false);
@@ -391,7 +391,7 @@ function EnvelopeEditor({
 }: { row: EnvelopeRow | null; categories: { id: string; label: string; envelopeId: string | null }[]; currentMonth: string; locale: Locale; fig: FigureTexts; onDone: () => void } & Chrome) {
   const all = usePlanningTexts().budgeting;
   const k = all.settings.envelopes.editor;
-  const router = useRouter();
+  const router = useAppRouter();
   const [name, setName] = useState(row?.name ?? "");
   const [allocation, setAllocation] = useState(row?.current ? fmtInput(row.current.allocation) : "");
   const [surplus, setSurplus] = useState<SurplusPolicy>(row?.current?.surplus ?? "savings");

@@ -10,7 +10,7 @@
 
 import { Lock } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 
 import { formatDay, formatMonth, plural } from "@/domain/format";
 import { HISTORY_ORIGINS, type HistoryChange, type HistoryValue } from "@/domain/history";
@@ -24,13 +24,14 @@ import type { CommonTexts } from "./common";
 import type { ChangeKind } from "./registry";
 import type { SettingsNavTexts } from "./SettingsNav";
 import { type ChangeKindTexts, StHead } from "./StHead";
+import { useAppRouter } from "../../_ui/navigation";
 
 type Data = Awaited<ReturnType<typeof historyList>>;
 
 export function HistoryView({ data, today, c, nav, kinds, fig }: { data: Data; today: string; c: CommonTexts; nav: SettingsNavTexts; kinds: Record<ChangeKind, ChangeKindTexts>; fig: FigureTexts }) {
   const t = useClosingTexts().history;
   const { locale } = usePrivacy();
-  const router = useRouter();
+  const router = useAppRouter();
   const path = usePathname();
   const sp = useSearchParams();
   const set = (k: string, v: string) => {

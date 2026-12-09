@@ -9,7 +9,6 @@
 
 import { Archive, ListPlus, Package, Pencil } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { formatDay, formatMonth, plural } from "@/domain/format";
@@ -26,6 +25,7 @@ import { Kpi, PageHead } from "../../statistics/finances/_components/head";
 import { addToShoppingAction, setProductArchivedAction } from "../actions";
 import { type EditableProduct, ProductEditor } from "./ProductEditor";
 import { FreshBadge } from "./ProductsView";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface ObservationRow {
   receiptId: string;
@@ -73,7 +73,7 @@ export function ProductView({
 }) {
   const t = useCommerceTexts();
   const p = t.product;
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const { locale } = usePrivacy();
   const [editing, setEditing] = useState(false);

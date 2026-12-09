@@ -9,7 +9,6 @@
 
 import { Bookmark } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { SimpleModal } from "@repo/ui/modal";
@@ -20,6 +19,7 @@ import { Button, Field, Select, TextInput } from "./controls";
 import { Alert } from "./feedback";
 import { useShellTexts } from "./Shell";
 import { useToast } from "./Toast";
+import { useAppRouter } from "./navigation";
 
 export interface SavedViewsTexts {
   views: string;
@@ -33,7 +33,7 @@ export interface SavedViewsTexts {
 }
 
 export function SavedViews<C extends object>({ scope, views, current, onApply, t }: { scope: "products" | "receipts"; views: { id: string; name: string; config: C }[]; current: C; onApply: (config: C) => void; t: SavedViewsTexts }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const shell = useShellTexts();
   const [open, setOpen] = useState(false);

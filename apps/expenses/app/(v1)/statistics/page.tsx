@@ -37,8 +37,10 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
     ),
   );
   // the projection widget: the same engine as Statistiques › Projections
-  const projP = shown("projection") ? projection(s.db, s.ctx, s.today).then((p) => p.result) : Promise.resolve(null);
-  const [data, labels, analyses, pinned, proj] = await Promise.all([overview(s.db, s.ctx, query, s.today, s.prefs.dashboard), labelsOf(s), analysesP, pinnedP, projP]);
+  // — and « what is coming »: the same known flows, never a second calculation (REAL-005)
+  const projP = shown("projection") || shown("upcoming") ? projection(s.db, s.ctx, s.today) : Promise.resolve(null);
+  const [data, labels, analyses, pinned, projected] = await Promise.all([overview(s.db, s.ctx, query, s.today, s.prefs.dashboard), labelsOf(s), analysesP, pinnedP, projP]);
+  const proj = projected && shown("projection") ? projected.result : null;
   return (
     <div className="ex-page">
       <OverviewView
@@ -47,6 +49,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: Pro
         figure={v1Dictionary(s.locale).common.figures}
         analyses={analyses.map((a) => ({ id: a.id, name: a.name, pinned: a.pinned }))}
         pinned={pinned}
+        upcoming={shown("upcoming") && projected ? projected.upcoming.map(({ id, label, kind, txKind, date, amount, certainty, state, href }) => ({ id, label, kind, txKind, date, amount, certainty, state, href })) : null}
         projection={proj ? { scenario: proj.scenario, reliability: proj.reliability, firstNegative: proj.firstNegative, outlook: { status: proj.outlook.status, unknownMonths: proj.outlook.unknownMonths }, start: proj.start.amount, rows: proj.rows.map((r) => ({ month: r.month, partial: r.partial, liquidityEnd: r.liquidityEnd, low: r.low })) } : null}
       />
     </div>

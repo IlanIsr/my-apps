@@ -9,7 +9,6 @@
 
 import { Archive, ArchiveRestore, CalendarCheck, CalendarCog, CircleCheck, Copy, Link2, Pause, Pencil, Play, Plus, Repeat } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { addDays, compareDates } from "@/domain/dates";
@@ -29,6 +28,7 @@ import type { CommonTexts } from "./common";
 import type { ChangeKind } from "./registry";
 import type { SettingsNavTexts } from "./SettingsNav";
 import { type ChangeKindTexts, StHead } from "./StHead";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface RulesTexts {
   sub: string;
@@ -143,7 +143,7 @@ export function RulesView({
   const texts = usePlanningTexts();
   const t = texts.rules;
   const ft = texts.planned.frequency;
-  const router = useRouter();
+  const router = useAppRouter();
   const { run, error } = useRun(c);
   const [dup, setDup] = useState<RuleRow | null>(null);
   const shown = rules.filter((r) => showArchived || !r.archived);
@@ -336,7 +336,7 @@ export function RuleEditor({
 }: { rule: RuleRow | null; opts: EditorOptions; confirmedCount: number; today: string; locale: Locale; fig: FigureTexts } & Chrome) {
   const t = usePlanningTexts().rules;
   const k = t.editor;
-  const router = useRouter();
+  const router = useAppRouter();
   const cur = rule?.current;
   const payKey = (v: RuleVersion) =>
     v.payment.kind === "card" ? `card:${v.payment.cardId}` : v.payment.kind === "pm" ? `pm:${v.payment.methodId}` : v.payment.kind === "account" ? `account:${v.payment.accountId ?? ""}` : v.payment.kind;

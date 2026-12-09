@@ -12,7 +12,7 @@
 
 import { ChevronRight, Info, Lock } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { type ReactNode, useState, useTransition } from "react";
 
 import { type IsoDate, isoWeekday, monthOf, shiftMonth } from "@/domain/dates";
@@ -30,6 +30,7 @@ import { useClosingTexts } from "../../_ui/closing-texts";
 import { SubNav } from "../../_ui/SubNav";
 import { useStatsTexts } from "../../_ui/stats-texts";
 import { rememberStatsAction } from "../actions";
+import { useAppRouter } from "../../_ui/navigation";
 
 // ───────────────────────────── navigation ─────────────────────────────
 
@@ -79,7 +80,7 @@ export function StatsTabs() {
 export function PeriodBar({ frame, hideCompare }: { frame: FrameSummary; hideCompare?: boolean }) {
   const t = useStatsTexts();
   const { locale } = usePrivacy();
-  const router = useRouter();
+  const router = useAppRouter();
   const path = usePathname();
   const [, start] = useTransition();
   const q = frame.query;

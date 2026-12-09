@@ -2,7 +2,6 @@
 
 /** Create or edit a product (spec §16.4): its default category only applies to later purchases. */
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { AISLES, type Aisle } from "@/domain/products";
@@ -13,6 +12,7 @@ import { ConfirmDialog } from "../../_ui/feedback";
 import { useToast } from "../../_ui/Toast";
 import type { CommonTexts } from "../../settings/_components/common";
 import { createProductAction, updateProductAction } from "../actions";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface EditableProduct {
   id: string;
@@ -29,7 +29,7 @@ export interface EditableProduct {
 export function ProductEditor({ product, categories, c, onClose }: { product: EditableProduct | null; categories: { id: string; label: string }[]; c: CommonTexts; onClose: () => void }) {
   const t = useCommerceTexts().products;
   const e = t.editor;
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const [name, setName] = useState(product?.name ?? "");
   const [unit, setUnit] = useState<"unit" | "kg">(product?.unit ?? "unit");

@@ -3,7 +3,6 @@
 /** Steps 1–2 of an import: the file and its account or card (the file is read on the server, never kept outside the import). */
 
 import { FileUp } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { Button, Field, Select } from "../../../_ui/controls";
@@ -11,6 +10,7 @@ import { Alert } from "../../../_ui/feedback";
 import { useImportTexts } from "../../../_ui/import-texts";
 import type { CommonTexts } from "../../../settings/_components/common";
 import { createDraftAction } from "../actions";
+import { useAppRouter } from "../../../_ui/navigation";
 
 export interface SourceOption {
   kind: "bank" | "card";
@@ -20,7 +20,7 @@ export interface SourceOption {
 
 export function ImportStart({ sources, c }: { sources: SourceOption[]; c: CommonTexts }) {
   const t = useImportTexts();
-  const router = useRouter();
+  const router = useAppRouter();
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState("");
   const [error, setError] = useState<string | null>(null);

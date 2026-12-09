@@ -96,15 +96,21 @@ export async function setBudget(db: FinDb, ctx: Ctx, raw: z.input<typeof budgetC
   });
 }
 
-/** Spent per category per month (the ledger's `budget` measure), months in [from, to]. */
+/** The key of the spending that has no category (REAL-023): counted apart, never dropped. */
+export const UNCATEGORISED = "";
+
+/**
+ * Spent per category per month (the ledger's `budget` measure), months in [from, to]. Spending without a category
+ * is under `UNCATEGORISED`, so that the month's map adds up to its net expenses.
+ */
 export async function spendingByMonth(db: Executor, ctx: Ctx, from: IsoMonth, to: IsoMonth): Promise<Map<IsoMonth, Map<string, number>>> {
   const { postings } = await postingsForRange(db, ctx, monthStart(from), monthEnd(to));
   const out = new Map<IsoMonth, Map<string, number>>();
   for (const p of postings) {
-    if (p.measure !== "budget" || !p.categoryId || !p.date) continue;
+    if (p.measure !== "budget" || !p.date) continue;
     const m = monthOf(p.date);
     const byCat = out.get(m) ?? new Map<string, number>();
-    byCat.set(p.categoryId, (byCat.get(p.categoryId) ?? 0) + p.amount);
+    byCat.set(p.categoryId ?? UNCATEGORISED, (byCat.get(p.categoryId ?? UNCATEGORISED) ?? 0) + p.amount);
     out.set(m, byCat);
   }
   return out;
@@ -196,7 +202,10 @@ export async function budgetMonth(db: Executor, ctx: Ctx, month: IsoMonth, today
     daysLeft: month === current ? daysInMonth(month) - dayOfMonth(today) + 1 : null,
     lines: out,
     totals: { ...totals, remaining: totals.budgeted - totals.spent, projection: out.filter((l) => !l.parentBudgetId).reduce<number | null>((s, l) => (s === null || l.projection.value === null ? null : s + l.projection.value), 0) },
+    // the three parts of the month's net expenses (REAL-023): under a budget, in a category without one, without category
     unbudgetedSpent: sumUnbudgeted(spending.get(month), cats, lines),
+    uncategorizedSpent: spending.get(month)?.get(UNCATEGORISED) ?? 0,
+    netExpense: [...(spending.get(month)?.values() ?? [])].reduce((a, v) => a + v, 0),
   };
 }
 
@@ -209,6 +218,7 @@ function sumUnbudgeted(spent: ReadonlyMap<string, number> | undefined, cats: rea
   const budgeted = new Set(lines.map((l) => l.categoryId));
   let s = 0;
   for (const [id, v] of spent) {
+    if (id === UNCATEGORISED) continue;
     const parent = cats.find((c) => c.id === id)?.parentId ?? null;
     if (!budgeted.has(id) && !(parent && budgeted.has(parent))) s += v;
   }

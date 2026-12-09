@@ -10,7 +10,6 @@
  */
 
 import { Copy, Pin, Plus, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { type AnalysisResult, DIMENSIONS, MEASURES, VISUALS, effectiveVisual, visualAllowed } from "@/domain/stats/analysis";
@@ -24,6 +23,7 @@ import { Amount, Sensitive, usePrivacy } from "../../_ui/privacy";
 import { useStatsTexts } from "../../_ui/stats-texts";
 import { deleteAnalysisAction, duplicateAnalysisAction, pinAnalysisAction, runAnalysisAction, saveAnalysisAction } from "../actions";
 import { AnalysisChart } from "./AnalysisChart";
+import { useAppRouter } from "../../_ui/navigation";
 
 type Figure = { masked: string; unknown: string };
 type Saved = { id: string; name: string; pinned: boolean; config: AnalysisConfigStored };
@@ -50,7 +50,7 @@ export function AnalysisView({
 }) {
   const t = useStatsTexts();
   const { locale } = usePrivacy();
-  const router = useRouter();
+  const router = useAppRouter();
   const [pending, start] = useTransition();
   const [current, setCurrent] = useState<string | null>(openId);
   const [cfg, setCfg] = useState<AnalysisConfigStored>(initial.config);

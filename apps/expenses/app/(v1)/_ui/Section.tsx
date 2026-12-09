@@ -28,6 +28,20 @@ export function SectionsProvider({ value, children }: { value: SectionsState; ch
   return <SectionsContext.Provider value={value}>{children}</SectionsContext.Provider>;
 }
 
+/**
+ * The head toggle of a collapsible block — the whole title area, one implementation for `Section` and for the
+ * headers that carry more than a section does (dashboard widgets).
+ */
+export function SectionToggle({ closed, onToggle, labels, controls, children }: { closed: boolean; onToggle: () => void; labels: { expand: string; collapse: string }; controls?: string; children: React.ReactNode }) {
+  return (
+    <Button className="cm-sect__toggle" onPress={onToggle} aria-expanded={!closed} aria-controls={controls}>
+      <ChevronDown className={`ex-ic ex-ic--sm ex-coll__chev ${closed ? "ov-closed" : ""}`} aria-hidden />
+      {children}
+      <span className="ex-sr">{closed ? labels.expand : labels.collapse}</span>
+    </Button>
+  );
+}
+
 export function Section({
   id,
   title,
@@ -74,15 +88,13 @@ export function Section({
   return (
     <section className={`ex-card cm-sect ${closed ? "cm-sect--closed" : ""} ${className}`} id={dom} data-testid={testId}>
       <div className="ex-card__head cm-sect__head">
-        <Button className="cm-sect__toggle" onPress={toggle} aria-expanded={!closed} aria-controls={`${dom}-body`}>
-          <ChevronDown className={`ex-ic ex-ic--sm ex-coll__chev ${closed ? "ov-closed" : ""}`} aria-hidden />
+        <SectionToggle closed={closed} onToggle={toggle} labels={labels} controls={`${dom}-body`}>
           <span className="ex-card__title">
             {Icon ? <Icon className="ex-ic ex-ic--sm" aria-hidden /> : (iconNode ?? null)} {title}
           </span>
           {count !== undefined && count !== null ? <span className="cm-sect__count">{count}</span> : null}
           {closed && summary ? <span className="ov-sum">{summary}</span> : null}
-          <span className="ex-sr">{closed ? labels.expand : labels.collapse}</span>
-        </Button>
+        </SectionToggle>
         {!closed && tools ? <span className="cm-sect__tools">{tools}</span> : null}
       </div>
       {closed ? null : (

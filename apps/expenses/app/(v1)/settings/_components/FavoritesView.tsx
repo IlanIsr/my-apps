@@ -10,7 +10,6 @@
  */
 
 import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Star, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { type EntryKind, ENTRY_KINDS, type FavoriteTemplate, draftFromFavorite } from "@/domain/entry";
@@ -27,6 +26,7 @@ import type { CommonTexts } from "./common";
 import type { ChangeKind } from "./registry";
 import type { SettingsNavTexts } from "./SettingsNav";
 import { type ChangeKindTexts, StHead } from "./StHead";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface FavoritesTexts {
   sub: string;
@@ -85,7 +85,7 @@ type Fav = { id: string; name: string; template: FavoriteTemplate };
 const ic = "ex-ic ex-ic--sm";
 
 export function FavoritesView({ favorites, opts, t, q, c, nav, kinds }: { favorites: Fav[]; opts: Opts & { stores?: { id: string; name: string }[]; accounts?: { id: string; name: string }[] }; t: FavoritesTexts; q: QuickAddTexts; c: CommonTexts & { figures: FigureTexts }; nav: SettingsNavTexts; kinds: Record<ChangeKind, ChangeKindTexts> }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const [sel, setSel] = useState<string | null>(favorites[0]?.id ?? null);
   const [edit, setEdit] = useState<{ id: string | null; name: string; template: FavoriteTemplate } | null>(null);

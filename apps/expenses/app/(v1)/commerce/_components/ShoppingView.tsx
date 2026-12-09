@@ -9,7 +9,6 @@
 
 import { ListChecks, Package, Settings, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { formatMoney } from "@/domain/format";
@@ -24,6 +23,7 @@ import { Amount, type FigureTexts, usePrivacy } from "../../_ui/privacy";
 import { useToast } from "../../_ui/Toast";
 import type { CommonTexts } from "../../settings/_components/common";
 import { addToShoppingAction, removeShoppingItemsAction, updateShoppingItemAction } from "../actions";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface ShoppingItemRow {
   id: string;
@@ -60,7 +60,7 @@ export function ShoppingView({
 }) {
   const t = useCommerceTexts();
   const s = t.shopping;
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const { locale, level } = usePrivacy();
   const [mode, setMode] = useState<ShoppingMode>(config.mode);

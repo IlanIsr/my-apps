@@ -11,7 +11,6 @@ import { Layers, Package, Plus, Search } from "lucide-react";
 import Link from "next/link";
 
 import { SegmentedLinks } from "@repo/ui/segmented";
-import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { formatDay } from "@/domain/format";
@@ -26,6 +25,7 @@ import { useToast } from "../../_ui/Toast";
 import type { CommonTexts } from "../../settings/_components/common";
 import { addToShoppingAction, dismissProductPairAction, mergePreviewAction, mergeProductsAction, removeGroupAction, resetDismissedProductsAction, saveGroupAction } from "../actions";
 import { ProductEditor } from "./ProductEditor";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface CatalogProduct {
   id: string;
@@ -209,7 +209,7 @@ function Catalog({ products, fig, today, savedViews, opened }: { products: Catal
 function Groups({ groups, products, c }: { groups: GroupRow[]; products: CatalogProduct[]; c: CommonTexts }) {
   const all = useCommerceTexts();
   const t = all.products.groups;
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const [editing, setEditing] = useState<{ id: string | null; name: string; per: "unit" | "kg" | "l"; ids: string[] } | null>(null);
   const [removing, setRemoving] = useState<GroupRow | null>(null);
@@ -328,7 +328,7 @@ function Groups({ groups, products, c }: { groups: GroupRow[]; products: Catalog
 
 function Duplicates({ duplicates, products, dismissedCount, fig, c }: { duplicates: DuplicateRow[]; products: CatalogProduct[]; dismissedCount: number; fig: FigureTexts; c: CommonTexts }) {
   const t = useCommerceTexts().products.duplicates;
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const byId = new Map(products.map((x) => [x.id, x]));
   const [merge, setMerge] = useState<{ keep: CatalogProduct; drop: CatalogProduct } | null>(null);

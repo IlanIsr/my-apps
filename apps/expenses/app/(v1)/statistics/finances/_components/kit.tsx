@@ -5,7 +5,6 @@
  * `kpiTile`, `fsect`, amount fields, freshness and reliability badges).
  */
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import type { FreshnessStatus } from "@/domain/balances";
@@ -16,6 +15,7 @@ import { Badge } from "../../../_ui/feedback";
 import { usePlanningTexts } from "../../../_ui/planning-texts";
 import { useToast } from "../../../_ui/Toast";
 import type { CommonTexts } from "../../../settings/_components/common";
+import { useAppRouter } from "../../../_ui/navigation";
 
 /** An amount typed in shekels (« 1 234,50 »); `signed` allows a leading minus (overdrawn balances). */
 export function MoneyInput({
@@ -81,7 +81,7 @@ export function FreshnessBadge({ status, ageDays }: { status: FreshnessStatus; a
 
 /** Runs a server action from a dialog: shows the error, or toasts, refreshes the page and closes. */
 export function useRun(c: CommonTexts) {
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);

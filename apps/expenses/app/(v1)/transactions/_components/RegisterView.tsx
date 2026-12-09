@@ -11,7 +11,6 @@
 
 import { ArrowDown, ArrowUp, Bookmark, ChevronDown, Filter, ListFilter, Plus, ReceiptText, Repeat, Search, SquareCheck, X } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 
 import { Dropdown, MenuPopover } from "@repo/ui/dropdown";
@@ -35,6 +34,7 @@ import { DetailPanel, type DetailTexts } from "./DetailPanel";
 import { ENTRY_CHANGED_EVENT, openQuickAdd, type QuickAddTexts } from "./QuickAdd";
 import type { RegisterResult } from "@/server/register";
 import type { TransactionsTabsTexts } from "./TransactionsTabs";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface RegisterOptionsData {
   today: string;
@@ -158,7 +158,7 @@ export function RegisterView({
 }) {
   const { locale } = usePrivacy();
   const toast = useToast();
-  const router = useRouter();
+  const router = useAppRouter();
   const [state, setState] = useState(initialState);
   const [result, setResult] = useState(initial);
   const [lines, setLines] = useState(initial.lines);

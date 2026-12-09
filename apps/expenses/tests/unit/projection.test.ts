@@ -288,3 +288,50 @@ describe("negative periods: known, unknown, partly known (D-027, FIN-003)", () =
     expect(negativeOutlook([]).status).toBe("unknown");
   });
 });
+
+describe("REAL-015 — no planned income is not an expectation of zero income", () => {
+  it("income was recorded recently and nothing is planned: said plainly, the projection is less reliable, and no income is invented", () => {
+    const r = project(input({ flows: [], recentIncome: true }));
+    expect(r.incomePlanned).toBe(false);
+    expect(r.missing).toContainEqual({ kind: "no-planned-income", recentIncome: true });
+    expect(r.reliability).toBe("reduced");
+    expect(r.rows.every((x) => x.income.known === 0 && x.income.estimated === 0)).toBe(true);
+  });
+
+  it("no income in the history either: still listed, without lowering the reliability; a planned income removes the notice", () => {
+    const none = project(input({ flows: [], recentIncome: false }));
+    expect(none.missing).toContainEqual({ kind: "no-planned-income", recentIncome: false });
+    expect(none.reliability).toBe("reliable");
+    const planned = project(input({ flows: [flow({ kind: "income", date: "2026-12-10", amount: 1500000, origin: "occurrence", accounting: { income: 1500000, expense: 0 } })], recentIncome: true }));
+    expect(planned.incomePlanned).toBe(true);
+    expect(planned.missing.some((m) => m.kind === "no-planned-income")).toBe(false);
+  });
+});
+
+describe("REAL-018 — the variable estimate and the card debits say what they are made of", () => {
+  it("the estimate lists each month it used, its amount and whether its statements are established", () => {
+    const h = [
+      { month: "2026-10", usable: true, variable: 300000, oneOffs: 0, coverage: "complete" as const },
+      { month: "2026-09", usable: true, variable: 500000, oneOffs: 0, coverage: "undetermined" as const },
+      { month: "2026-08", usable: false, variable: 900000, oneOffs: 0, coverage: "incomplete" as const },
+      { month: "2026-07", usable: true, variable: 100000, oneOffs: 0, coverage: "complete" as const },
+    ];
+    const b = variableBase(h, settings, null);
+    expect(b.monthly).toBe(300000);
+    expect(b.detail).toEqual([
+      { month: "2026-10", amount: 300000, coverage: "complete" },
+      { month: "2026-09", amount: 500000, coverage: "undetermined" },
+      { month: "2026-07", amount: 100000, coverage: "complete" },
+    ]);
+  });
+
+  it("a card debit no imported statement confirms stays in the projection, flagged and listed — never silently counted as documented", () => {
+    const bill = flow({ id: "bill", kind: "card", date: "2026-12-10", amount: -500000 });
+    const stray = flow({ id: "stray", kind: "card", date: "2026-12-10", amount: -120000, unverified: true });
+    const r = project(input({ flows: [bill, stray] }));
+    expect(r.rows[1]!.cards).toBe(620000);
+    expect(r.missing).toContainEqual({ kind: "unverified-card-debits", count: 1, amount: 120000 });
+    expect(r.reliability).toBe("reduced");
+    expect(project(input({ flows: [bill] })).missing.some((m) => m.kind === "unverified-card-debits")).toBe(false);
+  });
+});

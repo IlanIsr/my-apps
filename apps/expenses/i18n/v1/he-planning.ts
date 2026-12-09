@@ -499,6 +499,7 @@ export const hePlanning = {
       },
       weekdays: ["ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳", "א׳"],
       prevMonth: "החודש הקודם",
+      monthNav: "החודש המוצג",
       nextMonth: "החודש הבא",
       confirmPanel: {
         title: (n) => `אישור · ${n}`,

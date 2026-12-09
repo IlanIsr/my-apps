@@ -110,6 +110,7 @@ export function Amount({
   t,
   direction,
   estimated,
+  none,
   whole,
   sign,
   className = "",
@@ -118,12 +119,14 @@ export function Amount({
   t: FigureTexts;
   direction?: Direction;
   estimated?: boolean;
+  /** What a null value means here when it is not « unknown » (e.g. « no allocation recorded »). */
+  none?: string;
   whole?: boolean;
   sign?: MoneyOptions["sign"];
   className?: string;
 }) {
   const { level, locale, decimals } = usePrivacy();
-  if (value === null) return <span className={`ex-amt ex-amt--unknown ${className}`}>{t.unknown}</span>;
+  if (value === null) return <span className={`ex-amt ex-amt--unknown ${className}`}>{none ?? t.unknown}</span>;
   if (level !== "visible") return <span className={`ex-amt ex-amt--masked ${className}`} role="img" aria-label={t.masked} />;
   const signed = direction === "in" ? "always" : sign;
   const text = formatMoney(value, locale, { whole: decimals === "always" ? false : !!whole, sign: signed });

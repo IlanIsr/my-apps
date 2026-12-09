@@ -9,7 +9,6 @@
 
 import { Pencil, Receipt, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { formatDay, formatMoney } from "@/domain/format";
@@ -24,6 +23,7 @@ import type { CommonTexts } from "../../settings/_components/common";
 import { Kpi, PageHead } from "../../statistics/finances/_components/head";
 import { conversionImpactAction, convertReceiptAction, deleteReceiptAction } from "../actions";
 import { KindBadge } from "./StoresView";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface DetailData {
   id: string;
@@ -67,7 +67,7 @@ type Decision = "detach" | "delete" | "new" | "link" | "keep" | null;
 export function ReceiptDetail({ d, c, fig, today, payments }: { d: DetailData; c: CommonTexts; fig: FigureTexts; today: string; payments: { value: string; label: string }[] }) {
   const t = useCommerceTexts();
   const x = t.detail;
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const { locale, level } = usePrivacy();
   const [convertTo, setConvertTo] = useState<ReceiptKind | null>(null);

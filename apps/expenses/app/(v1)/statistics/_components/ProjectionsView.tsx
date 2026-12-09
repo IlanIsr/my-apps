@@ -12,7 +12,7 @@
 
 import { CalendarClock, Info, OctagonAlert, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
 import { commitmentLabel } from "@/domain/commitments";
@@ -28,6 +28,7 @@ import { Badge, EmptyState } from "../../_ui/feedback";
 import { Amount, usePrivacy } from "../../_ui/privacy";
 import { useStatsTexts } from "../../_ui/stats-texts";
 import { Fill, shortMonth } from "./kit";
+import { useAppRouter } from "../../_ui/navigation";
 
 type Figure = { masked: string; unknown: string };
 type RowKey = "income" | "fixed" | "loans" | "installments" | "cards" | "receivables" | "other";
@@ -36,7 +37,7 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
   const t = useStatsTexts();
   const p = t.projections;
   const { locale } = usePrivacy();
-  const router = useRouter();
+  const router = useAppRouter();
   const path = usePathname();
   const sp = useSearchParams();
   const [selected, setSelected] = useState<string | null>(result.rows.find((r) => r.negative.length)?.month ?? null);
@@ -130,7 +131,18 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
               </tr>
             </thead>
             <tbody>
-              {row(p.rows.income, (r) => r.income.known, { est: false })}
+              {result.incomePlanned ? (
+                row(p.rows.income, (r) => r.income.known, { est: false })
+              ) : (
+                <tr data-testid="income-not-planned">
+                  <td>{p.rows.income}</td>
+                  {result.rows.map((r) => (
+                    <td key={r.month} className="ex-num ex-subtle">
+                      {p.rows.incomeNone}
+                    </td>
+                  ))}
+                </tr>
+              )}
               {row(p.rows.incomeEstimated, (r) => r.income.estimated, { skipZero: true })}
               {row(`− ${p.rows.fixed}`, (r) => r.fixed.known, { est: false })}
               {row(`− ${p.rows.fixedEstimated}`, (r) => r.fixed.estimated, { skipZero: true })}
@@ -232,6 +244,7 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                           <span className="ex-subtle" style={{ fontSize: 12 }}>
                             {p.rows[f.kind === "fixed" ? "fixed" : f.kind === "loan" || f.kind === "debt" ? "loans" : f.kind === "installment" ? "installments" : f.kind === "card" ? "cards" : f.kind === "receivable" ? "receivables" : f.kind === "income" ? "income" : "other"]}
                             {f.certainty === "estimated" ? ` · ${t.quality.estimated}` : ""}
+                            {f.unverified ? ` · ${p.unverified}` : ""}
                           </span>
                         </span>
                         <Amount value={f.amount} t={figure} estimated={f.certainty === "estimated"} direction={f.amount > 0 ? "in" : undefined} />
@@ -260,7 +273,7 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
             </div>
             <div className="ov-kv">
               <span>{p.savings.allocated}</span>
-              <Amount value={allocated} t={figure} whole />
+              <Amount value={allocated} t={figure} whole none={t.widgets.noAllocation} />
             </div>
             <div className="ov-kv">
               <span>{p.savings.liquidity}</span>
@@ -421,7 +434,21 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
             <span>
               {p.rows.variable} : {p.assumptions.sources[result.assumptions.variable.source]}
             </span>
-            {result.assumptions.variable.months.length ? <span>{p.assumptions.months(result.assumptions.variable.months.map((m) => formatMonth(m, locale)).join(", "))}</span> : null}
+            {result.assumptions.variable.detail?.length ? (
+              <span data-testid="variable-detail">
+                {p.assumptions.monthsUsed}{" "}
+                {result.assumptions.variable.detail.map((d, i) => (
+                  <span key={d.month}>
+                    {i ? " · " : ""}
+                    {formatMonth(d.month, locale)} <Amount value={d.amount} t={figure} whole />
+                    {d.coverage && d.coverage !== "complete" ? ` (${p.assumptions.coverage[d.coverage]})` : ""}
+                  </span>
+                ))}
+              </span>
+            ) : result.assumptions.variable.months.length ? (
+              <span>{p.assumptions.months(result.assumptions.variable.months.map((m) => formatMonth(m, locale)).join(", "))}</span>
+            ) : null}
+            <span className="ex-help">{p.assumptions.composition}</span>
             <span>{p.assumptions.variable(formatPercent(result.assumptions.variablePct / 100, locale, { sign: "always" }))}</span>
             <span>{p.assumptions.income(formatPercent(result.assumptions.incomePct / 100, locale, { sign: "always" }))}</span>
             <span>
@@ -476,9 +503,18 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                           ? p.missing["estimated-amounts"](m.count)
                           : m.kind === "undated" || m.kind === "probable" || m.kind === "awaiting"
                             ? p.missing[m.kind](m.count)
-                            : m.kind === "assumed-payment-day" || m.kind === "loan-rate-unknown"
+                            : m.kind === "unverified-card-debits"
+                              ? p.missing["unverified-card-debits"](m.count)
+                              : m.kind === "assumed-payment-day" || m.kind === "loan-rate-unknown"
                               ? p.missing[m.kind](m.name)
-                              : p.missing["irregular-income"]}
+                              : m.kind === "no-planned-income"
+                                ? (
+                                    <>
+                                      {p.missing["no-planned-income"](m.recentIncome)}{" "}
+                                      <Link href="/settings/recurring/new">{p.planIncome}</Link>
+                                    </>
+                                  )
+                                : p.missing["irregular-income"]}
                 </li>
               ))}
             </ul>

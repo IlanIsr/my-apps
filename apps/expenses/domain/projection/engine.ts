@@ -55,6 +55,11 @@ export interface Flow {
   accounting: { income: Agorot; expense: Agorot } | null;
   /** Loan / debt this payment reduces, with its principal part when known. */
   commitmentId?: string | null;
+  /**
+   * A card purchase whose debit is expected but that no imported statement of its card confirms, although one covers
+   * its day (REAL-018): counted as before, flagged — the documented card bill is a different thing.
+   */
+  unverified?: boolean;
   /** Expense categories of a planned or future-dated expense (budget fallback netting, D-022). */
   categories?: { categoryId: string | null; amount: Agorot }[];
   label: string;
@@ -110,6 +115,8 @@ export interface ProjectionInput {
   commitments: CommitmentInfo[];
   /** Freshness thresholds (days). */
   thresholds: { attentionDays: number; unreliableDays: number };
+  /** Income was recorded in the recent history (REAL-015): with no income planned, the projection says what it leaves out. */
+  recentIncome?: boolean;
 }
 
 export interface ExposureItem {
@@ -176,6 +183,10 @@ export type MissingInput =
   | { kind: "assumed-payment-day"; name: string }
   /** A loan paid in the horizon whose rate is not known on a payment date: neither its interest nor its principal part can be estimated. */
   | { kind: "loan-rate-unknown"; name: string }
+  /** No income is planned over the horizon — not an expectation of zero income. `recentIncome`: some was recorded recently. */
+  | { kind: "no-planned-income"; recentIncome: boolean }
+  /** Expected card debits absent from the card's own imported statement: included, not documented. */
+  | { kind: "unverified-card-debits"; count: number; amount: Agorot }
   | { kind: "irregular-income" };
 
 export interface ProjectionResult {
@@ -196,6 +207,8 @@ export interface ProjectionResult {
   /** Outstanding principal of loans and debts at each month end (estimate). */
   debt: { id: string; name: string; values: (Agorot | null)[] }[];
   missing: MissingInput[];
+  /** false = no income is planned over the horizon: the income rows are « not configured », never an expected zero. */
+  incomePlanned: boolean;
   reliability: Reliability;
   /** First day with a negative projected balance, if any. */
   firstNegative: IsoDate | null;
@@ -420,6 +433,11 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
   for (const c of input.assumedPaymentDays ?? []) missing.push({ kind: "assumed-payment-day", name: c.name });
   const noRate = unknownRates(input, main.flows);
   for (const c of noRate) missing.push({ kind: "loan-rate-unknown", name: c.name });
+  const stray = main.flows.filter((f) => f.unverified);
+  if (stray.length) missing.push({ kind: "unverified-card-debits", count: stray.length, amount: -stray.reduce((s, f) => s + f.amount, 0) });
+  const incomePlanned = main.flows.some((f) => f.kind === "income" && f.amount > 0);
+  const incomeLeftOut = !incomePlanned && !!input.recentIncome;
+  if (!incomePlanned) missing.push({ kind: "no-planned-income", recentIncome: !!input.recentIncome });
   missing.push({ kind: "irregular-income" });
 
   const old = input.start.some((a) => a.freshness.status === "old");
@@ -434,6 +452,8 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
           input.awaiting?.count ||
           input.assumedPaymentDays?.length ||
           noRate.length ||
+          stray.length ||
+          incomeLeftOut ||
           input.undated.count ||
           input.probable.count
         ? "reduced"
@@ -446,6 +466,7 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
     start: { amount: main.startAmount, complete: input.undeclared.length ? null : main.startAmount, accounts: input.start, undeclared: input.undeclared },
     rows: main.rows,
     scenarios,
+    incomePlanned,
     endings: input.commitments
       .filter((c) => c.endDate && compareDates(c.endDate, input.today) > 0)
       .map((c) => ({ id: c.id, name: c.name, type: c.type, endDate: c.endDate!, freed: c.monthly, within: compareDates(c.endDate!, end) <= 0 }))

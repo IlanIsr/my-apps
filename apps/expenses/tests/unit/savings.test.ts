@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { allocatedSavings, cashSavingsGoal, debtGoalProgress, savingsIndicators, spendingGoalProgress } from "@/domain/savings";
+import { allocatedAt, allocatedSavings, cashSavingsGoal, debtGoalProgress, savingsIndicators, spendingGoalProgress } from "@/domain/savings";
 
 describe("general savings: three distinct indicators", () => {
   it("allocated savings: virtual allocations up to a month (envelope surpluses − deductions + manual), never mixed with the others", () => {
@@ -61,5 +61,20 @@ describe("goals", () => {
     expect(debtGoalProgress({ start: 100000, current: 40000, target: 0 })).toBe(0.6);
     expect(debtGoalProgress({ start: 100000, current: null, target: 0 })).toBeNull();
     expect(debtGoalProgress({ start: 100000, current: 120000, target: 0 })).toBe(0);
+  });
+});
+
+describe("REAL-010 / REAL-021 — allocated savings: nothing recorded is neither unknown nor zero", () => {
+  const entries = [
+    { month: "2031-03", amount: 40000 },
+    { month: "2031-05", amount: -40000 },
+  ];
+  it("before the first allocation: nothing recorded (null); from it on: the balance, which may be a real zero", () => {
+    expect(allocatedAt(entries, "2031-02")).toBeNull();
+    expect(allocatedAt(entries, "2031-03")).toBe(40000);
+    expect(allocatedAt(entries, "2031-04")).toBe(40000);
+    // everything was released in May: a known zero, not « nothing recorded »
+    expect(allocatedAt(entries, "2031-06")).toBe(0);
+    expect(allocatedAt([], "2031-06")).toBeNull();
   });
 });

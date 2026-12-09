@@ -58,6 +58,28 @@ async function dataset() {
   return { ctx, cat, bank, visa, add };
 }
 
+describe("REAL-005 — what is coming in the next 30 days is every known movement, not only the planned operations", () => {
+  it("the card debit, the instalment, the loan payment and the planned operations of the next 30 days, each once, in date order", async () => {
+    const s = await dataset();
+    const { upcoming } = await projection(db, s.ctx, today, { horizon: 3 });
+    // first what is overdue and not confirmed (November's rent and salary), then 18 Nov → 18 Dec: electricity on 20 Nov,
+    // rent on 1 Dec, salary / card debit / first instalment on 10 Dec, the loan on 12 Dec
+    expect(upcoming.map((u) => [u.date, u.kind, u.amount, u.certainty, u.state])).toEqual([
+      ["2026-11-01", "fixed", -600000, "known", "awaiting"],
+      ["2026-11-10", "income", 1500000, "known", "awaiting"],
+      ["2026-11-20", "fixed", -40000, "estimated", "upcoming"],
+      ["2026-12-01", "fixed", -600000, "known", "upcoming"],
+      ["2026-12-10", "income", 1500000, "known", "upcoming"],
+      ["2026-12-10", "card", -45000, "known", "upcoming"],
+      ["2026-12-10", "installment", -30000, "known", "upcoming"],
+      ["2026-12-12", "loan", -100000, "known", "upcoming"],
+    ]);
+    expect(upcoming.every((u) => u.href.length > 0)).toBe(true);
+    // nothing beyond the window (the January instalment is not « in the next 30 days »)
+    expect(upcoming.some((u) => u.date > "2026-12-18")).toBe(false);
+  });
+});
+
 describe("projection inputs from the ledger", () => {
   it("each future movement once: card debit, instalments, occurrences, the loan without rule until its end; known amounts never move", async () => {
     const s = await dataset();

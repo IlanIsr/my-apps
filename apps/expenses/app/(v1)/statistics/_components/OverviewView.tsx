@@ -10,7 +10,6 @@
 
 import { ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff, LayoutGrid, OctagonAlert, Pin, ReceiptText, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { type ReactNode, useState, useTransition } from "react";
 
 import { commitmentLabel } from "@/domain/commitments";
@@ -24,13 +23,14 @@ import type { AnalysisResult } from "@/domain/stats/analysis";
 import type { overview } from "@/server/stats";
 
 import { Button, Checkbox } from "../../_ui/controls";
-import { useCollapsed } from "../../_ui/Section";
+import { useCollapsed, SectionToggle } from "../../_ui/Section";
 import { Alert, Badge, ConfirmDialog, EmptyState } from "../../_ui/feedback";
 import { Amount, Percent, Sensitive, usePrivacy } from "../../_ui/privacy";
 import { useStatsTexts } from "../../_ui/stats-texts";
 import { changeLayoutAction, pinAnalysisAction } from "../actions";
 import { AnalysisChart } from "./AnalysisChart";
 import { ColumnChart, CumulativeChart, Delta, Fill, HBars, PeriodBar, useGroupLabel, shortMonth } from "./kit";
+import { useAppRouter } from "../../_ui/navigation";
 
 type Data = Awaited<ReturnType<typeof overview>>;
 type Figure = { masked: string; unknown: string };
@@ -60,6 +60,7 @@ export function OverviewView({
   analyses,
   pinned,
   projection,
+  upcoming,
 }: {
   data: Data;
   labels: Record<string, string>;
@@ -67,9 +68,11 @@ export function OverviewView({
   analyses: { id: string; name: string; pinned: boolean }[];
   pinned: PinnedAnalysis[];
   projection: ProjectionWidget | null;
+  /** REAL-005: every known movement of the next 30 days (the projection's own flows), overdue planned operations first. */
+  upcoming: UpcomingWidget[] | null;
 }) {
   const t = useStatsTexts();
-  const router = useRouter();
+  const router = useAppRouter();
   const [pending, start] = useTransition();
   const [customize, setCustomize] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -156,7 +159,7 @@ export function OverviewView({
       </div>
       <div className="ex-dash">
         {visible.map((k, i) => (
-          <Widget key={k} id={k} data={data} labels={labels} figure={figure} pinned={pinned} projection={projection} customize={customize} first={i === 0} last={i === visible.length - 1} onChange={change} pending={pending} />
+          <Widget key={k} id={k} data={data} labels={labels} figure={figure} pinned={pinned} projection={projection} upcoming={upcoming} customize={customize} first={i === 0} last={i === visible.length - 1} onChange={change} pending={pending} />
         ))}
       </div>
       {customize ? (
@@ -260,7 +263,7 @@ function KpiRow({ kpis, figure, today }: { kpis: Kpi[]; figure: Figure; today: s
           <>
             <span className="ex-kpi__label">{t.kpis[k.key].label}</span>
             <span className={`ex-kpi__value ${k.key === "net" ? "ex-kpi__value--xl" : ""}`}>
-              <Amount value={k.value} t={figure} whole estimated={k.quality === "estimated"} direction={k.key === "income" ? "in" : undefined} sign={k.key === "flow" || k.key === "budget" || k.key === "savings" ? "always" : undefined} className={(k.value ?? 0) < 0 ? "ex-amt--neg" : ""} />
+              <Amount value={k.value} t={figure} whole estimated={k.quality === "estimated"} direction={k.key === "income" ? "in" : undefined} sign={k.key === "flow" || k.key === "budget" || k.key === "savings" ? "always" : undefined} className={(k.value ?? 0) < 0 ? "ex-amt--neg" : ""} none={k.meta.none ? t.widgets.noAllocation : undefined} />
             </span>
             <span className="ex-kpi__meta">
               <KpiMeta k={k} figure={figure} today={today} />
@@ -411,6 +414,9 @@ function KpiMeta({ k, figure, today }: { k: Kpi; figure: Figure; today: string }
 
 // ───────────────────────────── widgets ─────────────────────────────
 
+/** Widgets that describe today and what comes next, whatever period the bar shows (REAL-007). */
+const NOW_WIDGETS: ReadonlySet<string> = new Set(["upcoming", "recent", "projection"]);
+
 function Widget({
   id,
   data,
@@ -418,6 +424,7 @@ function Widget({
   figure,
   pinned,
   projection,
+  upcoming,
   customize,
   first,
   last,
@@ -430,6 +437,7 @@ function Widget({
   figure: Figure;
   pinned: PinnedAnalysis[];
   projection: ProjectionWidget | null;
+  upcoming: UpcomingWidget[] | null;
   customize: boolean;
   first: boolean;
   last: boolean;
@@ -438,7 +446,7 @@ function Widget({
 }) {
   const t = useStatsTexts();
   const [collapsed, toggleCollapsed] = useCollapsed(`ov:${id.replace(/^pin:/, "pin-")}`);
-  const router = useRouter();
+  const router = useAppRouter();
   const [, start] = useTransition();
   const pin = id.startsWith("pin:") ? pinned.find((p) => `pin:${p.id}` === id) : null;
   const title = pin ? pin.name : t.widgets[id as WidgetId];
@@ -452,11 +460,14 @@ function Widget({
   ) : null;
   return (
     <section className={`ex-card ov-w ${span2 ? "ex-span-2" : ""} ${customize ? "ex-widget--editing" : ""}`} data-w={id}>
-      <div className="ex-card__head">
-        <Button size="sm" variant="ghost" iconOnly className="ov-colbtn" icon={collapsed ? <ChevronRight className="ex-ic ex-ic--sm" /> : <ChevronDown className="ex-ic ex-ic--sm" />} label={collapsed ? t.customize.expand : t.customize.collapse} onClick={toggleCollapsed} />
-        <span className="ex-card__title" style={{ flex: 1 }}>
-          {pin ? <Pin className="ex-ic ex-ic--sm" aria-hidden /> : null} {title}
-        </span>
+      <div className="ex-card__head cm-sect__head">
+        <SectionToggle closed={collapsed} onToggle={toggleCollapsed} labels={{ expand: t.customize.expand, collapse: t.customize.collapse }}>
+          <span className="ex-card__title">
+            {pin ? <Pin className="ex-ic ex-ic--sm" aria-hidden /> : null} {title}
+          </span>
+          {/* REAL-007: what looks ahead or at the latest entries does not follow the period of the bar — it says so */}
+          {NOW_WIDGETS.has(id) ? <span className="cm-sect__count" data-testid="scope-now">{t.widgets.scopeNow}</span> : null}
+        </SectionToggle>
         {tools}
       </div>
       {collapsed ? null : (
@@ -484,7 +495,7 @@ function Widget({
               </div>
             </>
           ) : (
-            <WidgetBody id={id as WidgetId} data={data} labels={labels} figure={figure} projection={projection} />
+            <WidgetBody id={id as WidgetId} data={data} labels={labels} figure={figure} projection={projection} upcoming={upcoming} />
           )}
         </div>
       )}
@@ -492,7 +503,20 @@ function Widget({
   );
 }
 
-function WidgetBody({ id, data, labels, figure, projection }: { id: WidgetId; data: Data; labels: Record<string, string>; figure: Figure; projection: ProjectionWidget | null }) {
+/** One known movement to come (`server/projections` `UpcomingItem`, as the client receives it). */
+export interface UpcomingWidget {
+  id: string;
+  label: string;
+  kind: "income" | "fixed" | "loan" | "debt" | "installment" | "card" | "receivable" | "other";
+  txKind: string | null;
+  date: string;
+  amount: number | null;
+  certainty: "known" | "estimated";
+  state: "upcoming" | "awaiting";
+  href: string;
+}
+
+function WidgetBody({ id, data, labels, figure, projection, upcoming }: { id: WidgetId; data: Data; labels: Record<string, string>; figure: Figure; projection: ProjectionWidget | null; upcoming: UpcomingWidget[] | null }) {
   const t = useStatsTexts();
   const { locale } = usePrivacy();
   const label = useGroupLabel(labels);
@@ -699,7 +723,7 @@ function WidgetBody({ id, data, labels, figure, projection }: { id: WidgetId; da
             {t.widgets.savingsAllocated} <span className="ex-subtle">· {t.widgets.allocatedHelp}</span>
           </dt>
           <dd>
-            <Amount value={s.allocated} t={figure} whole />
+            <Amount value={s.allocated} t={figure} whole none={t.widgets.noAllocation} />
           </dd>
           <dt>
             {t.widgets.savingsActual} <span className="ex-subtle">· {t.widgets.actualHelp}</span>
@@ -712,24 +736,41 @@ function WidgetBody({ id, data, labels, figure, projection }: { id: WidgetId; da
       );
     }
     case "upcoming": {
-      const u = w.upcoming ?? [];
-      if (!u.length) return <p className="ex-subtle">{t.widgets.upcomingEmpty}</p>;
+      // every known movement of the next 30 days — card debits, instalments, loan payments, planned operations — as
+      // the projection counts them; an empty list really means nothing is known to be coming (REAL-005)
+      const u = upcoming ?? [];
+      const rowOf = (k: UpcomingWidget["kind"]) => (k === "loan" || k === "debt" ? "loans" : k === "installment" ? "installments" : k === "card" ? "cards" : k === "receivable" ? "receivables" : k);
+      if (!u.length)
+        return (
+          <div className="ex-stack" style={{ gap: 6 }}>
+            <p className="ex-subtle">{t.widgets.upcomingEmpty}</p>
+            <Link className="ex-btn ex-btn--link" href="/statistics/projections">
+              {t.widgets.upcomingProjection}
+            </Link>
+          </div>
+        );
+      const shown = u.slice(0, 8);
       return (
         <div className="ex-stack" style={{ gap: 6 }}>
-          <div className="ov-list">
-            {u.map((x, i) => (
-              <Link key={`${x.ruleId}-${x.date}-${i}`} href="/transactions/planned" className={`ov-li ${x.state === "awaiting" ? "ov-li--warn" : ""}`}>
+          <div className="ov-list" data-testid="upcoming-list">
+            {shown.map((x) => (
+              <Link key={x.id} href={x.href} className={`ov-li ${x.state === "awaiting" ? "ov-li--warn" : ""}`}>
                 <span className="ov-li__date">{day(x.date)}</span>
                 <span className="ov-li__main">
-                  <span className="ov-li__t">{x.name}</span>
-                  {x.state === "awaiting" ? <span className="ex-subtle" style={{ fontSize: 12 }}>{t.widgets.awaiting}</span> : null}
+                  <span className="ov-li__t" dir="auto">
+                    {x.label || t.projections.rows[rowOf(x.kind)]}
+                  </span>
+                  <span className="ex-subtle" style={{ fontSize: 12 }}>
+                    {x.state === "awaiting" ? t.widgets.awaiting : t.projections.rows[rowOf(x.kind)]}
+                  </span>
                 </span>
-                <Amount value={x.amount} t={figure} whole estimated={!x.amountKnown} direction={x.kind === "income" || x.kind === "recv_pay" ? "in" : undefined} />
+                <Amount value={x.amount === null ? null : Math.abs(x.amount)} t={figure} whole estimated={x.certainty === "estimated"} direction={x.amount !== null && x.amount > 0 ? "in" : undefined} />
               </Link>
             ))}
           </div>
-          <Link className="ex-btn ex-btn--link" href="/transactions/planned">
-            {t.widgets.upcomingAll}
+          {u.length > shown.length ? <span className="ex-subtle" style={{ fontSize: 12 }}>{t.widgets.upcomingMore(u.length - shown.length)}</span> : null}
+          <Link className="ex-btn ex-btn--link" href="/statistics/projections">
+            {t.widgets.upcomingProjection}
           </Link>
         </div>
       );

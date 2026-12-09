@@ -9,7 +9,6 @@
  */
 
 import { Archive, ArchiveRestore, Pencil, Plus, Scale } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 import { checkRepayment, formatRate, parseRate } from "@/domain/commitments";
@@ -33,6 +32,7 @@ import {
 } from "../actions";
 import { MoneyInput, agorotOf, useRun } from "./kit";
 import { usePlanningTexts } from "../../../_ui/planning-texts";
+import { useAppRouter } from "../../../_ui/navigation";
 
 export interface Ctx {
   c: CommonTexts;
@@ -398,7 +398,7 @@ export interface LoanEditable {
 export function LoanFormButton({ loan, x }: { loan?: LoanEditable; x: Ctx }) {
   const t = usePlanningTexts().finance;
   const k = t.dialogs.loan;
-  const router = useRouter();
+  const router = useAppRouter();
   const [open, setOpen] = useState(false);
   const init = () => ({
     name: loan?.name ?? "",
@@ -533,7 +533,7 @@ export function LoanFormButton({ loan, x }: { loan?: LoanEditable; x: Ctx }) {
 export function DebtNewButton({ x }: { x: Ctx }) {
   const t = usePlanningTexts().finance;
   const k = t.dialogs.debtNew;
-  const router = useRouter();
+  const router = useAppRouter();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ dir: "owe" as "owe" | "owed", who: "", amount: "", date: x.today, account: x.accounts[0]?.id ?? "", plan: "", end: "" });
   const [tried, setTried] = useState(false);

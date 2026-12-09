@@ -8,9 +8,9 @@
  * shown side by side, never added together.
  */
 
-import { ArrowLeftRight, ChevronLeft, ChevronRight, Gauge, PiggyBank, Settings, Target, Wallet } from "lucide-react";
+import { ArrowLeftRight, CircleCheck, Gauge, PiggyBank, Settings, Target, Wallet } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 import type { IsoMonth } from "@/domain/dates";
@@ -31,6 +31,8 @@ import { Kpi } from "../../finances/_components/head";
 import { MoneyInput, agorotOf, useRun } from "../../finances/_components/kit";
 import { allocateSavingsAction, closeEnvelopesAction, markReturnedAction, unmarkReturnedAction } from "../actions";
 import type { BudgetingTexts } from "./texts";
+import { useAppRouter } from "../../../_ui/navigation";
+import { MonthNav } from "../../../_ui/MonthNav";
 
 type Budgets = Awaited<ReturnType<typeof budgetMonth>>;
 type Envelopes = Awaited<ReturnType<typeof envelopeMonthView>>;
@@ -55,27 +57,61 @@ const STATE_TONE = { ok: "success", warn: "warning", over: "danger" } as const;
 
 export function BudgetsView(p: BudgetsViewProps) {
   const t = usePlanningTexts().budgeting;
-  const router = useRouter();
+  const router = useAppRouter();
   const path = usePathname();
   const { month, today, locale, budgets, fig } = p;
   const current = month === today.slice(0, 7);
   const go = (m: IsoMonth) => router.push(`${path}?month=${m}`);
   const top = budgets.lines.filter((l) => !l.parentBudgetId);
+  // REAL-023: under a budget + in a category without one + without category = the month's net expenses
+  const decomposition =
+    budgets.netExpense || budgets.unbudgetedSpent || budgets.uncategorizedSpent ? (
+      <dl className="ov-dl bu-split" style={{ padding: "8px 16px", fontSize: 13 }} data-testid="budget-decomposition">
+        <dt>{t.budgets.split.budgeted}</dt>
+        <dd>
+          <Amount value={budgets.totals.spent} t={fig} whole />
+        </dd>
+        <dt>{t.budgets.split.unbudgeted}</dt>
+        <dd>
+          <Amount value={budgets.unbudgetedSpent} t={fig} whole />
+        </dd>
+        <dt>
+          {t.budgets.split.uncategorized}
+          {budgets.uncategorizedSpent ? (
+            <>
+              {" · "}
+              <Link href="/review">{t.budgets.split.categorize}</Link>
+            </>
+          ) : null}
+        </dt>
+        <dd>
+          <Amount value={budgets.uncategorizedSpent} t={fig} whole />
+        </dd>
+        <dt>
+          <b>{t.budgets.split.net}</b>
+        </dt>
+        <dd>
+          <b>
+            <Amount value={budgets.netExpense} t={fig} whole />
+          </b>
+        </dd>
+      </dl>
+    ) : null;
   const day = (d: string) => formatDay(d, locale, { today });
   return (
     <div className="ex-stack">
-      <div className="ov-pagehead ex-page-head ex-page-head__row">
-        <h1 className="title-lg ex-page-head__title">{t.hub.title}</h1>
-        <Button variant="ghost" size="sm" iconOnly label={t.month.prev} icon={<ChevronLeft className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />} onClick={() => go(shiftMonth(month, -1))} />
-        <span className="title-sm" style={{ minWidth: 130, textAlign: "center" }}>
-          {formatMonth(month, locale)}
-        </span>
-        <Button variant="ghost" size="sm" iconOnly label={t.month.next} icon={<ChevronRight className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />} onClick={() => go(shiftMonth(month, 1))} disabled={current} />
-        {!current ? (
-          <Button variant="secondary" size="sm" onClick={() => go(today.slice(0, 7))}>
-            {t.month.current}
-          </Button>
-        ) : null}
+      <div className="ov-pagehead ex-page-head">
+        <div className="ex-page-head__row">
+          <h1 className="title-lg ex-page-head__title">{t.hub.title}</h1>
+          <MonthNav
+            label={formatMonth(month, locale)}
+            labels={{ group: t.month.label, previous: t.month.prev, next: t.month.next, current: t.month.current }}
+            onPrevious={() => go(shiftMonth(month, -1))}
+            onNext={current ? null : () => go(shiftMonth(month, 1))}
+            onCurrent={current ? null : () => go(today.slice(0, 7))}
+            pending={router.pending}
+          />
+        </div>
       </div>
       <div className="bu-concepts" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
         {(
@@ -207,11 +243,7 @@ export function BudgetsView(p: BudgetsViewProps) {
                 </tbody>
               </table>
             </div>
-            {budgets.unbudgetedSpent ? (
-              <div className="ex-subtle" style={{ fontSize: 12, padding: "8px 16px" }}>
-                {t.budgets.unbudgeted} <Amount value={budgets.unbudgetedSpent} t={fig} whole />
-              </div>
-            ) : null}
+            {decomposition}
             <div className="bu-methods" style={{ padding: "8px 16px 12px" }}>
               {(["linear", "scheduled", "irregular", "none"] as const).map((k) => (
                 <div key={k}>
@@ -246,8 +278,41 @@ function EnvelopesSection({ envelopes, month, locale, fig, c, t }: BudgetsViewPr
   const e = envelopes;
   const monthName = formatMonth(month, locale);
   return (
-    <Section id="bud:envelopes" title={t.envelopes.title} icon={Wallet} summary={t.envelopes.summary(e.envelopes.length)} flush>
-      {e.envelopes.length === 0 ? (
+    <Section id="bud:envelopes" title={t.envelopes.title} icon={Wallet} summary={t.envelopes.summary(e.envelopes.length)} count={e.envelopes.length + e.history.length || undefined} flush>
+      {/* REAL-024: envelopes that did not exist yet this month, but that operations of the month were filed under */}
+      {e.history.length ? (
+        <div style={{ padding: 16 }} className="ex-stack" data-testid="envelope-history">
+          <Alert severity="info" title={t.envelopes.historyTitle(monthName)}>
+            {t.envelopes.historyNote}
+          </Alert>
+          <div className="ov-list">
+            {e.history.map((h) => (
+              <div className="ov-li" key={h.id}>
+                <Wallet className="ex-ic ex-ic--sm" aria-hidden />
+                <span className="ov-li__main">
+                  <span className="ov-li__t">{h.name}</span>
+                  <span className="ex-subtle" style={{ fontSize: 12 }}>
+                    {t.envelopes.historyFrom(formatMonth(h.firstMonth, locale))}
+                  </span>
+                </span>
+                <span className="ex-stack" style={{ gap: 0, alignItems: "flex-end" }}>
+                  <span>
+                    <span className="ex-subtle" style={{ fontSize: 12 }}>{t.envelopes.spent} </span>
+                    <Amount value={h.spent} t={fig} />
+                  </span>
+                  {h.toReturn ? (
+                    <span>
+                      <span className="ex-subtle" style={{ fontSize: 12 }}>{t.envelopes.toReturn} </span>
+                      <Amount value={h.toReturn} t={fig} />
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {e.envelopes.length === 0 && e.history.length ? null : e.envelopes.length === 0 ? (
         <EmptyState
           icon={<Wallet className="ex-ic ex-ic--lg" />}
           title={t.envelopes.empty}
@@ -267,7 +332,8 @@ function EnvelopesSection({ envelopes, month, locale, fig, c, t }: BudgetsViewPr
           <div className="bu-envs">
             {e.envelopes.map((x) => {
               const shown = x.closed ?? x.preview;
-              const pct = x.available > 0 ? Math.min(100, (x.spent / x.available) * 100) : 100;
+              // REAL-019: no bar without an amount to compare with — an allocation not set is not a full envelope
+              const pct = x.available > 0 ? Math.min(100, (x.spent / x.available) * 100) : x.spent > 0 ? 100 : 0;
               return (
                 <div className="bu-env" key={x.id} data-testid="envelope">
                   <div className="ex-row">
@@ -281,16 +347,23 @@ function EnvelopesSection({ envelopes, month, locale, fig, c, t }: BudgetsViewPr
                       </Badge>
                     ) : null}
                   </div>
-                  <div className={`ex-progress ${x.rest < 0 ? "ex-progress--over" : ""}`} aria-hidden>
-                    <div className="ex-progress__track">
-                      <span className="ex-progress__fill" style={{ width: `${pct}%`, background: "var(--chart-3)" }} />
+                  {x.unset ? (
+                    <div className="ex-row" style={{ gap: 8, flexWrap: "wrap" }} data-testid="envelope-unset">
+                      <Badge tone="warning">{t.envelopes.unset}</Badge>
+                      <Link className="ex-btn ex-btn--link" href="/settings/envelopes">
+                        {t.envelopes.setAllocation}
+                      </Link>
                     </div>
-                  </div>
+                  ) : (
+                    <div className={`ex-progress ${x.rest < 0 ? "ex-progress--over" : ""}`} aria-hidden>
+                      <div className="ex-progress__track">
+                        <span className="ex-progress__fill" style={{ width: `${pct}%`, background: "var(--chart-3)" }} />
+                      </div>
+                    </div>
+                  )}
                   <dl className="ov-dl">
                     <dt>{t.envelopes.allocation}</dt>
-                    <dd>
-                      <Amount value={x.allocation} t={fig} />
-                    </dd>
+                    <dd>{x.unset ? <span className="ex-amt ex-amt--unknown" title={x.reason ?? undefined}>{t.envelopes.unsetAmount}</span> : <Amount value={x.allocation} t={fig} />}</dd>
                     <dt>{t.envelopes.carriedIn}</dt>
                     <dd>{x.carryPending ? <span className="ex-amt ex-amt--unknown">{t.envelopes.notClosed}</span> : x.carriedIn ? <Amount value={x.carriedIn} t={fig} sign="always" /> : "—"}</dd>
                     <dt>{t.envelopes.spent}</dt>
@@ -301,9 +374,7 @@ function EnvelopesSection({ envelopes, month, locale, fig, c, t }: BudgetsViewPr
                       <b>{t.envelopes.available}</b>
                     </dt>
                     <dd>
-                      <b>
-                        <Amount value={x.rest} t={fig} className={x.rest < 0 ? "ex-amt--neg" : ""} />
-                      </b>
+                      <b>{x.unset ? <Amount value={null} t={fig} /> : <Amount value={x.rest} t={fig} className={x.rest < 0 ? "ex-amt--neg" : ""} />}</b>
                     </dd>
                     <dt>{t.envelopes.toReturn}</dt>
                     <dd>{x.toReturn ? <Amount value={x.toReturn} t={fig} /> : "—"}</dd>
@@ -323,6 +394,11 @@ function EnvelopesSection({ envelopes, month, locale, fig, c, t }: BudgetsViewPr
                       ) : null}
                     </dd>
                   </dl>
+                  {x.unset && x.reason ? (
+                    <div className="ex-subtle" style={{ fontSize: 12 }}>
+                      <bdi dir="auto">{x.reason}</bdi>
+                    </div>
+                  ) : null}
                   <div className="ex-subtle" style={{ fontSize: 12 }}>
                     {t.envelopes.surplus[x.surplus]}
                     {x.surplus === "savings" ? ` (${t.envelopes.defaultTag})` : ""} · {t.envelopes.deficit[x.deficit]}
@@ -413,9 +489,12 @@ function CloseDialog({ envelopes: e, monthName, onClose, t, c, fig, locale }: { 
 
 function ReturnsSection({ returns, returned, fig, c, today, t, day }: BudgetsViewProps & { t: BudgetingTexts; day: (d: string) => string }) {
   const { run, pending } = useRun(c);
+  const [confirmAll, setConfirmAll] = useState(false);
   const total = returns.reduce((s, r) => s + r.amount, 0);
+  // REAL-020: what is still owed to the account — in total, in number, and envelope by envelope
+  const byEnvelope = [...new Set(returns.map((r) => r.envelope))].map((name) => ({ name, count: returns.filter((r) => r.envelope === name).length, amount: returns.filter((r) => r.envelope === name).reduce((s, r) => s + r.amount, 0) }));
   return (
-    <Section id="bud:returns" title={t.returns.title} icon={ArrowLeftRight} summary={returns.length ? <Amount value={total} t={fig} /> : t.returns.summary(0)} flush defaultClosed={returns.length === 0}>
+    <Section id="bud:returns" title={t.returns.title} icon={ArrowLeftRight} count={returns.length || undefined} summary={returns.length ? <Amount value={total} t={fig} /> : t.returns.summary(0)} flush defaultClosed={returns.length === 0}>
       <div className="ex-subtle" style={{ fontSize: 12, padding: "12px 16px 4px" }}>
         {t.returns.text}
       </div>
@@ -425,11 +504,27 @@ function ReturnsSection({ returns, returned, fig, c, today, t, day }: BudgetsVie
         </div>
       ) : (
         <>
+          <div className="cm-kpis" style={{ padding: "8px 16px" }} data-testid="returns-summary">
+            <Kpi label={t.returns.remaining} value={<Amount value={total} t={fig} />} meta={t.returns.pendingCount(returns.length)} />
+            {byEnvelope.map((e) => (
+              <Kpi key={e.name} label={e.name} value={<Amount value={e.amount} t={fig} />} meta={t.returns.pendingCount(e.count)} />
+            ))}
+          </div>
+          <div className="ex-toolbar" style={{ paddingBlock: 4 }}>
+            <span className="title-sm" style={{ flex: 1 }}>
+              {t.returns.outstanding(returns.length)}
+            </span>
+            <Button variant="secondary" disabled={pending} onClick={() => setConfirmAll(true)}>
+              {t.returns.markAll(returns.length)}
+            </Button>
+          </div>
           {returns.map((r) => (
             <div className="ov-li" key={r.id} data-testid="to-return">
               <ArrowLeftRight className="ex-ic ex-ic--sm" aria-hidden />
               <span className="ov-li__main">
-                <span className="ov-li__t">{r.merchant ?? r.envelope}</span>
+                <span className="ov-li__t" dir="auto">
+                  {r.merchant ?? r.envelope}
+                </span>
                 <span className="ex-subtle" style={{ fontSize: 12 }}>
                   {day(r.date)} · {r.envelope}
                 </span>
@@ -440,24 +535,24 @@ function ReturnsSection({ returns, returned, fig, c, today, t, day }: BudgetsVie
               </Button>
             </div>
           ))}
-          <div style={{ padding: "8px 16px 12px" }}>
-            <Button variant="secondary" size="sm" disabled={pending} onClick={() => void run(() => markReturnedAction(returns.map((r) => r.id), today), t.returns.done(returns.length))}>
-              {t.returns.markAll}
-            </Button>
-          </div>
         </>
       )}
       {returned.length ? (
         <>
-          <div className="title-sm" style={{ padding: "8px 16px 0" }}>
-            {t.returns.recent}
+          <div className="ex-toolbar" style={{ paddingBlock: "12px 4px" }}>
+            <span className="title-sm" style={{ flex: 1 }}>
+              {t.returns.recent} <Badge tone="success">{returned.length}</Badge>
+            </span>
           </div>
           {returned.map((r) => (
             <div className="ov-li" key={r.id} data-testid="returned">
+              <CircleCheck className="ex-ic ex-ic--sm" aria-hidden />
               <span className="ov-li__main">
-                <span className="ov-li__t">{r.merchant ?? r.envelope}</span>
+                <span className="ov-li__t" dir="auto">
+                  {r.merchant ?? r.envelope}
+                </span>
                 <span className="ex-subtle" style={{ fontSize: 12 }}>
-                  {t.returns.returnedOn(r.returnedOn ? day(r.returnedOn) : "—")}
+                  {t.returns.returnedOn(r.returnedOn ? day(r.returnedOn) : "—")} · {r.envelope}
                 </span>
               </span>
               <Amount value={r.amount} t={fig} />
@@ -468,6 +563,18 @@ function ReturnsSection({ returns, returned, fig, c, today, t, day }: BudgetsVie
           ))}
         </>
       ) : null}
+      <ConfirmDialog
+        isOpen={confirmAll}
+        onClose={() => setConfirmAll(false)}
+        title={t.returns.markAll(returns.length)}
+        description={t.returns.confirmAll(returns.length)}
+        confirmLabel={t.returns.markAll(returns.length)}
+        cancelLabel={c.cancel}
+        onConfirm={() => {
+          setConfirmAll(false);
+          void run(() => markReturnedAction(returns.map((r) => r.id), today), t.returns.done(returns.length));
+        }}
+      />
     </Section>
   );
 }
@@ -572,6 +679,9 @@ function GoalsSection({ goals, fig, locale, today, t }: BudgetsViewProps & { t: 
                 <span className="ex-subtle" style={{ fontSize: 12 }}>
                   {t.goals.cash.text}
                 </span>
+                <span className="ex-subtle" style={{ fontSize: 12 }} data-testid="cash-savings-note">
+                  {t.goals.cash.reliability}
+                </span>
                 <dl className="ov-dl">
                   <dt>{t.goals.cash.cashGoal}</dt>
                   <dd>
@@ -589,7 +699,7 @@ function GoalsSection({ goals, fig, locale, today, t }: BudgetsViewProps & { t: 
                   </dd>
                   <dt>{t.goals.cash.saved}</dt>
                   <dd>
-                    <Amount value={cg.saved} t={fig} className={cg.saved < 0 ? "ex-amt--neg" : ""} />
+                    <Amount value={cg.saved} t={fig} estimated className={cg.saved < 0 ? "ex-amt--neg" : ""} />
                   </dd>
                   <dt>{t.goals.cash.toReturn}</dt>
                   <dd>
@@ -615,11 +725,11 @@ function SavingsSection({ savings, fig, month, locale, c, t }: BudgetsViewProps 
   const s = savings.indicators;
   const [open, setOpen] = useState(false);
   return (
-    <Section id="bud:savings" title={t.savings.title} icon={PiggyBank} summary={<Amount value={s.allocated} t={fig} />} flush>
+    <Section id="bud:savings" title={t.savings.title} icon={PiggyBank} summary={<Amount value={savings.allocated} t={fig} none={t.savings.none} />} flush>
       <div style={{ padding: 16 }} className="ex-stack">
         <div className="cm-kpis" data-testid="savings-indicators">
           <Kpi label={t.savings.potential} value={<Amount value={s.potential} t={fig} className={s.potential < 0 ? "ex-amt--neg" : ""} />} meta={t.savings.potentialMeta} />
-          <Kpi label={t.savings.allocated} value={<Amount value={s.allocated} t={fig} />} meta={t.savings.allocatedMeta} />
+          <Kpi label={t.savings.allocated} value={<Amount value={savings.allocated} t={fig} none={t.savings.none} />} meta={savings.allocated === null ? t.savings.noneMeta : t.savings.allocatedMeta} />
           <Kpi
             label={t.savings.actual}
             value={s.actual === null ? <span className="ex-amt ex-amt--unknown">{t.savings.actualUnknown}</span> : <Amount value={s.actual} t={fig} />}

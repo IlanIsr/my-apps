@@ -249,6 +249,10 @@ export const heReport = {
           return `הריבית של „${m.name}” אינה ידועה: הריבית ויתרת הקרן לא נאמדו.`;
         case "assumed-payment-day":
           return `יום התשלום של „${m.name}” הונח (תאריך יום השנה).`;
+        case "unverified-card-debits":
+          return `${m.count === 1 ? "חיוב כרטיס צפוי אחד" : `${m.count} חיובי כרטיס צפויים`} (${money(m.amount)}) שאינם בדף החשבון המיובא של הכרטיס.`;
+        case "no-planned-income":
+          return m.recentIncome ? "לא תוכננה הכנסה עתידית: התחזית אינה כוללת הכנסה (אין זו תחזית של הכנסה אפס)." : "לא תוכננה הכנסה.";
         case "irregular-income":
           return "הכנסות לא סדירות: אינן נכללות בתחזית.";
       }

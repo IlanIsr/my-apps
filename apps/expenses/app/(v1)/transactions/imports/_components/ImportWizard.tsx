@@ -10,7 +10,6 @@
 
 import { Check, CircleHelp, Link2, Plus } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 
 import { formatDay, formatMoney, formatMonth } from "@/domain/format";
@@ -28,6 +27,7 @@ import { useToast } from "../../../_ui/Toast";
 import type { CommonTexts } from "../../../settings/_components/common";
 import { applyImportAction, deleteDraftAction, manualCandidatesAction, previewImportAction, updateDraftAction } from "../actions";
 import type { ImportTexts } from "./texts";
+import { useAppRouter } from "../../../_ui/navigation";
 
 const STEPS = ["file", "source", "period", "header", "columns", "preview", "classify", "existing", "review", "impact", "confirm", "summary"] as const;
 type Step = (typeof STEPS)[number];
@@ -74,7 +74,7 @@ const STATUS_TONE: Record<LineStatus, "success" | "info" | "warning" | "neutral"
 
 export function ImportWizard({ draft, opts, c, fig }: { draft: DraftData; opts: WizardOptions; c: CommonTexts; fig: FigureTexts }) {
   const t = useImportTexts();
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const { locale, level } = usePrivacy();
   const [step, setStep] = useState<Step>(draft.periodFrom ? "header" : "period");

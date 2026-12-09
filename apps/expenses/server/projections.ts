@@ -59,6 +59,8 @@ export interface FlowRef {
   amount: number;
   certainty: "known" | "estimated";
   href: string;
+  /** An expected card debit no imported statement of its card confirms (REAL-018). */
+  unverified?: boolean;
 }
 
 const HISTORY_MONTHS = 6;
@@ -82,13 +84,17 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
   const flows: Flow[] = [];
   const add = (f: Flow, href: string, txKind: string | null = null) => {
     flows.push(f);
-    refs[f.id] = { label: f.label, txKind, kind: f.kind, date: f.date, amount: f.amount, certainty: f.certainty, href };
+    refs[f.id] = { label: f.label, txKind, kind: f.kind, date: f.date, amount: f.amount, certainty: f.certainty, href, unverified: f.unverified };
   };
+  const cov = await coverageInputs(db, ctx);
   const merchantNames = new Map((await db.select({ id: merchants.id, name: merchants.name }).from(merchants).where(eq(merchants.ownerId, ctx.ownerId))).map((m) => [m.id, m.name]));
 
   // ── recorded operations: expected settlements on liquid accounts after today
   const from = addDays(today, 1);
   const ledger = await rangeLedger(db, ctx, from, end);
+  // a card purchase paid by no bill, on a day an imported statement of its card covers: the statement does not show it
+  const absentFromStatement = (v: (typeof ledger.views)[number]) =>
+    v.transaction.kind === "expense" && !!v.transaction.cardId && !v.settlements.some((x) => x.viaCardBillId) && cov.periods.some((p) => p.key === `card:${v.transaction.cardId}` && p.from <= v.transaction.date && v.transaction.date <= p.to);
   const views = new Map(ledger.views.map((v) => [v.transaction.id, v]));
   const { commitments, references } = await listCommitments(db, ctx, today);
   const commitmentType = new Map(commitments.map((c) => [c.id, c.type]));
@@ -127,6 +133,7 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
         commitmentId: t.kind === "repayment" ? t.commitmentId : null,
         categories: future && t.kind === "expense" && t.funding === "personal" ? v.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount })) : undefined,
         label: (t.merchantId ? merchantNames.get(t.merchantId) : null) ?? t.counterparty ?? "",
+        ...(kind === "card" && absentFromStatement(v) ? { unverified: true } : {}),
       },
       `/transactions?tx=${t.id}`,
       t.kind === "card_settlement" ? "card_bill" : t.kind,
@@ -211,7 +218,6 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
 
   // ── variable expenses from usable history
   const startDay = await historyStart(db, ctx);
-  const cov = await coverageInputs(db, ctx);
   const histFrom = monthStart(shiftMonth(cur, -HISTORY_MONTHS));
   const histLedger = await rangeLedger(db, ctx, histFrom, today);
   const known = new Set(histLedger.views.filter((v) => v.transaction.commitmentId || v.transaction.kind === "repayment").map((v) => v.transaction.id));
@@ -224,6 +230,7 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
     return {
       month: m,
       usable: trackingOf(monthStart(m), monthEnd(m), startDay) === "full" && sufficientCoverage(rangeCoverage(monthStart(m), monthEnd(m), cov.requirements, cov.periods, today)),
+      coverage: rangeCoverage(monthStart(m), monthEnd(m), cov.requirements, cov.periods, today).status,
       variable: fs.reduce((s, f) => s + f.amount, 0),
       oneOffs: fs.filter((f) => oneOffTx.has(f.txId)).reduce((s, f) => s + f.amount, 0),
     };
@@ -303,12 +310,45 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
       assumedPaymentDays,
       commitments: commitmentInfo,
       thresholds,
+      recentIncome: factsOfLedger(histLedger).some((f) => f.measure === "income"),
     },
   };
+}
+
+export interface UpcomingItem {
+  id: string;
+  label: string;
+  kind: FlowKind;
+  /** The recorded operation's nature when there is one (`card_bill`, `expense`, `repayment`…). */
+  txKind: string | null;
+  date: IsoDate;
+  /** Signed cash on a liquid account; null when not calculable (an overdue planned operation with no known account). */
+  amount: number | null;
+  certainty: "known" | "estimated";
+  /** `awaiting`: a planned operation past its date, not confirmed yet. */
+  state: "upcoming" | "awaiting";
+  href: string;
+}
+
+/**
+ * What is coming (REAL-005): every known dated movement of the next `days` days — expected settlements of recorded
+ * operations (card debits, instalments, repayments), contractual payments, planned operations — exactly the flows
+ * the projection uses, each once; and the planned operations already overdue, first. Estimated variable spending is
+ * not a movement and is not listed.
+ */
+export function upcomingFlows(input: ProjectionInput, refs: Record<string, FlowRef>, days = 30): UpcomingItem[] {
+  const until = addDays(input.today, days);
+  const overdue: UpcomingItem[] = (input.awaiting?.items ?? []).map((o) => ({ id: o.id, label: o.name, kind: o.cash !== null && o.cash > 0 ? "income" : "fixed", txKind: null, date: o.dueDate, amount: o.cash, certainty: "known", state: "awaiting", href: o.href }));
+  const coming: UpcomingItem[] = input.flows
+    .filter((f) => compareDates(f.date, until) <= 0)
+    .map((f) => ({ id: f.id, label: f.label, kind: f.kind, txKind: refs[f.id]?.txKind ?? null, date: f.date, amount: f.amount, certainty: f.certainty, state: "upcoming", href: refs[f.id]?.href ?? "/statistics/projections" }));
+  // a day reads the same on every load: money in first, then the largest movement first
+  const order = (a: UpcomingItem, b: UpcomingItem) => a.date.localeCompare(b.date) || Math.sign(b.amount ?? 0) - Math.sign(a.amount ?? 0) || Math.abs(b.amount ?? 0) - Math.abs(a.amount ?? 0) || a.id.localeCompare(b.id);
+  return [...overdue.sort(order), ...coming.sort(order)];
 }
 
 /** The projection of the owner's data for a reference date (pure engine over the assembled input). */
 export async function projection(db: Executor, ctx: Ctx, today: IsoDate, opts: ProjectionOptions = {}) {
   const { input, refs, settings } = await projectionInput(db, ctx, today, opts);
-  return { result: project(input, settings.scenario), refs, settings };
+  return { result: project(input, settings.scenario), refs, settings, upcoming: upcomingFlows(input, refs) };
 }

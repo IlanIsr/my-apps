@@ -22,6 +22,15 @@ export function allocatedSavings(entries: readonly { month: IsoMonth; amount: nu
 }
 
 /**
+ * The allocated savings as every screen shows them (REAL-010 / REAL-021): the balance of the allocations recorded up
+ * to the month, or null when none has been recorded yet — « no allocation recorded » is its own state, never
+ * « unknown » and never a zero figure. A balance of 0 after allocations (all released) is a known zero.
+ */
+export function allocatedAt(entries: readonly { month: IsoMonth; amount: number }[], upTo: IsoMonth): number | null {
+  return entries.some((e) => e.month <= upTo) ? allocatedSavings(entries, upTo) : null;
+}
+
+/**
  * Potential savings of a period (canonical, D-027): the amount is income −
  * net expenses and is always known once both are; the rate (amount ÷ income)
  * is only defined with positive income — with no income it is not

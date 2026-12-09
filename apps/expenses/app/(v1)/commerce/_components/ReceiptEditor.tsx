@@ -10,7 +10,6 @@
  */
 
 import { Camera, Plus, ScanBarcode, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 
 import { BarcodeScanner } from "@/app/components/BarcodeScanner";
@@ -24,6 +23,7 @@ import { Amount, type FigureTexts } from "../../_ui/privacy";
 import { useToast } from "../../_ui/Toast";
 import type { CommonTexts } from "../../settings/_components/common";
 import { type SaveOutcome, matchLinesAction, readReceiptPhotoAction, saveReceiptAction } from "../actions";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface EditorProduct {
   id: string;
@@ -188,7 +188,7 @@ export interface ReceiptLinkTarget {
 export function ReceiptEditor({ opts, initial, c, fig, linkTo = null, returnTo = null }: { opts: EditorOptions; initial: EditorInitial | null; c: CommonTexts; fig: FigureTexts; linkTo?: ReceiptLinkTarget | null; returnTo?: string | null }) {
   const t = useCommerceTexts();
   const e = t.editor;
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const clientKey = useRef(crypto.randomUUID());
   const [kind, setKind] = useState<ReceiptKind>(initial?.kind ?? "personal");

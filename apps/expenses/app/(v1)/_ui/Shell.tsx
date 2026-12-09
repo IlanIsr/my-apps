@@ -15,7 +15,7 @@
 
 import { ChartPie, ChevronDown, Eye, EyeOff, Inbox, LayoutGrid, Plus, ReceiptText, Settings, Store } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { type ReactNode, createContext, useContext, useEffect, useRef, useState } from "react";
 
 import { Button } from "@repo/ui/button";
@@ -26,6 +26,7 @@ import { OVERLAY_SELECTOR, resolveShortcut, TYPING_SELECTOR } from "@/domain/sho
 import { NavigationProgress } from "./NavigationProgress";
 import { titleRef } from "./controls";
 import { usePrivacy } from "./privacy";
+import { useAppRouter } from "./navigation";
 
 export interface ShellTexts {
   hub: string;
@@ -133,7 +134,7 @@ export function Shell({
   children: ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
+  const router = useAppRouter();
   const { toggle } = usePrivacy();
   const rootRef = useRef<HTMLDivElement>(null);
   const active = TABS.find((tab) => pathname.startsWith(tab.href))?.key;

@@ -12,7 +12,6 @@ import { usePrivacy } from "../../_ui/privacy";
 import { plural } from "@/domain/format";
 import { Copy, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { activeFilterCount, type RegisterFilters } from "@/domain/register";
@@ -27,6 +26,7 @@ import type { CommonTexts } from "./common";
 import type { ChangeKind } from "./registry";
 import type { SettingsNavTexts } from "./SettingsNav";
 import { type ChangeKindTexts, StHead } from "./StHead";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface ViewsTexts {
   sub: string;
@@ -60,7 +60,7 @@ type ListViewRow = { id: string; scope: "products" | "receipts"; name: string; s
 
 export function ViewsView({ views, lists = [], t, c, nav, kinds }: { views: View[]; lists?: ListViewRow[]; t: ViewsTexts; c: CommonTexts; nav: SettingsNavTexts; kinds: Record<ChangeKind, ChangeKindTexts> }) {
   const { locale } = usePrivacy();
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const [edit, setEdit] = useState<{ id: string; name: string; range: ViewRange; config: View["config"] } | null>(null);
   const [del, setDel] = useState<View | null>(null);
@@ -189,7 +189,7 @@ export function ViewsView({ views, lists = [], t, c, nav, kinds }: { views: View
 /** Saved views of the product catalogue and the receipts list: open, rename, duplicate, delete. */
 function ListViewsSection({ lists, t, c }: { lists: ListViewRow[]; t: ViewsTexts; c: CommonTexts }) {
   const { locale } = usePrivacy();
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [removing, setRemoving] = useState<ListViewRow | null>(null);

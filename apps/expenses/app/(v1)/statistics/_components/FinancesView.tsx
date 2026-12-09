@@ -78,7 +78,7 @@ export function FinancesView({ data, figure }: { data: Data; figure: Figure }) {
         {tile(t.finances.monthly, <Amount value={data.monthly} t={figure} whole />, data.effort !== null ? <Fill text={t.kpiMeta.ofIncome}><Percent ratio={data.effort} t={figure} /></Fill> : null, t.finances.effortHelp)}
         {tile(t.finances.principal, <Amount value={data.repayments.principal} t={figure} whole />, partial, partialHelp, partialHref)}
         {tile(t.finances.interest, <Amount value={data.repayments.interest} t={figure} whole />, partial, partialHelp, partialHref)}
-        {tile(t.finances.allocated, <Amount value={data.allocated} t={figure} whole />, null, undefined, "/statistics/budgets")}
+        {tile(t.finances.allocated, <Amount value={data.allocated} t={figure} whole none={t.widgets.noAllocation} />, null, undefined, "/statistics/budgets")}
       </div>
       <div className="ex-dash">
         <section className="ex-card ex-span-2">
@@ -190,7 +190,11 @@ export function FinancesView({ data, figure }: { data: Data; figure: Figure }) {
             <span className="ex-card__title">{t.finances.savingsHistory}</span>
           </div>
           <div className="ex-card__body">
-            <ColumnChart items={data.savingsHistory.map((m) => ({ key: m.month, label: shortMonth(m.month, locale), value: m.allocated }))} figure={figure} caption={t.finances.savingsHistory} />
+            {data.savingsHistory.every((x) => x.allocated === null) ? (
+              <p className="ex-subtle" data-testid="no-allocation">{t.finances.noAllocationYet}</p>
+            ) : (
+              <ColumnChart items={data.savingsHistory.map((m) => ({ key: m.month, label: shortMonth(m.month, locale), value: m.allocated }))} figure={figure} caption={t.finances.savingsHistory} />
+            )}
           </div>
         </section>
       </div>

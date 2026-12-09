@@ -1,6 +1,6 @@
 import { v1Dictionary } from "@/i18n/v1";
 import { v1Session } from "@/lib/v1/session";
-import { allocatedSavings } from "@/domain/savings";
+import { allocatedAt } from "@/domain/savings";
 import { savingsEntries } from "@/server/envelopes";
 import { projection } from "@/server/projections";
 
@@ -18,7 +18,7 @@ export default async function ProjectionsPage({ searchParams }: { searchParams: 
   const [{ result, refs }, entries] = await Promise.all([projection(s.db, s.ctx, s.today, { horizon, scenario }), savingsEntries(s.db, s.ctx)]);
   return (
     <div className="ex-page">
-      <ProjectionsView result={result} refs={refs} allocated={entries.length ? allocatedSavings(entries, s.today.slice(0, 7)) : null} figure={v1Dictionary(s.locale).common.figures} />
+      <ProjectionsView result={result} refs={refs} allocated={allocatedAt(entries, s.today.slice(0, 7))} figure={v1Dictionary(s.locale).common.figures} />
     </div>
   );
 }

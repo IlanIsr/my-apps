@@ -11,7 +11,6 @@
 import { usePrivacy } from "../../_ui/privacy";
 import { plural } from "@/domain/format";
 import { Info, X } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { createStoreAction, saveMerchantAction, updateStoreAction } from "../../actions";
@@ -22,6 +21,7 @@ import { type CommonTexts, SaveBar, useUnsavedGuard } from "./common";
 import type { ChangeKind } from "./registry";
 import type { SettingsNavTexts } from "./SettingsNav";
 import { type ChangeKindTexts, StHead } from "./StHead";
+import { useAppRouter } from "../../_ui/navigation";
 
 export interface MerchantEditorTexts {
   newTitle: string;
@@ -89,7 +89,7 @@ export function MerchantEditor({
   kinds: Record<ChangeKind, ChangeKindTexts>;
 }) {
   const { locale } = usePrivacy();
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const init = {
     name: merchant?.name ?? "",
@@ -227,7 +227,7 @@ export function StoreEditor({
   kinds: Record<ChangeKind, ChangeKindTexts>;
 }) {
   const { locale } = usePrivacy();
-  const router = useRouter();
+  const router = useAppRouter();
   const toast = useToast();
   const init = { name: store?.name ?? "", kind: store?.kind ?? (merchant.online ? "online" : "physical"), address: store?.address ?? "" } as const;
   const [f, setF] = useState<{ name: string; kind: "physical" | "online"; address: string }>(init);

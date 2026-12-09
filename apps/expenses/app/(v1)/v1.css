@@ -410,7 +410,16 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .ex-listcount { margin: 0; padding: 0 var(--space-4) 8px; font-size: 12px; line-height: 16px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 
 /* REAL-022 / REAL-035 — previous · label · next on one line; the arrows follow the reading direction */
-.ex-app .ex-monthnav { display: inline-flex; align-items: center; gap: 2px; flex-wrap: nowrap; }
+.ex-app .ex-monthnav { display: inline-flex; align-items: center; gap: var(--space-1, 4px); flex-wrap: nowrap; flex: none; }
+.ex-app .ex-monthnav--wide { display: flex; flex: 1; }
+.ex-app .ex-monthnav__label { min-width: 9.5em; text-align: center; white-space: nowrap; }
+.ex-app .ex-monthnav--wide .ex-monthnav__label { flex: 1; }
+.ex-app .ex-monthnav[aria-busy="true"] .ex-monthnav__label { opacity: .6; }
+.ex-app .ex-page-head__row > .ex-monthnav { margin-inline-start: auto; }
 .ex-app .ex-monthnav > [aria-disabled="true"] { opacity: .4; cursor: default; background: none; }
-[dir="rtl"] .ex-app .ex-flip, .ex-app[dir="rtl"] .ex-flip { transform: scaleX(-1); }
 .ex-app nav.ex-toolbar--plain { margin-block-end: var(--space-3); }
+
+/* REAL-002 — the previous content stays visible while the next page loads, marked as being refreshed (never a blank page) */
+html[data-nav-pending] .ex-app .ov-main > * , html.ex-app[data-nav-pending] .ov-main > * { opacity: .55; transition: opacity 120ms 120ms; }
+html[data-nav-pending] .ov-main { cursor: progress; }
+@media (prefers-reduced-motion: reduce) { html[data-nav-pending] .ov-main > * { transition: none; } }

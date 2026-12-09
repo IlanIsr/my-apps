@@ -146,7 +146,8 @@ export function buildKpi(key: KpiKey, i: KpiInputs): Kpi {
     case "actual":
       return k(i.savings.actual.declared, declaredQuality(i.savings.actual), { meta: { freshness: i.savings.actual.freshness, oldestDays: i.savings.actual.oldestDays, undeclared: i.savings.actual.undeclared }, href: "/statistics/finances/accounts" });
     case "allocated":
-      return k(i.savings.allocated, i.savings.allocated === null ? "unknown" : "final", { href: "/statistics/budgets" });
+      // null = no allocation recorded yet: its own wording on the tile (`meta.none`), not an unknown figure
+      return k(i.savings.allocated, i.savings.allocated === null ? "unknown" : "final", { meta: { none: i.savings.allocated === null ? 1 : 0 }, href: "/statistics/budgets" });
     case "debt":
       return k(i.commitments.outstanding, i.commitments.outstanding === null ? "unknown" : i.commitments.unknownOutstanding ? "incomplete" : "estimated", { meta: { repaid: i.commitments.repaidThisPeriod, unknown: i.commitments.unknownOutstanding }, href: "/statistics/finances/commitments" });
     case "commit":

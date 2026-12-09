@@ -251,6 +251,10 @@ export const enReport = {
           return `Rate of “${m.name}” unknown: interest and remaining principal not estimated.`;
         case "assumed-payment-day":
           return `Payment day of “${m.name}” assumed (anniversary date).`;
+        case "unverified-card-debits":
+          return `${m.count} expected card debit${s(m.count)} (${money(m.amount)}) absent from the card’s imported statement.`;
+        case "no-planned-income":
+          return m.recentIncome ? "No future income planned: the projection counts none (this is not a forecast of zero income)." : "No income planned.";
         case "irregular-income":
           return "Irregular income: not projected.";
       }

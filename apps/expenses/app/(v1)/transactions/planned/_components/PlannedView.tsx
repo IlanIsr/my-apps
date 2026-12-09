@@ -13,8 +13,6 @@ import {
   CalendarCheck,
   CalendarClock,
   CalendarX,
-  ChevronLeft,
-  ChevronRight,
   CircleCheck,
   CircleSlash,
   Clock,
@@ -24,7 +22,7 @@ import {
   Plus,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Dropdown, MenuPopover } from "@repo/ui/dropdown";
@@ -43,6 +41,8 @@ import type { CommonTexts } from "../../../settings/_components/common";
 import { Kpi } from "../../../statistics/finances/_components/head";
 import { MoneyInput, agorotOf, useRun } from "../../../statistics/finances/_components/kit";
 import { adjustOccurrenceAction, candidatesAction, confirmOccurrenceAction, ignoreOccurrenceAction, matchOccurrenceAction, reopenOccurrenceAction } from "../actions";
+import { useAppRouter } from "../../../_ui/navigation";
+import { MonthNav } from "../../../_ui/MonthNav";
 
 export interface PlannedItem {
   ruleId: string;
@@ -91,6 +91,7 @@ export interface PlannedTexts {
   empty: { title: string; text: string; action: string };
   weekdays: string[];
   prevMonth: string;
+  monthNav: string;
   nextMonth: string;
   confirmPanel: {
     title: (name: string) => string;
@@ -155,7 +156,7 @@ export function PlannedView({
   fig: FigureTexts;
 }) {
   const t = usePlanningTexts().planned.page;
-  const router = useRouter();
+  const router = useAppRouter();
   const path = usePathname();
   const [mode, setMode] = useState<Mode>(null);
   const [ignoring, setIgnoring] = useState<PlannedItem | null>(null);
@@ -325,11 +326,7 @@ export function PlannedView({
     return (
       <div className="ex-card">
         <div className="ex-card__head">
-          <Button variant="ghost" size="sm" iconOnly label={t.prevMonth} icon={<ChevronLeft className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />} onClick={() => go({ month: shiftMonth(month, -1) })} />
-          <span className="ex-card__title" style={{ textAlign: "center" }}>
-            {formatMonth(month, locale)}
-          </span>
-          <Button variant="ghost" size="sm" iconOnly label={t.nextMonth} icon={<ChevronRight className="ex-ic ex-ic--sm ex-ic--flip" aria-hidden />} onClick={() => go({ month: shiftMonth(month, 1) })} />
+          <MonthNav center label={formatMonth(month, locale)} labels={{ group: t.monthNav, previous: t.prevMonth, next: t.nextMonth }} onPrevious={() => go({ month: shiftMonth(month, -1) })} onNext={() => go({ month: shiftMonth(month, 1) })} pending={router.pending} />
         </div>
         <div className="ex-card__body">
           <div className="rc-cal">
