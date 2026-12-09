@@ -203,6 +203,35 @@ export function findHeaderRow(rows: readonly unknown[][]): number {
   return Math.max(0, i);
 }
 
+/**
+ * A workbook's sheets → one grid. An issuer may spread one statement over several sheets with the same columns
+ * (for instance domestic and foreign transactions): the rows under the same header row of the other sheets are
+ * appended to the first sheet's. A sheet without that header row is not read, and counted — never guessed.
+ */
+export function mergeSheets(sheets: readonly (readonly unknown[][])[]): { rows: unknown[][]; read: number; ignored: number } {
+  const first = sheets[0] ?? [];
+  const rows = first.map((r) => [...r]);
+  const signature = (r: readonly unknown[]) => {
+    const cells = r.map((c) => (typeof c === "string" ? c.trim() : c === null || c === undefined ? "" : String(c)));
+    while (cells.length && !cells.at(-1)) cells.pop();
+    return cells.join("\u0001");
+  };
+  const header = first.length ? signature(first[findHeaderRow(first as unknown[][])] ?? []) : "";
+  let read = sheets.length ? 1 : 0;
+  let ignored = 0;
+  for (const sheet of sheets.slice(1)) {
+    if (!sheet.some((r) => r.some((c) => c !== null && c !== undefined && String(c).trim()))) continue; // an empty sheet
+    const at = header ? sheet.findIndex((r) => signature(r) === header) : -1;
+    if (at === -1) {
+      ignored++;
+      continue;
+    }
+    read++;
+    for (const r of sheet.slice(at + 1)) rows.push([...r]);
+  }
+  return { rows, read, ignored };
+}
+
 export interface StatementLine {
   /** 1-based row in the data (after the header). */
   row: number;

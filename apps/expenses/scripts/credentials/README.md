@@ -18,5 +18,7 @@ Scripts:
 - `verify-build-migrate.mjs` — runs a build's migration step (`drizzle-kit migrate`) as a given Git revision would, with a protected credential: tells whether a role is enough for that build.
 - `verify-independence.mjs` — checks that each environment's credential opens that environment only, and that a previous shared credential is refused where it must be.
 - `with-env.mjs` — runs a command with a protected connection in its environment (never in its arguments).
+- `locate-previous.mjs` — finds, in the local tool histories, a connection that still opens a named endpoint and stores it in a protected file (counts only): how a credential kept in no file is replaced.
+- `verify-data.mjs` — fingerprints the application's data in one READ ONLY transaction (digests and counts computed in the database) and compares it with a fingerprint saved before an operation.
 
 Found during the rehearsal: Postgres keeps the text of `ALTER ROLE … PASSWORD` / `CREATE ROLE … PASSWORD` in the compute's statement statistics until the compute restarts. After a rotation the endpoint is restarted (or left to suspend) so that no statement text holding a password remains.

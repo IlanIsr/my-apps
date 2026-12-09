@@ -44,6 +44,7 @@ import { queryRegister } from "@/server/register";
 import { registerRows } from "@/server/exports";
 
 import { zipSync } from "fflate";
+import writeXlsxFile from "write-excel-file/node";
 
 import { createTestDb, newOwner } from "../support/pglite";
 
@@ -197,6 +198,169 @@ describe("the deferred-card lifecycle: purchases counted once, the bank debit on
     expect(await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")))).toHaveLength(1);
     p = await postingsForRange(db, s.ctx, "2026-11-01", "2026-12-31");
     expect(totals(p.postings).grossExpense).toBe(16550);
+    expect(p.postings.filter((x) => x.measure === "external_cash" && x.unreconciled)).toHaveLength(0);
+  });
+});
+
+describe("statements as issuers really export them (annual exports)", () => {
+  const purchase = (cat: string, name: string): Decision => ({ action: "create", kind: "purchase", categoryId: cat, merchantName: name, merchantId: null, counterAccountId: null });
+
+  it("a workbook spread over sheets of the same columns is one statement; a sheet of other columns is not read", async () => {
+    const s = await setup();
+    const head = CARD_HEAD.split(",");
+    const sheet = (rows: string[][]) => rows.map((r) => r.map((value) => ({ value })));
+    const bytes = new Uint8Array(
+      await writeXlsxFile([
+        { data: sheet([["Transactions"], head, ["05/11/2026", "CAFE NOIR", "x", "45.00", "10/12/2026"], ["Total", "", "", "45.00", ""]]), sheet: "Domestic" },
+        { data: sheet([["Transactions abroad"], ["2026"], head, ["07/11/2026", "BOOKS COM", "x", "30.25", "09/11/2026"]]), sheet: "Abroad" },
+        { data: sheet([["Glossary", "Meaning"], ["x", "y"]]), sheet: "Help" },
+      ] as never).toBuffer(),
+    );
+    const file = await readStatementFile(bytes, "export.xlsx");
+    expect(file.sheets).toEqual({ read: 2, ignored: 1 });
+    const id = await createDraft(db, s.ctx, { source: { kind: "card", cardId: s.visa.id }, fileName: "export.xlsx", bytes }, today);
+    const v = await draftView(db, s.ctx, id);
+    expect(v.lines.map((l) => [l.date, l.amount, l.chargeDate])).toEqual([
+      ["2026-11-05", -4500, "2026-12-10"],
+      ["2026-11-07", -3025, "2026-11-09"],
+    ]);
+    // the total row of the first sheet is reported, never dropped silently
+    expect(v.skipped).toEqual([{ row: 2, reason: "date" }]);
+  });
+
+  it("charge dates one day apart (immediate debits) are separate bills, each matched by its own bank debit", async () => {
+    const s = await setup();
+    const cardText = `${CARD_HEAD}\n01/03/2026,ATM ONE,x,210.00,03/03/2026\n02/03/2026,SHOP TWO,x,64.00,04/03/2026\n03/03/2026,SHOP THREE,x,31.50,05/03/2026\n05/03/2026,CAFE NOIR,x,45.00,10/04/2026\n`;
+    await (await s.importFile({ kind: "card", cardId: s.visa.id }, cardText, { 1: purchase(s.cat("other"), "Atm One"), 2: purchase(s.cat("other"), "Shop Two"), 3: purchase(s.cat("other"), "Shop Three"), 4: purchase(s.cat("restaurant"), "Cafe Noir") })).apply();
+    const bills = async () => (await db.select({ t: transactions, s: transactionSettlements }).from(transactions).innerJoin(transactionSettlements, eq(transactionSettlements.transactionId, transactions.id)).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")))).map((x) => [x.s.date, x.t.amount, x.s.status]).sort();
+    expect(await bills()).toEqual([
+      ["2026-03-03", 21000, "expected"],
+      ["2026-03-04", 6400, "expected"],
+      ["2026-03-05", 3150, "expected"],
+      ["2026-04-10", 4500, "expected"],
+    ]);
+    const b = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n03/03/2026,03/03/2026,ישראכרט,7001,210.00,\n04/03/2026,04/03/2026,ישראכרט,7002,64.00,\n05/03/2026,05/03/2026,ישראכרט,7003,31.50,\n`);
+    expect(b.preview.lines.map((l) => l.status)).toEqual(["bill", "bill", "bill"]);
+    await b.apply();
+    expect((await bills()).map((x) => x[2])).toEqual(["confirmed", "confirmed", "confirmed", "expected"]);
+    const p = await postingsForRange(db, s.ctx, "2026-03-01", "2026-04-30");
+    expect(totals(p.postings).grossExpense).toBe(35050);
+    expect(p.postings.filter((x) => x.measure === "external_cash" && x.unreconciled)).toHaveLength(0);
+  });
+
+  it("a later statement adding lines to a charge date raises its expected bill; undoing it restores the bill; a confirmed bill is never changed", async () => {
+    const s = await setup();
+    const first = `${CARD_HEAD}\n05/11/2026,CAFE NOIR,x,45.00,10/12/2026\n`;
+    await (await s.importFile({ kind: "card", cardId: s.visa.id }, first, { 1: purchase(s.cat("restaurant"), "Cafe Noir") }, { period: { from: "2026-11-01", to: "2026-11-30" } })).apply();
+    const bill = async () => (await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement"))))[0]!;
+    expect((await bill()).amount).toBe(4500);
+    // the same month exported later: the first line is known, one purchase was added since
+    const second = `${first}02/12/2026,SUPER YUDA,x,120.50,10/12/2026\n`;
+    const c = await s.importFile({ kind: "card", cardId: s.visa.id }, second, { 2: purchase(s.cat("groceries"), "Super Yuda") }, { period: { from: "2026-11-01", to: "2026-12-06" } });
+    expect(c.preview.lines.map((l) => l.status)).toEqual(["already", "new"]);
+    await c.apply();
+    expect((await bill()).amount).toBe(16550);
+    const sets = await db.select().from(transactionSettlements).where(eq(transactionSettlements.transactionId, (await bill()).id));
+    expect(sets.map((x) => [x.amount, x.status])).toEqual([[16550, "expected"]]);
+    let p = await postingsForRange(db, s.ctx, "2026-11-01", "2026-12-31");
+    expect(p.postings.filter((x) => x.measure === "external_cash" && x.unreconciled)).toHaveLength(0);
+    // undone: the bill is the first statement's again
+    const detail = await draftView(db, s.ctx, c.id);
+    await rollbackImport(db, s.ctx, c.id, detail.batch.revision, []);
+    expect((await bill()).amount).toBe(4500);
+    // the bank debits it: confirmed; a statement imported afterwards never changes what the bank debited
+    await (await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n10/12/2026,10/12/2026,ישראכרט,7001,45.00,\n`)).apply();
+    const third = `${first}03/12/2026,SHOP THREE,x,10.00,10/12/2026\n`;
+    await (await s.importFile({ kind: "card", cardId: s.visa.id }, third, { 2: purchase(s.cat("other"), "Shop Three") }, { period: { from: "2026-11-01", to: "2026-12-07" } })).apply();
+    const all = await db.select({ t: transactions, s: transactionSettlements }).from(transactions).innerJoin(transactionSettlements, eq(transactionSettlements.transactionId, transactions.id)).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")));
+    // the same charge date: the purchase is linked to that bill, whose amount stays what the bank debited
+    expect(all.map((x) => [x.t.amount, x.s.status])).toEqual([[4500, "confirmed"]]);
+    p = await postingsForRange(db, s.ctx, "2026-11-01", "2026-12-31");
+    expect(totals(p.postings).grossExpense).toBe(5500);
+    const cash = p.postings.filter((x) => x.measure === "account_cash" && x.accountId === s.bank.id && x.certainty === "confirmed").reduce((acc, x) => acc + x.amount, 0);
+    expect(cash).toBe(-4500);
+  });
+
+  it("an annual statement listing several instalments of two purchases of the same merchant and amount: each line on its own purchase and instalment", async () => {
+    const s = await setup();
+    const plan = async (date: string) =>
+      (await createEntry(db, s.ctx, { draft: { ...emptyDraft("installment", date, `card:${s.visa.id}`), amount: "660", categoryId: s.cat("leisure"), installments: { count: "3", first: "2026-04-10", fees: "" } }, merchantName: "Toy Store" }, today)).transaction.transaction.id;
+    const a = await plan("2026-03-05");
+    const b = await plan("2026-03-12");
+    const head = `${CARD_HEAD},הערות`;
+    const charges = ["10/04/2026", "10/05/2026", "10/06/2026"];
+    const row = (date: string, k: number) => `${date},TOY STORE,x,220.00,${charges[k - 1]},תשלום ${k} מתוך 3`;
+    // a monthly statement first (one instalment of each), then the annual export with all of them
+    const monthly = `${head}\n${row("05/03/2026", 2)}\n${row("12/03/2026", 2)}\n`;
+    const m = await s.importFile({ kind: "card", cardId: s.visa.id }, monthly, {}, { period: { from: "2026-05-01", to: "2026-05-31" } });
+    expect(m.preview.lines.map((l) => [l.status, l.proposal.transactionId])).toEqual([
+      ["match", a],
+      ["match", b],
+    ]);
+    await m.apply();
+    const annual = `${head}\n${[1, 2, 3].map((n) => row("05/03/2026", n)).join("\n")}\n${[1, 2, 3].map((n) => row("12/03/2026", n)).join("\n")}\n`;
+    const y = await s.importFile({ kind: "card", cardId: s.visa.id }, annual, {}, { period: { from: "2026-01-01", to: "2026-12-06" } });
+    expect(y.preview.lines.map((l) => [l.status, l.proposal.transactionId ?? null])).toEqual([
+      ["match", a],
+      ["already", null],
+      ["match", a],
+      ["match", b],
+      ["already", null],
+      ["match", b],
+    ]);
+    await y.apply();
+    for (const id of [a, b]) {
+      const v = await getTransaction(db, s.ctx, id);
+      // the three instalments of each purchase are linked to the bill of their own charge date
+      expect(v.settlements.map((x) => [x.date, x.amount, !!x.viaCardBillId]).sort()).toEqual([
+        ["2026-04-10", 22000, true],
+        ["2026-05-10", 22000, true],
+        ["2026-06-10", 22000, true],
+      ]);
+    }
+    const bills = await db.select({ t: transactions, s: transactionSettlements }).from(transactions).innerJoin(transactionSettlements, eq(transactionSettlements.transactionId, transactions.id)).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")));
+    expect(bills.map((x) => [x.s.date, x.t.amount]).sort()).toEqual([
+      ["2026-04-10", 44000],
+      ["2026-05-10", 44000],
+      ["2026-06-10", 44000],
+    ]);
+    const p = await postingsForRange(db, s.ctx, "2026-03-01", "2026-12-31");
+    expect(totals(p.postings).grossExpense).toBe(132000);
+  });
+
+  it("a charge date without its own debit never takes the place of a neighbouring debit, even one that is only partly explained", async () => {
+    const s = await setup();
+    // the bank debited 75.00 on the 4th; the statement then shows 64.00 charged that day and another purchase charged on the 6th (not debited yet)
+    await (await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n04/03/2026,04/03/2026,ישראכרט,7002,75.00,\n`)).apply();
+    const cardText = `${CARD_HEAD}\n02/03/2026,SHOP TWO,x,64.00,04/03/2026\n04/03/2026,SHOP FOUR,x,9.00,06/03/2026\n`;
+    await (await s.importFile({ kind: "card", cardId: s.visa.id }, cardText, { 1: purchase(s.cat("other"), "Shop Two"), 2: purchase(s.cat("other"), "Shop Four") })).apply();
+    const all = await db.select({ t: transactions, s: transactionSettlements }).from(transactions).innerJoin(transactionSettlements, eq(transactionSettlements.transactionId, transactions.id)).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")));
+    expect(all.map((x) => [x.s.date, x.t.amount, x.s.status]).sort()).toEqual([
+      ["2026-03-04", 7500, "confirmed"],
+      ["2026-03-06", 900, "expected"],
+    ]);
+    // what the debit of the 4th does not explain stays its own residual
+    const p = await postingsForRange(db, s.ctx, "2026-03-01", "2026-04-30");
+    expect(p.postings.filter((x) => x.measure === "external_cash" && x.unreconciled).map((x) => x.amount)).toEqual([-1100]);
+  });
+
+  it("an expense created from a bank line that carries a value date is a confirmed movement of the account, not an expected one", async () => {
+    const s = await setup();
+    const b = await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n02/11/2026,01/11/2026,PHONE CO,9001,300.00,\n`, { 1: { action: "create", kind: "expense", categoryId: s.cat("telecom"), merchantName: "Phone Co", merchantId: null, counterAccountId: null } });
+    await b.apply();
+    const sets = await db.select().from(transactionSettlements).where(eq(transactionSettlements.ownerId, s.ctx.ownerId));
+    expect(sets.map((x) => [x.amount, x.status, x.date, x.accountId])).toEqual([[30000, "confirmed", "2026-11-01", s.bank.id]]);
+    const p = await postingsForRange(db, s.ctx, "2026-11-01", "2026-11-30");
+    expect(p.postings.filter((x) => x.measure === "account_cash" && x.accountId === s.bank.id && x.certainty === "confirmed").reduce((acc, x) => acc + x.amount, 0)).toBe(-30000);
+  });
+
+  it("a debit posted a day after the statement's charge date still pays that charge date (no second bill)", async () => {
+    const s = await setup();
+    await (await s.importFile({ kind: "bank", accountId: s.bank.id }, `${BANK_HEAD}\n11/12/2026,11/12/2026,ישראכרט,7001,45.00,\n`)).apply();
+    await (await s.importFile({ kind: "card", cardId: s.visa.id }, `${CARD_HEAD}\n05/11/2026,CAFE NOIR,x,45.00,10/12/2026\n`, { 1: purchase(s.cat("restaurant"), "Cafe Noir") })).apply();
+    const all = await db.select({ t: transactions, s: transactionSettlements }).from(transactions).innerJoin(transactionSettlements, eq(transactionSettlements.transactionId, transactions.id)).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "card_settlement")));
+    expect(all.map((x) => [x.s.date, x.t.amount, x.s.status])).toEqual([["2026-12-11", 4500, "confirmed"]]);
+    const p = await postingsForRange(db, s.ctx, "2026-11-01", "2026-12-31");
     expect(p.postings.filter((x) => x.measure === "external_cash" && x.unreconciled)).toHaveLength(0);
   });
 });

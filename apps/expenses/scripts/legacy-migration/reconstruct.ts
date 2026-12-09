@@ -81,7 +81,24 @@ export interface MigrationConfig {
   statements: {
     card: { file: string; last4Header: string; totalHeader: string; typeHeader: string; regularInstallmentType: string };
     bank: { file: string; balanceHeader: string; periodPattern: string; rules: { pattern: string; decision: "bill" | "income:salary" | "income:benefits" | "later"; why: string }[] };
-  };  /** Sentences of the private register that state facts of this dataset (never written in the repository). */
+  };
+  /**
+   * The annual statements the user obtained afterwards: imported through the standard V1 import (annual.ts), never by
+   * the reconstruction — which only reads the card one as evidence of the instalments of the legacy purchases.
+   */
+  annual: {
+    card: { file: string; periodPattern: string; issuerCategoryMap: [string, string][]; laterCategories: { pattern: string; group: string; why: string }[] };
+    bank: {
+      file: string; accountPattern: string;
+      /** First match wins. `decision`: bill | income:<category key> | expense:<category key> | fee:<category key> | loan:<loan key>:principal|interest | rebate | later. */
+      rules: { pattern: string; decision: string; group: string; why: string }[];
+      /** A month holding such a line is irregular (its loan lines are not plain instalments): none of them is recorded. */
+      loanIrregularPattern: string;
+      /** A rebate line is paired with the interest line of the same statement that carries the same suffix. */
+      rebatePair: { rebate: string; interest: string };
+    };
+  };
+  /** Sentences of the private register that state facts of this dataset (never written in the repository). */
   privateNotes?: Record<string, string>;
   /** Loans the user declared from the lender's own figures; `bankLines` names the statement lines that belong to each. */
   loans: {
@@ -381,9 +398,9 @@ import { readStatementFile } from "@/server/imports";
 
 import { KEY_FILE } from "./source.mjs";
 
-export async function readStatement(kind: "card" | "bank") {
-  const name = CONFIG.statements[kind].file;
-  const manifest = JSON.parse(readFileSync(`${PROTECTED_DIR}/statements/manifest.json`, "utf8")) as { files: { original: string; sha256: string; copy: string }[] };
+export async function readStatement(kind: "card" | "bank", set: "confirmed" | "annual" = "confirmed") {
+  const name = set === "annual" ? CONFIG.annual[kind].file : CONFIG.statements[kind].file;
+  const manifest = JSON.parse(readFileSync(`${PROTECTED_DIR}/statements/${set === "annual" ? "manifest-annual-2026.json" : "manifest.json"}`, "utf8")) as { files: { original: string; sha256: string; copy: string }[] };
   const entry = manifest.files.find((f) => f.original === name);
   if (!entry) throw new Error("statement not preserved");
   const dec = spawnSync("openssl", ["enc", "-d", "-aes-256-cbc", "-pbkdf2", "-pass", `file:${KEY_FILE}`, "-in", `${PROTECTED_DIR}/statements/${entry.copy}`], { maxBuffer: 1 << 28 });
@@ -394,7 +411,7 @@ export async function readStatement(kind: "card" | "bank") {
   const header = file.rows[headerRow]!;
   const mapping = guessMapping(header);
   const { lines, skipped } = normalizeRows(file.rows.slice(headerRow + 1), mapping, kind);
-  return { name, bytes, sha: entry.sha256, title: file.rows.slice(0, headerRow), header, headerRow, mapping, lines, skipped };
+  return { name, bytes, sha: entry.sha256, title: file.rows.slice(0, headerRow), header, headerRow, mapping, lines, skipped, sheets: file.sheets };
 }
 
 /** The legacy rule (`normalizeName` + `merchantKey`), to recognise the lines the legacy import kept. */
@@ -487,7 +504,6 @@ const inputOf = (v: TransactionView): TransactionInput => {
     settlements: v.settlements.map((x) => ({ date: x.date, amount: x.amount, status: x.status, accountId: x.accountId })),
   };
 };
-const byDate = <T extends { date: string | null; id: string }>(a: T, b: T) => (a.date ?? "").localeCompare(b.date ?? "") || a.id.localeCompare(b.id);
 
 export async function reconstruct(db: FinDb, ctx: Ctx, src: ReturnType<typeof loadSource>) {
   const { t } = src;
@@ -501,6 +517,9 @@ export async function reconstruct(db: FinDb, ctx: Ctx, src: ReturnType<typeof lo
 
   // the instalment purchases: the statement's facts must be the ones the user confirmed (original amount, number, this instalment)
   const facts = installmentFacts(cardSt);
+  // what the annual card statement says of the same purchases: each instalment it lists, with its own charge date and amount
+  const annualCard = await readStatement("card", "annual");
+  const annualFacts = installmentFacts(annualCard);
   const plans = facts.map((f) => {
     const match = cardMatches.find((m) => m.line.row === f.row)!;
     const confirmed = CONFIG.installmentPlans.filter((c) => match.line.description.includes(c.merchantIncludes) && (!c.purchaseDate || c.purchaseDate === f.purchaseDate));
@@ -508,8 +527,23 @@ export async function reconstruct(db: FinDb, ctx: Ctx, src: ReturnType<typeof lo
     const c = confirmed[0]!;
     if (c.total !== f.total || c.count !== f.n || c.current !== f.amount || !match.legacy || !f.chargeDate) throw new Error(`instalment line ${f.row}: the statement does not state what the user confirmed`);
     if (c.equal && c.count * c.current !== c.total) throw new Error(`instalment line ${f.row}: declared equal, but the instalments do not add up to the purchase`);
-    // equal instalments: the whole schedule is known in amounts; its dates follow the card's monthly debit (inferred, never confirmed here)
-    return { f, legacy: match.legacy, confirmed: c, schedule: c.equal ? ("complete" as const) : ("partial" as const), firstDebit: addMonthsClamped(f.chargeDate, -(f.k - 1)) };
+    // statement evidence: this statement's instalment, and those the annual statement lists for the same purchase
+    const sameLine = (a: InstallmentFact) => a.purchaseDate === f.purchaseDate && a.n === f.n && a.total === f.total && nameKey(annualCard.lines.find((l) => l.row === a.row)!.description) === nameKey(match.line.description);
+    const evidence = new Map<number, { k: number; date: string; amount: number; from: "statement" | "annual" }>([[f.k, { k: f.k, date: f.chargeDate, amount: f.amount, from: "statement" }]]);
+    for (const a of annualFacts.filter(sameLine)) {
+      if (!a.chargeDate) throw new Error(`instalment line ${f.row}: an annual line has no charge date`);
+      const known = evidence.get(a.k);
+      if (known && (known.date !== a.chargeDate || known.amount !== a.amount)) throw new Error(`instalment line ${f.row}: the two statements disagree on instalment ${a.k}`);
+      if (!known) evidence.set(a.k, { k: a.k, date: a.chargeDate, amount: a.amount, from: "annual" });
+    }
+    const evidenced = [...evidence.values()].sort((x, y) => x.k - y.k);
+    const last = evidenced.at(-1)!;
+    // the schedule is complete only when the statements list every instalment from the first one, and the remaining ones
+    // (the issuer's regular instalment) bring the total exactly to the purchase: nothing is assumed otherwise
+    const fromFirst = evidenced.every((e, i) => e.k === i + 1);
+    const complete = fromFirst && evidenced.reduce((sum, e) => sum + e.amount, 0) + (f.n - last.k) * c.current === c.total;
+    const future = complete ? Array.from({ length: f.n - last.k }, (_, i) => ({ k: last.k + i + 1, date: addMonthsClamped(last.date, i + 1), amount: c.current })) : [];
+    return { f, legacy: match.legacy, confirmed: c, schedule: complete ? ("complete" as const) : ("partial" as const), evidenced, future, firstDebit: evidenced[0]!.date };
   });
   if (plans.length !== CONFIG.installmentPlans.length) throw new Error("the confirmed instalment purchases are not all on the statement");
 
@@ -542,10 +576,10 @@ export async function reconstruct(db: FinDb, ctx: Ctx, src: ReturnType<typeof lo
     const view = await getTransaction(db, ctx, id);
     const input = inputOf(view);
     const account = view.settlements[0]!.accountId;
-    const known = { date: f.chargeDate, amount: f.amount, status: "expected" as const, accountId: account };
+    const listed = `paiements ${p.evidenced.map((e) => e.k).join(", ")} sur ${f.n} listés par les relevés de carte`;
     const note = p.schedule === "complete"
-      ? `Achat en ${f.n} fois de ${toShekelsString(f.amount)} ₪ ; paiement ${f.k} sur ${f.n} le ${f.chargeDate} (relevé) ; les autres dates sont déduites du débit mensuel de la carte, non confirmées`
-      : `Achat en ${f.n} fois${p.confirmed.creditPlan ? " (plan de crédit avec intérêts, non répartis)" : ""} ; seul le paiement ${f.k} sur ${f.n} est connu : ${toShekelsString(f.amount)} ₪ le ${f.chargeDate} ; échéancier à compléter`;
+      ? `Achat en ${f.n} fois ; ${listed} ; les ${p.future.length} suivants sont attendus chaque mois (mensualité de l'émetteur : ${toShekelsString(p.confirmed.current)} ₪)`
+      : `Achat en ${f.n} fois${p.confirmed.creditPlan ? " (plan de crédit avec intérêts, non répartis)" : ""} ; ${listed} ; les autres paiements ne sont pas dans les relevés : échéancier à compléter`;
     await updateTransaction(db, ctx, id, view.transaction.revision, {
       ...input,
       note: [x.note, note].filter(Boolean).join(" — ").slice(0, 300),
@@ -553,7 +587,8 @@ export async function reconstruct(db: FinDb, ctx: Ctx, src: ReturnType<typeof lo
       allocations: x.category_id ? input.allocations : (input.allocations ?? []).map((a) => ({ ...a, categoryId: null })),
       envelopeId: core.envelopeFor(x),
       scheduleComplete: p.schedule === "complete",
-      settlements: p.schedule === "complete" ? [...view.settlements].sort(byDate).map((s) => ({ date: s.date, amount: f.amount, status: "expected" as const, accountId: s.accountId })) : [known],
+      // one settlement per instalment the statements list (its own charge date and amount) — then, when the schedule is complete, the future ones
+      settlements: [...p.evidenced, ...p.future].map((e) => ({ date: e.date, amount: e.amount, status: "expected" as const, accountId: account })),
     });
     v1Tx.set(x.id, id);
     put("transactions", x.id, { table: "fin.transactions", id, note: `instalment purchase rebuilt: ${f.total} agorot on ${f.purchaseDate}, ${f.n} instalments, ${p.schedule} schedule (legacy: instalment ${f.k} as an expense of ${x.amount})` });
@@ -692,6 +727,6 @@ export async function reconstruct(db: FinDb, ctx: Ctx, src: ReturnType<typeof lo
     });
     rules++;
   }
-  return { ledger, decisions, plans, loanLines, cardMatches, bankMatches, core, cardSt, bankSt, cardApplied, bankApplied, cardPeriod, bankPeriod, balances, rules };
+  return { ledger, decisions, plans, loanLines, cardMatches, bankMatches, core, cardSt, bankSt, cardApplied, bankApplied, cardPeriod, bankPeriod, balances, rules, cardBatch, bankBatch };
 }
 

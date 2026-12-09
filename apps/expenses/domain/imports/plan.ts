@@ -287,8 +287,10 @@ export function manualMatchAllowed(l: StatementLine, kind: LineKind, t: LedgerTx
   }
   if (t.kind === "card_settlement") return false;
   if (source.kind === "card") {
-    if (t.cardId !== source.cardId || t.reconciled) return false;
+    if (t.cardId !== source.cardId) return false;
+    // an instalment purchase is reconciled instalment by instalment: an earlier statement line on another instalment does not close it
     if (kind === "installment") return t.commitmentType === "installment" && t.settlements.some((s) => s.id === settlementId && !s.reconciled && s.amount === abs);
+    if (t.reconciled) return false;
     return t.amount === abs && (l.amount < 0 ? t.kind === "expense" : t.kind === "refund" || t.kind === "reimbursement");
   }
   const s = t.settlements.find((x) => x.id === settlementId);
@@ -390,17 +392,23 @@ export function planImport(input: PlanInput): { lines: PlannedLine[] } {
 
     if (p.kind === "installment") {
       const abs = Math.abs(p.line.amount);
-      const cands: Candidate[] = [];
+      const charge = p.line.chargeDate ?? p.line.date;
+      let cands: Candidate[] = [];
+      const samePurchaseDay = new Set<string>();
       for (const t of input.ledger) {
         if (t.cardId !== source.cardId || t.commitmentType !== "installment" || t.funding !== "personal") continue;
+        // the instalment of this very charge date first, else the earliest one still open
         const s = t.settlements
           .filter((x) => !x.reconciled && x.amount === abs && !claimed.has(`s:${x.id}`))
-          .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999") || a.id.localeCompare(b.id))[0];
+          .sort((a, b) => Number(b.date === charge) - Number(a.date === charge) || (a.date ?? "9999").localeCompare(b.date ?? "9999") || a.id.localeCompare(b.id))[0];
         if (s) {
           const m = !t.merchantId || !p.merchantId ? "none" : t.merchantId === p.merchantId ? "alias" : "other";
-          cands.push({ transactionId: t.id, settlementId: s.id, revision: t.revision, score: m === "alias" ? 6 : 3, strong: m !== "other", evidence: { amount: "equal", dateDays: s.date ? days(s.date, p.line.chargeDate ?? p.line.date) : 0, merchant: m } });
+          cands.push({ transactionId: t.id, settlementId: s.id, revision: t.revision, score: m === "alias" ? 6 : 3, strong: m !== "other", evidence: { amount: "equal", dateDays: s.date ? days(s.date, charge) : 0, merchant: m } });
+          if (t.date === p.line.date) samePurchaseDay.add(t.id);
         }
       }
+      // a statement that dates the line on the purchase day names the purchase: plans bought another day are not it
+      if (samePurchaseDay.size) cands = cands.filter((c) => samePurchaseDay.has(c.transactionId));
       p.candidates = cands.filter(notRejected(p)).sort(byScore);
       const strong = p.candidates.filter((c) => c.strong);
       if (strong.length === 1) {

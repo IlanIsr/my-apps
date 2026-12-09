@@ -2,9 +2,10 @@
  * Keeps an encrypted copy of the user's original statement files next to the
  * dump (same key), without touching the originals: each copy is decrypted in
  * memory and compared with its original; sizes and SHA-256 go to a local
- * manifest. Refuses to overwrite.
+ * manifest. Refuses to overwrite: a later set of files gets its own manifest
+ * (`--set <name>`), the earlier ones are never rewritten.
  *
- *   node scripts/legacy-migration/preserve-statements.mjs <original file>...
+ *   node scripts/legacy-migration/preserve-statements.mjs [--set <name>] <original file>...
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -15,13 +16,16 @@ import { KEY_FILE, PROTECTED_DIR, sha256 } from "./source.mjs";
 
 const dir = `${PROTECTED_DIR}/statements`;
 mkdirSync(dir, { recursive: true, mode: 0o700 });
-const manifest = `${dir}/manifest.json`;
+const argv = process.argv.slice(2);
+const set = argv[0] === "--set" ? argv.splice(0, 2)[1] : null;
+if (set !== null && !/^[a-z0-9-]+$/.test(set ?? "")) throw new Error("invalid set name");
+const manifest = `${dir}/manifest${set ? `-${set}` : ""}.json`;
 if (existsSync(manifest)) {
   console.error("refused: the statements are already preserved");
   process.exit(1);
 }
 const files = [];
-for (const original of process.argv.slice(2)) {
+for (const original of argv) {
   const before = statSync(original);
   const hash = sha256(readFileSync(original));
   const out = `${dir}/${basename(original)}.enc`;

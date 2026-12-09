@@ -118,8 +118,9 @@ export async function buildReport(db: FinDb, ctx: Ctx, src: Source, run: Run) {
     instalmentRows.every((r) => Number(r.v.amount) === r.p.confirmed.total && r.v.date === r.p.f.purchaseDate && r.v.commitment_type === "installment") && dest.installmentCommitments === run.plans.length && vtx.filter((x) => x.commitment_type === "installment").length === run.plans.length,
   );
   check(
-    "échéanciers : complet seulement quand toutes les mensualités sont connues (somme = achat) ; sinon seul le paiement du relevé ; aucun paiement marqué confirmé",
-    instalmentRows.every((r) => (r.p.schedule === "complete" ? r.v.schedule_complete && r.ss.length === r.p.f.n && r.ss.reduce((s, x) => s + Number(x.amount), 0) === r.p.confirmed.total : !r.v.schedule_complete && r.ss.length === 1) && r.ss.every((s) => s.status === "expected") && r.ss.some((s) => s.date === r.p.f.chargeDate && Number(s.amount) === r.p.f.amount)),
+    "échéanciers : une échéance par mensualité listée par un relevé de carte (sa date de débit, son montant) ; complet seulement quand elles partent de la première et que le reste, à la mensualité de l'émetteur, donne exactement l'achat ; rien n'est confirmé par la reconstruction",
+    instalmentRows.every((r) => (r.p.schedule === "complete" ? r.v.schedule_complete && r.ss.length === r.p.f.n && r.ss.reduce((s, x) => s + Number(x.amount), 0) === r.p.confirmed.total : !r.v.schedule_complete && r.ss.length === r.p.evidenced.length) && r.ss.every((s) => s.status === "expected") && r.p.evidenced.every((e) => r.ss.some((s) => s.date === e.date && Number(s.amount) === e.amount))),
+    instalmentRows.map((r) => `${r.p.evidenced.length}/${r.p.f.n}`).join(" "),
   );
 
   // ── receipts ──
@@ -316,9 +317,9 @@ export function renderReport(src: Source, run: Run, built: Built, checks: Check[
       ["Montant d'origine", money(p.f.total), "fait (relevé) ; confirmé"], ["Paiement du relevé", `${p.f.k} sur ${p.f.n} : ${money(p.f.amount)}, débit le ${p.f.chargeDate}`, "fait (relevé)"],
       ["Ancienne application", `dépense de ${money(p.legacy.amount)} au ${p.legacy.date}, catégorie ${p.legacy.category_id ? d.legacyCat.get(p.legacy.category_id) : "aucune"}`, "fait (sauvegarde)"],
       ["Représentation V1", `achat de ${money(p.f.total)} au ${p.f.purchaseDate}, reconnu une seule fois ; engagement « achat en plusieurs fois »`, "règle V1 (P14)"],
-      ["Échéancier V1", p.schedule === "complete" ? `complet : ${p.f.n} × ${money(p.f.amount)}, dates mensuelles ${r.ss[0]?.date} → ${r.ss.at(-1)?.date}` : `incomplet : seul le paiement ${p.f.k} est enregistré ; reste non échéancé ${money(p.f.total! - p.f.amount)}`, p.schedule === "complete" ? "montants confirmés ; dates déduites du débit mensuel de la carte (non confirmées)" : "les autres mensualités ne sont pas connues individuellement"],
+      ["Échéancier V1", p.schedule === "complete" ? `complet : ${r.ss.length} échéances (${p.evidenced.length} listées par les relevés, ${p.future.length} futures à ${money(p.confirmed.current)}), du ${r.ss[0]?.date} au ${r.ss.at(-1)?.date}` : `partiel : ${r.ss.length} échéance(s), celles que les relevés listent ; reste non échéancé ${money(p.f.total! - r.ss.reduce((s, x) => s + Number(x.amount), 0))}`, p.schedule === "complete" ? "montants confirmés ; dates déduites du débit mensuel de la carte (non confirmées)" : "les autres mensualités ne sont pas connues individuellement"],
       ["Paiements antérieurs selon l'émetteur", `${earlier} (numéro du paiement − 1)${p.schedule === "complete" ? ` = ${money(earlier * p.f.amount)}` : " ; montants individuels inconnus"}`, "indication de l'émetteur, **non confirmée par un relevé**"],
-      ["Paiements confirmés par la banque", "0", "aucun relevé antérieur dans le périmètre"],
+      ["Paiements confirmés par la banque", "0 à ce stade", "confirmés par l'import standard des relevés annuels (rapport consolidé)"],
       ["Paiements restants après celui du relevé", `${p.f.n - p.f.k}${p.schedule === "complete" ? ` = ${money((p.f.n - p.f.k) * p.f.amount)}` : ""}`, "selon la numérotation de l'émetteur"],
       ...(p.confirmed.creditPlan ? [["Intérêts de financement", `non répartis ; coût théorique non confirmé : ${money(p.confirmed.unconfirmedFinancingCost ?? null)} (n × mensualité − achat)`, "**non enregistré** comme dépense, faute de preuve"]] : []),
       ["Effet sur les dépenses", `+${money(p.f.total! - p.legacy.amount)} sur ${p.f.purchaseDate.slice(0, 7)}`, "correction comptable voulue"],

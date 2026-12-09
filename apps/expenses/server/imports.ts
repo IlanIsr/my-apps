@@ -43,7 +43,7 @@ import { versionAt } from "@/domain/config-history";
 import { type IsoDate, addDays, monthOf } from "@/domain/dates";
 import { type EntryDraft, emptyDraft } from "@/domain/entry";
 import { type Decision, NEEDS_CATEGORY, creatableKinds, importImpact } from "@/domain/imports/impact";
-import { type Mapping, type SourceKind, type StatementLine, decodeStatement, findHeaderRow, guessMapping, normalizeRows, parseCsv } from "@/domain/imports/parse";
+import { type Mapping, type SourceKind, type StatementLine, decodeStatement, findHeaderRow, guessMapping, mergeSheets, normalizeRows, parseCsv } from "@/domain/imports/parse";
 import { ZipRejected, checkZip } from "@/domain/imports/zip";
 import { type ImportRule, LINE_KINDS, type LedgerTx, type OpenOccurrence, type PlanSource, type PlannedLine, manualMatchAllowed, planImport } from "@/domain/imports/plan";
 import { toShekelsString } from "@/domain/money";
@@ -71,12 +71,13 @@ export class ImportRejected extends ServiceError {
 const iso = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
 
 /** The file's cells as strings (spreadsheet dates as YYYY-MM-DD, numbers as their exact text). Never logged. */
-export async function readStatementFile(bytes: Uint8Array, fileName: string): Promise<{ format: "csv" | "xlsx"; encoding: string | null; rows: string[][] }> {
+export async function readStatementFile(bytes: Uint8Array, fileName: string): Promise<{ format: "csv" | "xlsx"; encoding: string | null; rows: string[][]; sheets: { read: number; ignored: number } }> {
   if (bytes.byteLength === 0 || bytes.byteLength > IMPORT_LIMITS.bytes) throw new ServiceError("invalid", "file-size");
   const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
   let rows: unknown[][];
   let format: "csv" | "xlsx";
   let encoding: string | null = null;
+  let sheets = { read: 1, ignored: 0 };
   if (zip || /\.xlsx$/i.test(fileName)) {
     format = "xlsx";
     // the archive's real expansion is measured before any parsing (zip bombs, malformed files)
@@ -87,9 +88,13 @@ export async function readStatementFile(bytes: Uint8Array, fileName: string): Pr
       throw e;
     }
     try {
-      const { readSheet } = await import("read-excel-file/node");
+      const { default: readWorkbook } = await import("read-excel-file/node");
       // numbers kept as their text: amounts are parsed exactly, never through a float
-      rows = (await readSheet(Buffer.from(bytes), { parseNumber: (s: string) => s })) as unknown[][];
+      const book = await readWorkbook(Buffer.from(bytes), { parseNumber: (s: string) => s });
+      // a statement spread over sheets of the same columns is one statement (rows appended under the first sheet's header)
+      const merged = mergeSheets(book.map((x) => x.data as unknown[][]));
+      rows = merged.rows;
+      sheets = { read: merged.read, ignored: merged.ignored };
     } catch {
       throw new ServiceError("invalid", "file-unreadable");
     }
@@ -106,7 +111,7 @@ export async function readStatementFile(bytes: Uint8Array, fileName: string): Pr
     )
     .filter((r) => r.some((c) => c.trim()));
   if (!out.length) throw new ServiceError("invalid", "file-empty");
-  return { format, encoding, rows: out };
+  return { format, encoding, rows: out, sheets };
 }
 
 // ── sources ──
@@ -172,7 +177,7 @@ export async function createDraft(db: FinDb, ctx: Ctx, input: { source: z.input<
       .returning();
     const n = linesOf(b!);
     await tx.update(importBatches).set({ skipped: n.skipped, lineCount: n.lines.length }).where(eq(importBatches.id, b!.id));
-    await audit(tx, ctx, { entity: "import", entityId: b!.id, action: "draft", after: { fileName, sha, source: source.key, rows: file.rows.length } });
+    await audit(tx, ctx, { entity: "import", entityId: b!.id, action: "draft", after: { fileName, sha, source: source.key, rows: file.rows.length, sheets: file.sheets } });
     return b!.id;
   });
 }
@@ -691,8 +696,10 @@ async function applyLine(
     case "match": {
       // a candidate the plan showed, or one chosen by hand that the manual rule accepts; each transaction once
       const c = p.candidates.find((x) => x.transactionId === d.transactionId && x.settlementId === d.settlementId) ?? (d.manual ? await manualCandidate(tx, ctx, source, p, d.transactionId, d.settlementId, today) : null);
-      if (!c || usedTx.has(c.transactionId) || p.kind === "card_bill") throw new ImportRejected(row, ["candidate"]);
-      usedTx.add(c.transactionId);
+      // each transaction once — an instalment purchase, each instalment once (a statement may list several of them)
+      const use = p.kind === "installment" && c?.settlementId ? `s:${c.settlementId}` : (c?.transactionId ?? "");
+      if (!c || usedTx.has(use) || p.kind === "card_bill") throw new ImportRejected(row, ["candidate"]);
+      usedTx.add(use);
       let before: unknown = null;
       if (c.settlementId && source.kind === "bank") {
         const [s] = await tx.select().from(transactionSettlements).where(and(eq(transactionSettlements.ownerId, ctx.ownerId), eq(transactionSettlements.id, c.settlementId))).for("update");
@@ -804,6 +811,11 @@ async function applyLine(
       }
       const t = created.transaction;
       const s = source.kind === "bank" ? (t.settlements.find((x) => x.accountId === source.accountId) ?? null) : (t.settlements[0] ?? null);
+      // a line of the account's own statement is the movement itself: confirmed, on the day the statement gives
+      // (an entry typed with a debit date is only expected — here the bank has already posted it)
+      if (s && source.kind === "bank" && s.status !== "confirmed") {
+        await tx.update(transactionSettlements).set({ status: "confirmed", date: p.line.chargeDate ?? p.line.date }).where(and(eq(transactionSettlements.ownerId, ctx.ownerId), eq(transactionSettlements.id, s.id)));
+      }
       effect({ effect: "created", transactionId: t.transaction.id, settlementId: s?.id ?? null, before: null, revisionAfter: t.transaction.revision });
       return { outcome: "created", transactionId: t.transaction.id, settlementId: source.kind === "bank" ? (s?.id ?? null) : null };
     }
@@ -841,16 +853,50 @@ async function linkCardBills(
     const charge = l.chargeDate ?? (v?.debitDay ? deferredDebitDate(l.date, v.debitDay) : (b.periodTo ?? l.date));
     groups.set(charge, [...(groups.get(charge) ?? []), { line: l, settlement: s }]);
   }
-  for (const [charge, group] of [...groups.entries()].sort(([a], [b2]) => a.localeCompare(b2))) {
-    const net = group.reduce((acc, g) => acc + (g.line.amount < 0 ? g.settlement.amount : -g.settlement.amount), 0);
-    // the bill the bank debit created, or one created earlier for this charge date
-    const bills = await tx
+  // Which bill pays a charge date: the bill dated that very day; else a bill a bank debit created a few days around it
+  // (a debit is not always posted on the statement's charge date) — provided that day is not itself a charge date of
+  // the card's statements, and the debit still has room for these lines; else a new expected bill. Charge dates with
+  // their own bill are linked first, so a neighbouring date never takes their place.
+  const billsNear = (charge: IsoDate) =>
+    tx
       .select({ t: transactions, s: transactionSettlements })
       .from(transactions)
       .innerJoin(transactionSettlements, and(eq(transactionSettlements.ownerId, transactions.ownerId), eq(transactionSettlements.transactionId, transactions.id)))
       .where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.kind, "card_settlement"), eq(transactions.cardId, source.cardId!), gte(transactionSettlements.date, addDays(charge, -3)), lte(transactionSettlements.date, addDays(charge, 3))))
-      .orderBy(asc(transactionSettlements.date));
-    let bill = bills.sort((x, y) => Math.abs(Date.parse(x.s.date!) - Date.parse(charge)) - Math.abs(Date.parse(y.s.date!) - Date.parse(charge)))[0] ?? null;
+      .orderBy(asc(transactionSettlements.date), asc(transactions.id));
+  const linkedNet = async (billId: string) => {
+    const rows = await tx
+      .select({ amount: transactionSettlements.amount, kind: transactions.kind })
+      .from(transactionSettlements)
+      .innerJoin(transactions, and(eq(transactions.ownerId, transactionSettlements.ownerId), eq(transactions.id, transactionSettlements.transactionId)))
+      .where(and(eq(transactionSettlements.ownerId, ctx.ownerId), eq(transactionSettlements.viaCardBillId, billId)));
+    // purchases (and other debits of the card) add, refunds and credits subtract — as the accounting engine reads a bill
+    return rows.reduce((acc, r) => acc + (r.kind === "expense" || r.kind === "repayment" || r.kind === "lending" ? r.amount : -r.amount), 0);
+  };
+  const netOf = (group: { line: typeof statementLines.$inferSelect; settlement: typeof transactionSettlements.$inferSelect }[]) => group.reduce((acc, g) => acc + (g.line.amount < 0 ? g.settlement.amount : -g.settlement.amount), 0);
+  const ordered = [...groups.entries()].sort(([a], [b2]) => a.localeCompare(b2));
+  const exact = new Map<IsoDate, { t: typeof transactions.$inferSelect; s: typeof transactionSettlements.$inferSelect }>();
+  for (const [charge] of ordered) {
+    const same = (await billsNear(charge)).find((x) => x.s.date === charge);
+    if (same) exact.set(charge, same);
+  }
+  for (const [charge, group] of [...ordered.filter(([c]) => exact.has(c)), ...ordered.filter(([c]) => !exact.has(c))]) {
+    const net = netOf(group);
+    let bill = exact.get(charge) ?? null;
+    let created = false;
+    if (!bill) {
+      const near = (await billsNear(charge)).filter((x) => x.s.status === "confirmed" && x.s.date !== null && !groups.has(x.s.date));
+      const roomy: typeof near = [];
+      for (const x of near) {
+        const [own] = await tx
+          .select({ id: statementLines.id })
+          .from(statementLines)
+          .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.sourceKey, source.key), eq(statementLines.state, "applied"), eq(statementLines.chargeDate, x.s.date!)))
+          .limit(1);
+        if (!own && (await linkedNet(x.t.id)) + net <= x.t.amount) roomy.push(x);
+      }
+      bill = roomy.sort((x, y) => Math.abs(Date.parse(x.s.date!) - Date.parse(charge)) - Math.abs(Date.parse(y.s.date!) - Date.parse(charge)) || x.t.id.localeCompare(y.t.id))[0] ?? null;
+    }
     if (!bill) {
       if (net <= 0) continue; // credits only: nothing is debited; the lines stay reconciled without a bill
       const view = await insertTransaction(tx, ctx, {
@@ -865,6 +911,7 @@ async function linkCardBills(
       const [t] = await tx.select().from(transactions).where(eq(transactions.id, view.transaction.id));
       const [s] = await tx.select().from(transactionSettlements).where(eq(transactionSettlements.id, view.settlements[0]!.id));
       bill = { t: t!, s: s! };
+      created = true;
       effects.push({ ownerId: ctx.ownerId, batchId: b.id, lineId: null, effect: "bill_created", transactionId: t!.id, settlementId: s!.id, before: null, revisionAfter: t!.revision });
     }
     for (const g of group) {
@@ -883,6 +930,14 @@ async function linkCardBills(
         before: settlementBefore(g.settlement),
         revisionAfter: await revisionOf(tx, ctx, g.settlement.transactionId),
       });
+    }
+    // An expected bill is only what the statements say will be debited: lines a later statement adds to that charge date
+    // raise it (a confirmed bill is the bank's debit — never changed here; what it does not explain stays a residual).
+    if (!created && bill.s.status === "expected" && net !== 0 && bill.t.amount + net > 0) {
+      const amount = bill.t.amount + net;
+      await tx.update(transactionSettlements).set({ amount }).where(eq(transactionSettlements.id, bill.s.id));
+      await tx.update(transactions).set({ amount }).where(eq(transactions.id, bill.t.id));
+      effects.push({ ownerId: ctx.ownerId, batchId: b.id, lineId: null, effect: "bill_matched", transactionId: bill.t.id, settlementId: bill.s.id, before: { amount: bill.t.amount, settlement: settlementBefore(bill.s), linked: [] }, revisionAfter: await revisionOf(tx, ctx, bill.t.id) });
     }
   }
 }
@@ -1163,17 +1218,7 @@ export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, ra
     // a deferred card: the purchase is paid by the card bill of its charge date
     if (source.kind === "card" && source.deferred && outcome.transactionId) {
       await linkCardBills(tx, rctx, b, source, [p], new Map([[l.rowIndex, line!.id]]), effects, months);
-      // a bill this same import estimated (no bank debit reconciled yet) now includes the line; a real bank debit stays as debited
-      const [s] = await tx.select().from(transactionSettlements).where(and(eq(transactionSettlements.ownerId, rctx.ownerId), eq(transactionSettlements.transactionId, outcome.transactionId)));
-      if (s?.viaCardBillId) {
-        const [own] = await tx.select({ id: importEffects.id }).from(importEffects).where(and(eq(importEffects.ownerId, rctx.ownerId), eq(importEffects.batchId, b.id), eq(importEffects.effect, "bill_created"), eq(importEffects.transactionId, s.viaCardBillId), eq(importEffects.rolledBack, false)));
-        const [debited] = await tx.select({ id: statementLines.id }).from(statementLines).where(and(eq(statementLines.ownerId, rctx.ownerId), eq(statementLines.transactionId, s.viaCardBillId), eq(statementLines.state, "applied")));
-        if (own && !debited) {
-          const delta = l.amount < 0 ? s.amount : -s.amount;
-          await tx.update(transactions).set({ amount: sql`${transactions.amount} + ${delta}` }).where(and(eq(transactions.ownerId, rctx.ownerId), eq(transactions.id, s.viaCardBillId)));
-          await tx.update(transactionSettlements).set({ amount: sql`${transactionSettlements.amount} + ${delta}` }).where(and(eq(transactionSettlements.ownerId, rctx.ownerId), eq(transactionSettlements.transactionId, s.viaCardBillId)));
-        }
-      }
+      // (an expected bill is raised by the line it now includes; a real bank debit stays as debited — see linkCardBills)
     }
     if (effects.length) {
       const ids = [...new Set(effects.map((e) => e.transactionId))];

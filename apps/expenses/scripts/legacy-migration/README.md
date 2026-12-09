@@ -17,3 +17,6 @@ One-time tooling for the single migration of the legacy Expenses data to V1 (DEC
 - `reconstruct.ts` — the reconstruction itself, through the application's services; every private value comes from a protected local configuration file.
 - `dry-run.ts` — runs the reconstruction twice in an in-memory PGlite (no Neon database opened), verifies it and writes the private report; `--verify <result.json>` only compares the result digest with a preserved dry run. Every date-dependent rule uses the fixed migration reference date of the private configuration, never the system clock.
 - `report.ts`, `register.ts` — the private dry-run report and the migration decision register.
+- `annual.ts` — the annual statements the user obtained afterwards, through the **standard V1 import** (draft, period, plan, decisions, apply). It is not an import system: it plays the user's review of each line with a written policy, so the result can be simulated and approved first (DECISIONS D-040).
+- `consolidated.ts` — the consolidated verification (statements = recorded + pending, card bills, instalments, loans, balances, coverage, duplicate prevention) and its private report.
+- `simulate.ts` — the reconstruction, then the annual imports, twice in an in-memory PGlite; writes a new private folder each run; `--verify <result.json>` compares the digest with a preserved simulation.
