@@ -44,11 +44,30 @@ export function FinancesView({ data, figure }: { data: Data; figure: Figure }) {
       </div>
     );
   };
+  // repayments whose split is unknown stay pending bank lines: the period's figures are then partial, never « nothing repaid »
+  const pendingDebits = data.repayments.pendingDebits;
+  const partial = pendingDebits ? <Badge tone="warning">{t.kpiMeta.pendingDebits(pendingDebits)}</Badge> : null;
+  const partialHelp = pendingDebits ? t.finances.pendingDebitsHelp : undefined;
+  const partialHref = pendingDebits ? "/transactions/imports#pending" : undefined;
+  const basisOf = (c: Data["commitments"][number]) =>
+    c.type === "installment"
+      ? null
+      : c.basis === "declared" && c.declared
+        ? c.after
+          ? t.finances.basis.declaredPlus(day(c.declared.date), c.after)
+          : t.finances.basis.declared(day(c.declared.date))
+        : c.basis === "movements"
+          ? t.finances.basis.movements
+          : c.incomplete?.firstDeclared
+            ? t.finances.basis.unknownBefore(day(c.incomplete.firstDeclared))
+            : c.incomplete
+              ? t.finances.basis.incomplete
+              : t.finances.basis.never;
   return (
     <>
       <PeriodBar frame={data.frame} hideCompare />
       <span className="ex-help" style={{ display: "block", marginBottom: 8 }}>
-        {t.finances.periodNote}
+        {t.finances.periodNote(data.asOf.today ? null : day(data.asOf.date))}
       </span>
       <div className="ov-kpis" style={{ marginBottom: 16 }}>
         {tile(t.finances.liquidity, <Amount value={data.liquidity.declared} t={figure} whole />, data.liquidity.undeclared ? <Badge tone="warning">{t.kpiMeta.undeclared(data.liquidity.undeclared)}</Badge> : data.liquidity.projected !== null ? <Fill text={t.kpiMeta.projected}><Amount value={data.liquidity.projected} t={figure} whole estimated /></Fill> : null, undefined, "/statistics/finances/accounts")}
@@ -57,8 +76,8 @@ export function FinancesView({ data, figure }: { data: Data; figure: Figure }) {
         {tile(t.finances.receivable, <Amount value={data.receivable} t={figure} whole direction="in" />, null, undefined, "/statistics/finances/commitments")}
         {tile(t.finances.netPosition, <Amount value={data.netPosition} t={figure} whole sign="always" />, null, t.finances.netPositionHelp)}
         {tile(t.finances.monthly, <Amount value={data.monthly} t={figure} whole />, data.effort !== null ? <Fill text={t.kpiMeta.ofIncome}><Percent ratio={data.effort} t={figure} /></Fill> : null, t.finances.effortHelp)}
-        {tile(t.finances.principal, <Amount value={data.principalRepaid} t={figure} whole />)}
-        {tile(t.finances.interest, <Amount value={data.interestPaid} t={figure} whole />)}
+        {tile(t.finances.principal, <Amount value={data.repayments.principal} t={figure} whole />, partial, partialHelp, partialHref)}
+        {tile(t.finances.interest, <Amount value={data.repayments.interest} t={figure} whole />, partial, partialHelp, partialHref)}
         {tile(t.finances.allocated, <Amount value={data.allocated} t={figure} whole />, null, undefined, "/statistics/budgets")}
       </div>
       <div className="ex-dash">
@@ -142,6 +161,11 @@ export function FinancesView({ data, figure }: { data: Data; figure: Figure }) {
                         {c.counterparty ? ` · ${c.counterparty}` : ""}
                         {c.end ? ` · ${t.finances.ends(day(c.end))}` : ""}
                       </span>
+                      {basisOf(c) ? (
+                        <span className="ex-subtle" style={{ fontSize: 12 }} data-testid={`debt-basis-${c.basis}`}>
+                          {basisOf(c)}
+                        </span>
+                      ) : null}
                     </span>
                     <span className="ex-stack" style={{ gap: 0, alignItems: "flex-end" }}>
                       <Amount value={c.outstanding} t={figure} whole direction={c.type === "receivable" ? "in" : undefined} />

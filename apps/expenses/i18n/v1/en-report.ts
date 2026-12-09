@@ -247,6 +247,8 @@ export const enReport = {
           return `${m.count} probable operation${s(m.count)} not confirmed (${money(m.amount)}).`;
         case "awaiting":
           return `${m.count} overdue planned operation${s(m.count)} not confirmed (${money(m.amount)}): exposure outside the projection.`;
+        case "loan-rate-unknown":
+          return `Rate of “${m.name}” unknown: interest and remaining principal not estimated.`;
         case "assumed-payment-day":
           return `Payment day of “${m.name}” assumed (anniversary date).`;
         case "irregular-income":

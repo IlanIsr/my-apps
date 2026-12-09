@@ -172,6 +172,36 @@ describe("commitments: completion and debt path", () => {
     expect(r.rows[2]!.loans).toBe(100000);
     expect(r.rows[3]!.loans).toBe(0);
   });
+
+  it("REAL-016 — a loan whose rate is unknown: the payments are still cash, but their principal part is unknown — never the whole payment", () => {
+    const pays = ["2026-12-10", "2027-01-10"].map((d) => flow({ kind: "loan", date: d, amount: -100000, commitmentId: "V", origin: "commitment", accounting: { income: 0, expense: 0 } }));
+    const r = project(
+      input({
+        flows: applyLoanInterest(pays, [{ id: "V", name: "Variable loan", type: "loan", endDate: null, monthly: 100000, outstanding: 900000, rateAt: () => null, interestOf: (o) => Math.round(o * 0.005) }]),
+        commitments: [
+          { id: "V", name: "Variable loan", type: "loan", endDate: null, monthly: 100000, outstanding: 900000, rateAt: () => null, interestOf: (o) => Math.round(o * 0.005) },
+          // a personal debt bears no interest: its payments are principal
+          { id: "D", name: "Friend", type: "debt", endDate: null, monthly: null, outstanding: 50000, rateAt: null },
+        ],
+      }),
+    );
+    // known until the first payment whose split cannot be estimated, unknown after — not 800 000 then 700 000
+    expect(r.debt.find((d) => d.id === "V")!.values).toEqual([900000, null, null, null]);
+    expect(r.debt.find((d) => d.id === "D")!.values).toEqual([50000, 50000, 50000, 50000]);
+    // the contractual cash payments do not depend on the estimate
+    expect(r.rows[1]!.loans + r.rows[2]!.loans).toBe(200000);
+    expect(r.missing).toContainEqual({ kind: "loan-rate-unknown", name: "Variable loan" });
+    expect(r.reliability).not.toBe("reliable");
+  });
+
+  it("REAL-016 — when the rate becomes known later, only the payments before it leave the principal unknown", () => {
+    const c = { id: "V", name: "Variable loan", type: "loan" as const, endDate: null, monthly: 100000, outstanding: 900000, rateAt: (d: string) => (d < "2027-01-01" ? null : 60000), interestOf: (o: number) => Math.round(o * 0.005) };
+    const pays = ["2026-12-10", "2027-01-10"].map((d) => flow({ kind: "loan", date: d, amount: -100000, commitmentId: "V", origin: "commitment", accounting: { income: 0, expense: 0 } }));
+    const split = applyLoanInterest(pays, [c]);
+    // unknown split: no interest is asserted; and nothing can be estimated on an unknown remaining principal afterwards
+    expect(split.map((f) => f.accounting?.expense)).toEqual([0, 0]);
+    expect(project(input({ flows: split, commitments: [c] })).debt[0]!.values).toEqual([900000, null, null, null]);
+  });
 });
 
 describe("D-022 clarifications", () => {

@@ -11,10 +11,10 @@
  */
 import "server-only";
 
-import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 
-import { accounts, commitmentBalances, commitmentRateTerms, commitments, referenceRates, transactionSettlements, transactions } from "@/db/fin";
+import { accounts, commitmentBalances, commitmentRateTerms, commitments, referenceRates, statementLines, transactionSettlements, transactions } from "@/db/fin";
 import { postingsOf } from "@/domain/accounting";
 import {
   type DeclaredOutstanding,
@@ -23,6 +23,7 @@ import {
   type RateTerms,
   type ReferenceRate,
   effectiveRate,
+  installmentEvidence,
   installmentSchedule,
   monthlyInterestEstimate,
   outstandingAt,
@@ -80,6 +81,36 @@ export interface CommitmentData {
   balances: (typeof commitmentBalances.$inferSelect)[];
   transactions: TransactionView[];
   movements: PrincipalMovement[];
+  /** Days of the bank debits of the loan's account still waiting for a decision (REAL-009): possibly its repayments. */
+  pendingDebits: IsoDate[];
+  /** Instalment numbers (k of n) of the statement lines reconciled with an instalment purchase (REAL-012). */
+  statementInstallments: { k: number | null; n: number | null }[];
+}
+
+/**
+ * Statement debits of an account that are still « later » — a card bill apart, which is never a loan repayment.
+ * A repayment whose principal / interest split is not known stays such a line (the model records no unsplit
+ * repayment): the loan's recorded history is partial while one exists.
+ */
+export async function pendingAccountDebits(db: Executor, ctx: Ctx, accountIds: readonly string[]): Promise<{ accountId: string; date: IsoDate }[]> {
+  if (!accountIds.length) return [];
+  const rows = await db
+    .select({ sourceKey: statementLines.sourceKey, date: statementLines.date })
+    .from(statementLines)
+    .where(
+      and(
+        eq(statementLines.ownerId, ctx.ownerId),
+        eq(statementLines.state, "applied"),
+        eq(statementLines.outcome, "later"),
+        lt(statementLines.amount, 0),
+        ne(statementLines.kind, "card_bill"),
+        inArray(
+          statementLines.sourceKey,
+          accountIds.map((a) => `acc:${a}`),
+        ),
+      ),
+    );
+  return rows.map((r) => ({ accountId: r.sourceKey.slice(4), date: r.date }));
 }
 
 async function loadAll(db: Executor, ctx: Ctx, only?: string): Promise<{ data: CommitmentData[]; refs: ReferenceRate[] }> {
@@ -100,6 +131,14 @@ async function loadAll(db: Executor, ctx: Ctx, only?: string): Promise<{ data: C
     txIds.map((r) => r.id),
   );
   const moves = movementsOf(views);
+  const debits = await pendingAccountDebits(db, ctx, [...new Set(rows.flatMap((c) => (c.type === "loan" && c.accountId ? [c.accountId] : [])))]);
+  const purchases = views.filter((v) => v.transaction.commitmentType === "installment" && v.transaction.kind === "expense").map((v) => v.transaction.id);
+  const named = purchases.length
+    ? await db
+        .select({ transactionId: statementLines.transactionId, k: statementLines.installmentK, n: statementLines.installmentN })
+        .from(statementLines)
+        .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), inArray(statementLines.transactionId, purchases), isNotNull(statementLines.installmentN)))
+    : [];
   return {
     refs: refs.map((r) => ({ reference: r.reference, effectiveDate: r.effectiveDate, rate: r.rate })),
     data: rows.map((c) => ({
@@ -110,6 +149,14 @@ async function loadAll(db: Executor, ctx: Ctx, only?: string): Promise<{ data: C
       balances: bals.filter((b) => b.commitmentId === c.id),
       transactions: views.filter((v) => v.transaction.commitmentId === c.id).sort((a, b) => compareDates(b.transaction.date, a.transaction.date)),
       movements: moves.get(c.id) ?? [],
+      pendingDebits:
+        c.type === "loan" && c.accountId
+          ? debits
+              .filter((x) => x.accountId === c.accountId && (!c.startDate || compareDates(x.date, c.startDate) >= 0))
+              .map((x) => x.date)
+              .sort(compareDates)
+          : [],
+      statementInstallments: named.filter((l) => views.some((v) => v.transaction.id === l.transactionId && v.transaction.commitmentId === c.id)).map((l) => ({ k: l.k, n: l.n })),
     })),
   };
 }
@@ -177,6 +224,10 @@ export interface CommitmentSummary {
   movements: { transactionId: string; date: IsoDate; kind: string; amount: number; principal: number | null }[];
   installments: ReturnType<typeof installmentSchedule> | null;
   purchase: { transactionId: string; date: IsoDate; amount: number; categoryId: string | null; feesTransactionId: string | null } | null;
+  /** An instalment purchase: the plan as the statements name it, when they do (REAL-012). */
+  installmentPlan: ReturnType<typeof installmentEvidence>;
+  /** A loan: bank debits of its account awaiting a decision — its repayment history is partial while there are some. */
+  pendingDebits: { count: number; accountId: string; from: IsoDate; to: IsoDate } | null;
 }
 
 function summarize(d: CommitmentData, refs: readonly ReferenceRate[], today: IsoDate): CommitmentSummary {
@@ -255,6 +306,8 @@ function summarize(d: CommitmentData, refs: readonly ReferenceRate[], today: Iso
           feesTransactionId: d.transactions.find((v) => v.transaction.id !== purchase.transaction.id && v.transaction.kind === "expense")?.transaction.id ?? null,
         }
       : null,
+    installmentPlan: purchase ? installmentEvidence(d.statementInstallments, purchase.settlements.length) : null,
+    pendingDebits: d.pendingDebits.length && c.accountId ? { count: d.pendingDebits.length, accountId: c.accountId, from: d.pendingDebits[0]!, to: d.pendingDebits.at(-1)! } : null,
   };
 }
 

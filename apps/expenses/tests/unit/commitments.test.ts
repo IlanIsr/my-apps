@@ -9,6 +9,7 @@ import {
   formatRate,
   installmentSchedule,
   monthlyInterestEstimate,
+  installmentEvidence,
   outstandingAt,
   parseRate,
   rateChangePreview,
@@ -83,6 +84,33 @@ describe("outstanding: declared at a date + principal movements after it", () =>
     expect(outstandingAt([], [], "2026-11-18")).toEqual({ amount: null, basis: "unknown", from: null, after: 0 });
   });
 
+  it("REAL-006 — before the first declaration, recorded repayments are not a ledger: the outstanding is unknown, never their negative sum", () => {
+    // a loan declared late: only some earlier repayments are recorded, and nothing says what was owed before
+    const late: DeclaredOutstanding[] = [{ id: "d1", date: "2031-06-08", amount: 4_100_000, supersededBy: null }];
+    const partial = [
+      { date: "2031-03-10", amount: -31_000 },
+      { date: "2031-04-10", amount: -31_400 },
+      { date: "2031-07-10", amount: -32_000 },
+    ];
+    expect(outstandingAt(late, partial, "2031-05-31")).toEqual({ amount: null, basis: "unknown", from: null, after: 0, incomplete: { firstDeclared: "2031-06-08" } });
+    // from the declaration on: the declared figure, minus only what was repaid after it
+    expect(outstandingAt(late, partial, "2031-06-30")).toMatchObject({ amount: 4_100_000, basis: "declared", after: 0 });
+    expect(outstandingAt(late, partial, "2031-07-31")).toMatchObject({ amount: 4_068_000, basis: "declared", after: 1 });
+  });
+
+  it("REAL-006 — a ledger that reproduces its first declaration is complete: earlier dates keep the sum of its movements", () => {
+    const declared: DeclaredOutstanding[] = [{ id: "d1", date: "2031-03-01", amount: 80_000, supersededBy: null }];
+    const whole = [
+      { date: "2031-01-05", amount: 100_000 },
+      { date: "2031-02-05", amount: -20_000 },
+    ];
+    expect(outstandingAt(declared, whole, "2031-01-31")).toEqual({ amount: 100_000, basis: "movements", from: null, after: 1 });
+  });
+
+  it("REAL-006 — repayments without any origin are an incomplete history: unknown, neither negative nor zero", () => {
+    expect(outstandingAt([], [{ date: "2031-03-10", amount: -31_000 }], "2031-05-31")).toEqual({ amount: null, basis: "unknown", from: null, after: 0, incomplete: { firstDeclared: null } });
+  });
+
   it("reconciliation: the gap between the institution's figure and the estimate; a gap needs a reason", () => {
     expect(reconcile(68714120, 68700000, "")).toEqual({ gap: -14120, needsReason: true, ok: false });
     expect(reconcile(68714120, 68700000, "intérêts courus")).toEqual({ gap: -14120, needsReason: true, ok: true });
@@ -115,5 +143,17 @@ describe("instalment schedule (P14): settlements of the purchase", () => {
       [4, "unknown"],
     ]);
     expect(s).toMatchObject({ count: 4, settled: 37500, outstanding: 112500 });
+  });
+});
+
+describe("REAL-012 — an instalment plan known only by its last documented instalments", () => {
+  it("the statements give the contractual count and which instalments they show; the others are not invented", () => {
+    // only instalment 12 of 12 appears in an imported statement
+    expect(installmentEvidence([{ k: 12, n: 12 }], 1)).toEqual({ planned: 12, documented: [12], partial: true });
+    // a plan whose every instalment is recorded is not partial, whatever the statements show of it
+    expect(installmentEvidence([{ k: 2, n: 3 }, { k: 3, n: 3 }], 3)).toEqual({ planned: 3, documented: [2, 3], partial: false });
+    // no statement line names an instalment: nothing is known beyond the recorded schedule
+    expect(installmentEvidence([{ k: null, n: null }], 4)).toBeNull();
+    expect(installmentEvidence([], 4)).toBeNull();
   });
 });

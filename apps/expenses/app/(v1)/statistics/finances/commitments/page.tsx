@@ -65,7 +65,7 @@ export default async function CommitmentsPage({ searchParams }: { searchParams: 
                   </>
                 ) : null}
                 {" · "}
-                {k.rateIs(l.rate?.rate == null ? k.unknownRate : formatRate(l.rate.rate, s.locale))}
+                {k.rateIs(l.rate?.rate == null ? null : formatRate(l.rate.rate, s.locale))}
                 {l.expectedEndDate ? ` · ${k.until(day(l.expectedEndDate, true))}` : ""}
               </span>
             </span>
@@ -118,7 +118,10 @@ export default async function CommitmentsPage({ searchParams }: { searchParams: 
             <span className="ov-li__main">
               <span className="ov-li__t">{planName(p.name)}</span>
               <span className="ex-subtle" style={{ fontSize: 12 }}>
-                <Amount value={p.purchase?.amount ?? null} t={fig} /> {k.installmentLine(p.installments?.count ?? 0, p.installments?.lines.filter((x) => x.state === "settled").length ?? 0)}
+                <Amount value={p.purchase?.amount ?? null} t={fig} />{" "}
+                {p.installmentPlan?.partial
+                  ? k.installmentPartial(p.installmentPlan.planned, p.installments?.count ?? 0)
+                  : k.installmentLine(p.installments?.count ?? 0, p.installments?.lines.filter((x) => x.state === "settled").length ?? 0)}
               </span>
             </span>
             <span style={{ textAlign: "end" }}>

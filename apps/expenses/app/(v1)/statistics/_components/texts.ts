@@ -78,6 +78,7 @@ export interface StatsTexts {
     repaid: (x: string) => string;
     ofIncome: (pct: string) => string;
     unknownDebt: (n: number) => string;
+    pendingDebits: (n: number) => string;
   };
   quality: Record<"final" | "provisional" | "incomplete" | "unverified" | "estimated" | "declared" | "unknown", string>;
   alerts: {
@@ -263,7 +264,11 @@ export interface StatsTexts {
     savingsHistory: string;
     reliability: Record<"complete" | "partial" | "unreliable", string>;
     types: Record<string, string>;
-    periodNote: string;
+    /** `asOf`: the past period's last day; null = today (REAL-008). */
+    periodNote: (asOf: string | null) => string;
+    pendingDebitsHelp: string;
+    /** Where an outstanding amount comes from (REAL-006 / REAL-008). */
+    basis: { declared: (d: string) => string; declaredPlus: (d: string, n: number) => string; movements: string; unknownBefore: (d: string) => string; incomplete: string; never: string };
   };
   analysis: {
     title: string;
@@ -405,6 +410,7 @@ export interface StatsTexts {
       probable: (n: number) => string;
       awaiting: (n: number) => string;
       "assumed-payment-day": (name: string) => string;
+      "loan-rate-unknown": (name: string) => string;
       "irregular-income": string;
     };
     assumptions: {

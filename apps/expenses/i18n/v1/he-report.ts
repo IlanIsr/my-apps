@@ -245,6 +245,8 @@ export const heReport = {
           return `${m.count === 1 ? "פעולה סבירה אחת" : `${m.count} פעולות סבירות`} שלא אושרו (${money(m.amount)}).`;
         case "awaiting":
           return `${m.count === 1 ? "פעולה מתוכננת אחת" : `${m.count} פעולות מתוכננות`} באיחור שלא אושרו (${money(m.amount)}): חשיפה מחוץ לתחזית.`;
+        case "loan-rate-unknown":
+          return `הריבית של „${m.name}” אינה ידועה: הריבית ויתרת הקרן לא נאמדו.`;
         case "assumed-payment-day":
           return `יום התשלום של „${m.name}” הונח (תאריך יום השנה).`;
         case "irregular-income":

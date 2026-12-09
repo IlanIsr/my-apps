@@ -247,6 +247,8 @@ export const frReport = {
           return `${m.count} opération${s(m.count)} probable${s(m.count)} non confirmée${s(m.count)} (${money(m.amount)}).`;
         case "awaiting":
           return `${m.count} opération${s(m.count)} prévue${s(m.count)} en retard non confirmée${s(m.count)} (${money(m.amount)}) : exposition hors projection.`;
+        case "loan-rate-unknown":
+          return `Taux de « ${m.name} » inconnu : intérêts et capital restant dû non estimés.`;
         case "assumed-payment-day":
           return `Jour de paiement de « ${m.name} » supposé (date anniversaire).`;
         case "irregular-income":

@@ -476,8 +476,8 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                           ? p.missing["estimated-amounts"](m.count)
                           : m.kind === "undated" || m.kind === "probable" || m.kind === "awaiting"
                             ? p.missing[m.kind](m.count)
-                            : m.kind === "assumed-payment-day"
-                              ? p.missing["assumed-payment-day"](m.name)
+                            : m.kind === "assumed-payment-day" || m.kind === "loan-rate-unknown"
+                              ? p.missing[m.kind](m.name)
                               : p.missing["irregular-income"]}
                 </li>
               ))}

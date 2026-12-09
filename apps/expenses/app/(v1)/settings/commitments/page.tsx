@@ -200,7 +200,7 @@ export default async function CommitmentsSettingsPage({ searchParams }: { search
                     <b style={{ fontWeight: 500 }}>{commitmentLabel(p.name, s.locale)}</b>
                     <div className="st-meta">{day(p.purchase?.date ?? null)}</div>
                   </td>
-                  <td>{p.installments?.count ?? "—"}</td>
+                  <td>{p.installmentPlan?.partial ? f.commitments.installmentPartial(p.installmentPlan.planned, p.installments?.count ?? 0) : (p.installments?.count ?? "—")}</td>
                   <td className="ex-num">
                     <Amount value={p.purchase?.amount ?? null} t={fig} />
                   </td>

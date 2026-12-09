@@ -8,7 +8,9 @@
  *   fetched. An unknown rate is null, never 0.
  * - No amortisation engine (V1): the outstanding of reference is what the
  *   institution or the person declares; the estimate is the latest active
- *   declaration plus the principal movements recorded after it. A
+ *   declaration plus the principal movements recorded after it. Before the
+ *   first declaration the movements count only when they reproduce it —
+ *   otherwise the history is incomplete and the outstanding is unknown. A
  *   reconciliation stores the declared figure and its gap with the estimate
  *   (with a reason); it never invents a repayment or an expense.
  */
@@ -125,6 +127,11 @@ export interface Outstanding {
   from: { date: IsoDate; amount: number } | null;
   /** Movements counted after the declaration (or all of them). */
   after: number;
+  /**
+   * Unknown because the recorded history does not reach back to the date: it starts with a declaration made later
+   * (`firstDeclared`), or holds repayments with nothing they repay (null).
+   */
+  incomplete?: { firstDeclared: IsoDate | null };
 }
 
 export function outstandingAt(declared: readonly DeclaredOutstanding[], moves: readonly PrincipalMovement[], date: IsoDate): Outstanding {
@@ -143,7 +150,21 @@ export function outstandingAt(declared: readonly DeclaredOutstanding[], moves: r
   }
   if (base) return { amount: sum.add(base.amount).value(), basis: "declared", from: { date: base.date, amount: base.amount }, after };
   if (after === 0) return { amount: null, basis: "unknown", from: null, after: 0 };
+  // No declaration applies yet. The movements alone say what is owed only when they are the whole story: recorded
+  // repayments of a loan declared later are not a ledger, and their sum is not a balance (never a negative one).
+  const first = firstDeclaration(declared);
+  if (first) {
+    const until = new MoneySum();
+    for (const m of moves) if (compareDates(m.date, first.date) <= 0) until.add(m.amount);
+    if (until.value() !== first.amount) return { amount: null, basis: "unknown", from: null, after: 0, incomplete: { firstDeclared: first.date } };
+  } else if (sum.value() < 0) return { amount: null, basis: "unknown", from: null, after: 0, incomplete: { firstDeclared: null } };
   return { amount: sum.value(), basis: "movements", from: null, after };
+}
+
+function firstDeclaration(declared: readonly DeclaredOutstanding[]): DeclaredOutstanding | null {
+  let first: DeclaredOutstanding | null = null;
+  for (const d of declared) if (!d.supersededBy && (!first || compareDates(d.date, first.date) < 0)) first = d;
+  return first;
 }
 
 /** Institution's (or person's) figure vs the estimate: the gap is kept, and explained when there is one. */
@@ -178,6 +199,18 @@ export function installmentSchedule(settlements: readonly ScheduleSettlement[], 
     return { index: i + 1, id: s.id, date: s.date, amount: s.amount, state };
   });
   return { lines, count: lines.length, settled: settled.value(), outstanding: outstanding.value() };
+}
+
+/**
+ * What the imported statements say of an instalment plan (REAL-012): its contractual number of instalments and the
+ * ones they show. `partial`: the recorded schedule is shorter than the plan — the missing instalments predate the
+ * statements; they are neither invented nor counted as verified.
+ */
+export function installmentEvidence(lines: readonly { k: number | null; n: number | null }[], recorded: number): { planned: number; documented: number[]; partial: boolean } | null {
+  const named = lines.filter((l): l is { k: number; n: number } => l.k !== null && l.n !== null && l.n >= l.k && l.k >= 1);
+  if (!named.length) return null;
+  const planned = Math.max(...named.map((l) => l.n));
+  return { planned, documented: [...new Set(named.map((l) => l.k))].sort((a, b) => a - b), partial: recorded < planned };
 }
 
 /** The labels an instalment purchase was named with when created without a name (any language of the app). */

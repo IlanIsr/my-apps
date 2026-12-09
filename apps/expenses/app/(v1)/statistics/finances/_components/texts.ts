@@ -106,7 +106,8 @@ export interface FinanceTexts {
     loans: string;
     loansCount: (n: number) => string;
     perMonth: string;
-    rateIs: (rate: string) => string;
+    /** null = the rate is not known (one wording, never « rate » + « unknown rate »). */
+    rateIs: (rate: string | null) => string;
     until: (date: string) => string;
     estimatedOutstanding: string;
     debts: string;
@@ -121,6 +122,8 @@ export interface FinanceTexts {
     installments: string;
     installmentsCount: (n: number) => string;
     installmentLine: (n: number, settled: number) => string;
+    /** REAL-012: the plan has `planned` instalments, only `recorded` of them are documented. */
+    installmentPartial: (planned: number, recorded: number) => string;
     remaining: string;
     empty: string;
     unknownRate: string;
@@ -140,6 +143,12 @@ export interface FinanceTexts {
     repaymentsCount: (n: number) => string;
     repCols: { date: string; total: string; principal: string; interest: string; fees: string };
     totalTracked: string;
+    /** REAL-009 / REAL-014: bank debits of the loan's account await a decision — the history and its totals are partial. */
+    totalPartial: string;
+    partial: string;
+    pendingTitle: string;
+    pendingNote: (n: number, from: string, to: string) => string;
+    pendingLink: string;
     repFoot: string;
     noRepayment: string;
     statements: string;
@@ -190,6 +199,8 @@ export interface FinanceTexts {
     kpis: { counted: string; settled: string; settledMeta: (k: number, n: number) => string; remaining: string; remainingMeta: (n: number) => string; fees: string; feesNone: string; feesMeta: string };
     schedule: string;
     scheduleCount: (k: number, n: number) => string;
+    partialTitle: (planned: number, recorded: number) => string;
+    partialNote: (documented: string, planned: number) => string;
     cols: { n: string; due: string; amount: string; state: string };
     states: Record<"settled" | "due" | "future" | "unknown", string>;
     markDebited: string;

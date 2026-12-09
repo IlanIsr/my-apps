@@ -80,7 +80,23 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
           />
         </div>
         <div className="cm-grid">
-          <Section id="fin:ln-rep" title={L.repayments} iconNode={<List className="ex-ic ex-ic--sm" aria-hidden />} summary={L.repaymentsCount(c.repayments.length)} flush className="cm-span2">
+          <Section id="fin:ln-rep" title={L.repayments} iconNode={<List className="ex-ic ex-ic--sm" aria-hidden />} summary={`${L.repaymentsCount(c.repayments.length)}${c.pendingDebits ? ` · ${L.partial}` : ""}`} flush className="cm-span2">
+            {c.pendingDebits ? (
+              <div style={{ padding: "12px 16px 0" }}>
+                <Alert
+                  severity="warning"
+                  title={L.pendingTitle}
+                  data-testid="loan-history-partial"
+                  actions={
+                    <Link className="ex-btn ex-btn--sm" href={`/transactions/imports?source=${encodeURIComponent(`acc:${c.pendingDebits.accountId}`)}&from=${c.pendingDebits.from}&to=${c.pendingDebits.to}&sign=debit#pending`}>
+                      {L.pendingLink}
+                    </Link>
+                  }
+                >
+                  {L.pendingNote(c.pendingDebits.count, day(c.pendingDebits.from, true), day(c.pendingDebits.to, true))}
+                </Alert>
+              </div>
+            ) : null}
             {c.repayments.length === 0 ? (
               <div className="ex-subtle" style={{ padding: 16 }}>
                 {L.noRepayment}
@@ -108,7 +124,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
                       </tr>
                     ))}
                     <tr className="cm-tfoot">
-                      <td>{L.totalTracked}</td>
+                      <td>{c.pendingDebits ? L.totalPartial : L.totalTracked}</td>
                       <td className="ex-num"><Amount value={tot("total")} t={fig} /></td>
                       <td className="ex-num"><Amount value={tot("principal")} t={fig} /></td>
                       <td className="ex-num"><Amount value={tot("interest")} t={fig} /></td>
@@ -303,12 +319,23 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
   // QA11-08: a name the system generated is shown in the screen's language
   const planName = commitmentDisplayName(c.name, all.quickAdd.kinds.installment.label, (iso) => day(iso, true)).text;
   const settled = sc?.lines.filter((l) => l.state === "settled").length ?? 0;
+  // REAL-012: a plan the statements name longer than what is recorded keeps its own numbering (« 12/12 », never « 1/1 »)
+  const plan = c.installmentPlan;
+  const numberOf = (index: number) => (plan?.partial && sc && plan.documented.length === sc.count ? `${plan.documented[index - 1]}/${plan.planned}` : `${index}/${sc?.count ?? 0}`);
   return (
     <div className="ex-page">
       <PageHead back={back} crumbs={crumbs} title={planName} icon={Split} sub={c.purchase ? day(c.purchase.date, true) : undefined} />
       <Alert severity="info" title={I.rule}>
         {I.ruleText}
       </Alert>
+      {plan?.partial ? (
+        <>
+          <div style={{ height: 12 }} />
+          <Alert severity="warning" title={I.partialTitle(plan.planned, sc?.count ?? 0)} data-testid="installment-partial">
+            {I.partialNote(plan.documented.join(", "), plan.planned)}
+          </Alert>
+        </>
+      ) : null}
       <div style={{ height: 12 }} />
       <div className="cm-kpis">
         <Kpi label={I.kpis.counted} value={<Amount value={c.purchase?.amount ?? null} t={fig} />} meta={c.purchase ? day(c.purchase.date, true) : undefined} />
@@ -331,9 +358,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
             <tbody>
               {sc?.lines.map((l) => (
                 <tr key={l.id}>
-                  <td>
-                    {l.index}/{sc.count}
-                  </td>
+                  <td>{numberOf(l.index)}</td>
                   <td>{l.date ? day(l.date, true) : "—"}</td>
                   <td className="ex-num">
                     <Amount value={l.amount} t={fig} />

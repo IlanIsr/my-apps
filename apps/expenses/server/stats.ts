@@ -31,7 +31,7 @@ import type { FreshnessStatus } from "@/domain/balances";
 
 import { accountBalances } from "./balances";
 import { loadBudgets } from "./budgets";
-import { listCommitments } from "./commitments";
+import { listCommitments, pendingAccountDebits } from "./commitments";
 import type { Ctx, Executor } from "./core";
 import { envelopeMonthView, savingsEntries, staleClosedMonths } from "./envelopes";
 import { coverageInputs, pendingLines, pendingLinesBetween } from "./imports";
@@ -214,6 +214,8 @@ async function commitmentFigures(db: Executor, ctx: Ctx, frame: Frame) {
     monthly: owed.some((c) => c.monthlyPayment !== null) ? owed.reduce((s, c) => s + (c.monthlyPayment ?? 0), 0) : owed.length ? null : 0,
     principalRepaid: pos.reduce((s, v) => s + (v.transaction.principal ?? 0), 0),
     interestPaid: pos.reduce((s, v) => s + (v.transaction.interest ?? 0) + (v.transaction.fees ?? 0), 0),
+    repaymentsRecorded: pos.length,
+    asOf,
   };
 }
 
@@ -529,6 +531,9 @@ export async function financesView(db: Executor, ctx: Ctx, query: StatsQuery, to
   const frame = await statsFrame(db, ctx, query, today);
   const asOf = frame.period.complete ? frame.period.through : today;
   const [balances, commitments, entries] = await Promise.all([accountBalances(db, ctx, asOf), commitmentFigures(db, ctx, frame), savingsEntries(db, ctx)]);
+  // bank debits of the loans' accounts still awaiting a decision in the period: their split is not in the figures below
+  const loanAccounts = [...new Set(commitments.owed.flatMap((c) => (c.type === "loan" && c.accountId ? [c.accountId] : [])))];
+  const pendingDebits = (await pendingAccountDebits(db, ctx, loanAccounts)).filter((d) => compareDates(d.date, frame.period.from) >= 0 && compareDates(d.date, frame.period.through) <= 0).length;
   // a past period keeps the accounts that existed then, archived since or not (D-025)
   const live = balances.filter((b) => (frame.period.complete ? objectActiveIn(b.archivedAt, monthOf(asOf)) : !b.archived));
   const liquidity = declaredSum(live.filter((b) => b.liquid), asOf);
@@ -545,12 +550,14 @@ export async function financesView(db: Executor, ctx: Ctx, query: StatsQuery, to
     monthly: commitments.monthly,
     effort: debtServiceRatio(commitments.monthly, income),
     regularIncome: income,
-    principalRepaid: commitments.principalRepaid,
-    interestPaid: commitments.interestPaid,
+    /** The day the balances and outstanding amounts describe (REAL-008): the period's last day when it is over, else today. */
+    asOf: { date: asOf, today: !frame.period.complete },
+    /** Repayments of the period: what is recorded, and the bank debits whose nature (and split) is still unknown (REAL-009). */
+    repayments: { principal: commitments.principalRepaid, interest: commitments.interestPaid, recorded: commitments.repaymentsRecorded, pendingDebits },
     allocated: entries.length ? allocatedSavings(entries, monthOf(today)) : null,
     savingsHistory: Array.from({ length: 12 }, (_, i) => shiftMonth(monthOf(today), i - 11)).map((m) => ({ month: m, allocated: allocatedSavings(entries, m) })),
     accounts: live.map((b) => ({ id: b.accountId, name: b.name, type: b.type, liquid: b.liquid, declared: b.declared ? { amount: b.declared.amount, date: b.declared.date } : null, estimated: b.estimate.estimated, reliability: b.estimate.reliability, freshness: b.estimate.freshness, projected: b.projection.projected })),
-    commitments: [...commitments.owed, ...commitments.lent].map((c) => ({ id: c.id, type: c.type, name: c.name, counterparty: c.counterparty, outstanding: c.outstanding.amount, basis: c.outstanding.basis, monthly: c.monthlyPayment, end: c.expectedEndDate })),
+    commitments: [...commitments.owed, ...commitments.lent].map((c) => ({ id: c.id, type: c.type, name: c.name, counterparty: c.counterparty, outstanding: c.outstanding.amount, basis: c.outstanding.basis, declared: c.outstanding.from, after: c.outstanding.after, incomplete: c.outstanding.incomplete ?? null, monthly: c.monthlyPayment, end: c.expectedEndDate })),
   };
 }
 

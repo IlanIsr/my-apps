@@ -174,6 +174,8 @@ export type MissingInput =
   | { kind: "probable"; count: number; amount: Agorot }
   | { kind: "awaiting"; count: number; amount: Agorot }
   | { kind: "assumed-payment-day"; name: string }
+  /** A loan paid in the horizon whose rate is not known on a payment date: neither its interest nor its principal part can be estimated. */
+  | { kind: "loan-rate-unknown"; name: string }
   | { kind: "irregular-income" };
 
 export interface ProjectionResult {
@@ -358,6 +360,27 @@ function run(input: ProjectionInput, scenario: Scenario) {
   return { rows, startAmount, firstNegative, flows, varPct, incPct };
 }
 
+/**
+ * The interest part of one projected payment: estimated on the remaining principal at the rate of its date. A loan
+ * whose rate is not known that day has an unknown split (null) — never « no interest », which would turn the whole
+ * payment into principal. A personal debt bears no interest.
+ */
+function interestPart(c: CommitmentInfo, outstanding: Agorot, date: IsoDate): Agorot | null {
+  if (c.type !== "loan") return 0;
+  const rate = c.rateAt ? c.rateAt(date) : null;
+  if (rate === null || !c.interestOf) return null;
+  return c.interestOf(outstanding, rate);
+}
+
+/** The remaining principal after a payment (null = unknown from here on). */
+function afterPayment(c: CommitmentInfo, outstanding: Agorot | null, f: Flow): Agorot | null {
+  if (outstanding === null) return null;
+  const interest = interestPart(c, outstanding, f.date);
+  return interest === null ? null : Math.max(0, outstanding - Math.max(0, -f.amount - interest));
+}
+
+const repays = (f: Flow) => (f.kind === "loan" || f.kind === "debt") && f.amount < 0;
+
 /** Outstanding principal at each row's end: repayments reduce it by their principal part (payment − estimated interest). */
 function debtPath(input: ProjectionInput, rows: MonthRow[], flows: Flow[]) {
   return input.commitments
@@ -365,16 +388,16 @@ function debtPath(input: ProjectionInput, rows: MonthRow[], flows: Flow[]) {
     .map((c) => {
       let o = c.outstanding;
       const values = rows.map((r) => {
-        if (o === null) return null;
-        for (const f of flows.filter((x) => x.commitmentId === c.id && compareDates(x.date, r.from) >= 0 && compareDates(x.date, r.to) <= 0)) {
-          const rate = c.rateAt ? c.rateAt(f.date) : null;
-          const interest = c.interestOf && rate !== null ? (c.interestOf(o, rate) ?? 0) : 0;
-          o = Math.max(0, o - Math.max(0, -f.amount - interest));
-        }
+        for (const f of flows.filter((x) => x.commitmentId === c.id && repays(x) && compareDates(x.date, r.from) >= 0 && compareDates(x.date, r.to) <= 0)) o = afterPayment(c, o, f);
         return o;
       });
       return { id: c.id, name: c.name, values };
     });
+}
+
+/** Loans paid in the horizon on a date when their rate is unknown. */
+function unknownRates(input: ProjectionInput, flows: Flow[]) {
+  return input.commitments.filter((c) => c.type === "loan" && flows.some((f) => f.commitmentId === c.id && repays(f) && (c.rateAt ? c.rateAt(f.date) : null) === null));
 }
 
 export function project(input: ProjectionInput, scenario: Scenario = input.settings.scenario): ProjectionResult {
@@ -395,6 +418,8 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
   if (input.probable.count) missing.push({ kind: "probable", ...input.probable });
   if (input.awaiting?.count) missing.push({ kind: "awaiting", count: input.awaiting.count, amount: input.awaiting.amount });
   for (const c of input.assumedPaymentDays ?? []) missing.push({ kind: "assumed-payment-day", name: c.name });
+  const noRate = unknownRates(input, main.flows);
+  for (const c of noRate) missing.push({ kind: "loan-rate-unknown", name: c.name });
   missing.push({ kind: "irregular-income" });
 
   const old = input.start.some((a) => a.freshness.status === "old");
@@ -408,6 +433,7 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
           estimated ||
           input.awaiting?.count ||
           input.assumedPaymentDays?.length ||
+          noRate.length ||
           input.undated.count ||
           input.probable.count
         ? "reduced"
@@ -446,7 +472,8 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
  * Loan / debt interest of projected payments (D-022): each payment's interest
  * is estimated on the **projected remaining principal** at that payment
  * (outstanding − principal parts of the earlier projected payments), at the
- * rate in force on its date; its principal part = payment − interest. Sets
+ * rate in force on its date; its principal part = payment − interest. A loan
+ * whose rate is unknown that day has no estimated split (REAL-016). Sets
  * the flows' accounting expense (interest) for planned payments; recorded
  * repayments keep their recorded split. Not an amortization engine: no
  * schedule is invented, only the payments already projected are split.
@@ -462,10 +489,10 @@ export function applyLoanInterest(flows: readonly Flow[], commitments: readonly 
       continue;
     }
     const o = outstanding.get(c.id) ?? null;
-    const rate = c.rateAt ? c.rateAt(f.date) : null;
-    const interest = o !== null && c.interestOf && rate !== null ? (c.interestOf(o, rate) ?? 0) : 0;
-    if (o !== null) outstanding.set(c.id, Math.max(0, o - Math.max(0, -f.amount - interest)));
-    byId.set(f.id, f.origin === "settlement" ? f : { ...f, accounting: { income: 0, expense: interest } });
+    // an unknown split asserts no interest expense (the gap is listed: `loan-rate-unknown`), and leaves the principal unknown
+    const interest = o === null ? null : interestPart(c, o, f.date);
+    outstanding.set(c.id, afterPayment(c, o, f));
+    byId.set(f.id, f.origin === "settlement" ? f : { ...f, accounting: { income: 0, expense: interest ?? 0 } });
   }
   return flows.map((f) => byId.get(f.id)!);
 }
