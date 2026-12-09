@@ -193,9 +193,12 @@ test.describe("statement requirements", () => {
   test("the start of a card's requirement is moved explicitly; earlier months stay not applicable", async ({ page }) => {
     const { cardId } = await seed();
     await page.goto("/transactions/imports");
+    // the date is typed once the page is interactive: typed into the server-rendered field, it would be reset by hydration
+    await page.waitForLoadState("networkidle");
     const row = page.getByTestId("requirement").filter({ hasText: "P7 Visa" });
     await expect(row).toContainText("exigé depuis le");
     await row.getByLabel(/Date · P7 Visa/).fill("2026-10-01");
+    await expect(row.getByLabel(/Date · P7 Visa/)).toHaveValue("2026-10-01");
     await row.getByRole("button", { name: "Exiger à partir du" }).click();
     await expect(row).toContainText("2026");
     await expect

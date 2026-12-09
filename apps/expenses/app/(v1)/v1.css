@@ -370,7 +370,8 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
   .ex-app .sh-item { grid-template-columns: minmax(0, 1fr) 72px 40px; grid-template-areas: "main qty del" "price price price"; }
   .ex-app .sh-item__price:empty { display: none; }
   .ex-app .sh-head { flex-wrap: wrap; row-gap: 8px; }
-  .ex-app .sh-head__tools { flex-basis: 100%; margin-inline-start: 0; }
+  /* (two classes: the section-tools rule further down sizes tools to their content; on a phone these take the whole line) */
+  .ex-app .sh-head .sh-head__tools { flex: 1 1 100%; margin-inline-start: 0; }
   .ex-app .sh-head__tools > .segmented { display: flex; width: 100%; }
   .ex-app .sh-head__tools > .segmented > * { flex: 1 1 auto; min-width: 0; }
 }
@@ -380,7 +381,10 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app .cm-sect__toggle { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); height: auto; min-height: 28px; margin: -4px; padding: 4px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .ex-app .cm-sect__toggle:hover { background: var(--surface-hover); }
 .ex-app .cm-sect__toggle:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 1px; }
-.ex-app .cm-sect__toggle .ex-card__title { flex: 0 1 auto; min-width: 0; }
+/* a long title wraps inside its head, as it did before the head became a button (a button's label does not wrap by default) */
+.ex-app .cm-sect__toggle { white-space: normal; max-width: 100%; }
+.ex-app .cm-sect__toggle .ex-card__title { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: var(--space-2); }
+.ex-app .cm-sect__toggle .ex-card__title > .ex-ic { flex: none; }
 .ex-app .cm-sect__toggle .ov-sum { flex: 1 1 0; min-width: 0; margin-inline-start: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ex-app .cm-sect__count { flex: none; padding: 0 8px; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-muted); font-size: 12px; line-height: 20px; font-weight: 500; }
 .ex-app .cm-sect--closed > .ex-card__head { border-bottom: 0; }
@@ -484,3 +488,9 @@ html[data-nav-pending] .ov-main { cursor: progress; }
 .ex-app .cm-flush > :is(p, .ex-note):not(.ex-listcount) { margin: 0; padding: var(--space-3) var(--space-4); }
 .ex-app .cm-flush .ex-table :is(th, td):first-child { padding-inline-start: var(--space-4); }
 .ex-app .cm-flush .ex-table :is(th, td):last-child { padding-inline-end: var(--space-4); }
+
+/*
+ * An amount shown as words (« unknown », « no allocation recorded ») is a sentence, not a number: it may wrap inside
+ * its tile on a narrow screen instead of widening the page (found by the geometry journey after REAL-010 / REAL-021).
+ */
+.ex-app .ex-amt--unknown { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }

@@ -588,6 +588,20 @@ Phase 12 is **not** formally approved: the user accepted the Phase 12.5 and 12.6
 - **Fixture incident — remaining exposure.** Rewriting the branch history does not guarantee removal: GitHub still serves the unreachable commits to anyone who knows their identifier until GitHub Support purges them, and a copy made elsewhere during the exposure window can neither be detected nor erased. The exact support request (repository, orphaned commit identifiers, type of data, no value) is prepared in the protected folder for the owner to send. Then authorised and done, each identity checked first: the cancelled deployment records the monorepo's other projects held for those commits (no source, only commit metadata) are deleted, no live deployment, alias or configuration affected; in the local repository, only the reflog lines pointing at those commits, the stale `ORIG_HEAD` and the objects used by nothing else were removed — no general reflog expiry, no `gc` or `prune`, every worktree and its uncommitted work intact, integrity check clean. The commit mapping needed by GitHub Support is kept privately; the owner sends the request.
 - Production, `main`, preprod and the accepted synthetic data are unchanged; Phase 13 is not started.
 
+### D-043 Phase 12.7 correction campaign: rules made explicit; proposals left to the user (2026-12-09)
+
+The user's first acceptance campaign on the real data left 47 findings (matrix: `ACCEPTANCE-12.7.md`). No accounting decision changed; these rules were made explicit by the corrections:
+
+- **Unknown is never zero.** An outstanding asked for a day before the loan's first declaration is unknown unless the recorded movements reproduce that declaration; an unknown rate leaves interest and remaining principal unknown; an allocation never set, or savings never allocated, has its own wording.
+- **A repayment needs its split.** Principal + interest + fees = payment stays a database rule. A debit whose split is unknown stays a pending statement line; screens say « partial » and lead to it. The smallest model change for it is a proposal (P-2), not a decision.
+- **Coverage.** An imported statement never makes earlier days « required » (D-018 / D-021 kept); the closing's coverage step no longer reads « nothing to do » under unknown coverage.
+- **A card debit's unexplained part is described, never absorbed.** It is read against the card's own statement — lines of that debit day still waiting, and what the statement does not list. No operation is created for it; card cash withdrawals and other issuers stay in the backlog.
+- **Projection.** « Upcoming » is the projection's own flows; debits of card purchases absent from their card's statement are flagged apart. The methodology is unchanged.
+- **Merging merchants** also re-points the import rules and recurring rules that named the merged one. Never automatic.
+- **Presentation rules have one place:** `Section` (whole head toggles), `.cm-flush` (inner spacing of edge-to-edge sections), `--toolbar-h` (one control height per toolbar), `MonthNav`, `useAppRouter` (pending feedback), `operationHref`, `merchantStoreLabel`, and « the box follows the interface, the text keeps its direction » for mixed scripts.
+- **The real-data branch is read, not operated.** Run locally on it, the previous application's pages are redirected (their first visit writes defaults into the source tables), and interaction checks are done on the synthetic environment: a selector or a section toggle writes a preference.
+- **Left to the user (nothing applied):** P-1 … P-7 — the documented reference rate, the pending-line → loan link, the payment means of the estimated financing adjustment, the past statement requirement, card purchases absent from their statement, the private issuer-category map and the operations it misfiled, and the clean-up of two non-financial traces of the local runs.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |
