@@ -369,7 +369,7 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 ## Open items for the user
 
 - Phase 12.7: manual acceptance of the real data on the local application (`node scripts/legacy-migration/dev-real.mjs`), November first, then the December projections; review of the final decision register.
-- To send: the GitHub Support request for the purge of the unreachable commits (prepared in the protected folder).
+- To send (the owner does it): the GitHub Support request for the purge of the unreachable commits (prepared in the protected folder). The Vercel records and the local Git objects of those commits are removed (D-042).
 - Later, with the checkpoint: the branch kept from the rollback rehearsal (parent of the checkpoint, cannot be deleted before it — D-042).
 - No financial data change on `v1-real` during the acceptance without the user's approval; the financed purchase's representation is provisional (projections only).
 - Pending items to qualify in V1 at the user's pace (credits, transfers, cheques, card cash withdrawals, other issuers, loan instalments without their split) — none blocks.
