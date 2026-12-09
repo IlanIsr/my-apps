@@ -2,7 +2,7 @@
 
 This repository is **public**. This file holds procedures, safeguards and pass / fail results only — never a profile of the real dataset (no counts by month, merchant, category or method, no amounts, no owner id). Detailed inventories and reconciliation reports with real figures live in the protected folder `~/expenses-backups/` (D-008), outside Git.
 
-Status (2026-12-09): **12.1 – 12.3 are done; the 12.4 mapping was revised with the user's decisions and the scope widened to two annual statements (D-040). Consolidated simulation: 61 / 61 checks, deterministic.** Nothing has been written to `v1-real`: the reconstruction and the annual imports are applied only after the user approves the consolidated result. Every earlier simulation is preserved in the protected folder.
+Status (2026-12-09): **12.1 – 12.6 are done.** The approved sequence — the one-time reconstruction, then the statements through the standard V1 import — was applied to the dedicated real-data branch `v1-real` (D-041): 63 / 63 checks during the application, the persisted state identical to the approved result recomputed in memory, and 24 / 24 checks of the independent read-only verification. Phase 12.7 is the user's manual acceptance on the local application; production, `main` and preprod are untouched, no month is closed, Phase 13 is not started. Every earlier simulation is preserved in the protected folder.
 
 This is a one-time migration (D-036): the rehearsals and the preproduction reconstruction only validate the single production migration. The tooling is `scripts/legacy-migration/` — temporary, outside the application's runtime, deleted after the validated cutover. No migration framework, no synchronisation, no interface.
 
@@ -138,19 +138,28 @@ After the reconstruction, each annual statement goes through the application's i
 
 Coverage: each import declares the period its own statement prints, per account and per card; nothing for cash or Cibus; the current month is not complete; no month is closed.
 
-## 5. Reconstruction tooling (12.5) — written, run as a dry run only
+## 5. Reconstruction tooling (12.5) — applied to `v1-real` on 2026-12-09
 
 Part of the temporary `scripts/legacy-migration/` (no framework, no interface, removed after the cutover):
 
 - `reconstruct.ts` — the reconstruction itself, in dependency order, through the application's services (validation, triggers, audit origin `restore`; statement imports keep origin `import`). Three narrow direct writes only, all audited: the legacy import key and the legacy import rules (columns meant for the restore), and the withdrawal of the coverage the card import would claim.
 - `dry-run.ts` — runs it twice in an in-memory PGlite holding the real V1 schema, reads the result back and verifies it; no Neon database is opened; each run writes a new folder and never touches an earlier one.
 - `report.ts`, `register.ts` — the private report and the decision register.
+- `annual.ts`, `consolidated.ts`, `simulate.ts` — the annual statements through the standard V1 import (§4b), the consolidated verification, the in-memory simulation.
+- `pipeline.ts` — the approved sequence as one function: the simulation and the real application are the same code.
+- `apply-real.ts` — the guarded application: exact endpoint, named recovery checkpoint, empty destination, no email / scheduled-job / AI credential in the environment, the approved result recomputed in memory first (every check must pass), then the writes, then the read-back compared with the reference. A failure is never retried (§7).
+- `persisted.ts`, `verify-real.ts` — what the database holds, read back from the persisted rows only, and the read-only verification of Phase 12.6.
+- `dev-real.mjs` — the application started locally on the real-data branch for the user's acceptance: loopback only, email / job / AI credentials blanked.
 
 **Fixed reference date.** Every rule that depends on a date (expected or confirmed settlements, the month the envelopes start, statement requirements) uses the migration reference date of the private configuration — the date of the dry run under review — never the system clock. Proved by re-running the reconstruction with the process clock shifted by 45 and by 400 days: the result digest is the preserved dry run's (`dry-run.ts --verify`, which writes nothing).
 
 Idempotency and duplicate prevention: the destination must be empty for the owner; receipts carry their legacy id as client key; each legacy transaction maps to exactly one V1 operation (checked); a statement line can be matched once. The apply step (not written yet) will run the same code on `v1-real` behind the existing guards and must reproduce the approved result digest.
 
-## 6. Verification (12.6) — consolidated simulation of 2026-12-09: 61 / 61
+## 6. Verification (12.6) — done on the persisted data, 2026-12-09
+
+**After the application (read-only on `v1-real`, 24 checks):** the legacy tables in the branch still equal the manifest; the four imported files are the preserved originals (the SHA-256 the import recorded); the persisted state — every V1 table, every total, without identifiers — equals the approved result recomputed in memory; receipts, lines, products, barcodes and price observations equal the source; the outstanding returns and the remaining instalment payments are the figures the user expects; budgets exist for the legacy month only; income and expenses of the last two months are recalculated by the V1 engine on the persisted rows; bank movements = confirmed ledger + pending lines, month by month, to the agora; every issuer debit is one confirmed card settlement; the loans' outstanding is the lender's declaration; balances are declared for the bank account only; one owner; no duplicate line, settlement or operation; no email, report, closing, job, synthetic data; audit origins `restore` and `import`. Importing the four files again, on a disposable copy of the branch, creates nothing.
+
+The checks of the sequence itself (run in memory before the writes, then on the real database during the application):
 
 **Reconstruction (30 checks)** — as before: source integrity; owner isolation; every legacy transaction has exactly one destination; amounts, dates, methods, categories, receipts, lines, products identical outside the identified accounting corrections; instalment purchases recognised once, schedules built from statement evidence, nothing confirmed by the reconstruction; loans, income, obligations, envelopes, balances, coverage; the figures the user expects verified independently.
 
@@ -168,10 +177,11 @@ The reports with figures, the decision register and the ledgers of every simulat
 
 ## 7. Rollback and restart
 
-- **Sources are immutable**: the encrypted dump, the Neon backup branch and production are only ever read.
-- **Restart the destination from zero** (a few minutes, deterministic): reset `v1-real` from its parent `backup-2026-12-01` (the branch and endpoint ids are kept, so the guards stay valid) — or, on explicit approval, delete it and create it again (then update the `real` endpoint id in `scripts/cli-targets.json` and in the test guards). Then: `branch-credential.mjs` (a reset branch needs its own credential again) → `check-copy.mjs` (legacy data equals the manifest) → `migrate-real.mjs --apply` → `check-copy.mjs --migrated`.
-- **Before any reconstruction write**: a child branch of `v1-real` is taken as a checkpoint; undoing a step is resetting to it.
-- **Repeat a rehearsal**: `rehearse-r1.mjs` at any time (local); R2 needs a new temporary child branch (approval to create and delete it).
+- **Sources are immutable**: the encrypted dump, the encrypted statements, the Neon backup branch and production are only ever read.
+- **Recovery checkpoint (taken before Phase 12.5):** a Neon branch `v1-real-checkpoint-12-5`, without endpoint, holding `v1-real` exactly as it was before the first write (legacy data identical to the manifest, empty V1 schema, complete journal). The procedure was rehearsed on `v1-real` itself before any financial write: a marker was written, the branch was restored from the checkpoint, the marker was gone and the copy checks passed. Since that rehearsal `v1-real` is a child of the checkpoint.
+- **Undo the reconstruction (any time):** restore `v1-real` from the checkpoint (Neon « restore branch » with the checkpoint as source; the branch and endpoint ids, and the credential, are kept). When `v1-real` has child branches, Neon asks for a name under which the current state is preserved — give one, the failed or abandoned state then stays available for diagnosis. Then run `check-copy.mjs v1-real <endpoint> --migrated` (legacy data = manifest, V1 schema empty), and only then `apply-real.ts` again.
+- **A failed application is never simply run again**: `apply-real.ts` refuses a destination whose V1 schema is not empty; restore first.
+- **Repeat a rehearsal**: `rehearse-r1.mjs` and `simulate.ts` at any time (local, in memory).
 - Production, `main`, `preprod`, `e2e` and `test` are never targets: the scripts refuse their endpoints whatever the credential file says.
 
 ## 8. Open before the cutover

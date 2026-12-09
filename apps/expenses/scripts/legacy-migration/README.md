@@ -20,3 +20,8 @@ One-time tooling for the single migration of the legacy Expenses data to V1 (DEC
 - `annual.ts` — the annual statements the user obtained afterwards, through the **standard V1 import** (draft, period, plan, decisions, apply). It is not an import system: it plays the user's review of each line with a written policy, so the result can be simulated and approved first (DECISIONS D-040).
 - `consolidated.ts` — the consolidated verification (statements = recorded + pending, card bills, instalments, loans, balances, coverage, duplicate prevention) and its private report.
 - `simulate.ts` — the reconstruction, then the annual imports, twice in an in-memory PGlite; writes a new private folder each run; `--verify <result.json>` compares the digest with a preserved simulation.
+- `pipeline.ts` — the approved sequence as one function, run on any database: the simulation and the real application are the same code.
+- `persisted.ts` — what a database holds for the owner, read back from the persisted rows only (an id-free summary): the reference and the real-data branch must give the same one.
+- `apply-real.ts` — Phase 12.5: applies the sequence to the dedicated real-data branch behind its guards (exact endpoint, named recovery checkpoint, empty destination, no email / job / AI credential, the approved result recomputed in memory first); a failure is never retried — restore from the checkpoint first (`docs/v1/RESTORE.md` §7).
+- `verify-real.ts` — Phase 12.6: read-only verification of the persisted data against the sources and the reference; the re-import check runs on a disposable copy of the branch.
+- `dev-real.mjs` — starts the application locally against the real-data branch for the user's acceptance: loopback only, email / job / AI credentials blanked.
