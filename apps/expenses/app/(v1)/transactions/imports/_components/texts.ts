@@ -211,6 +211,11 @@ export interface ImportTexts {
     outcomes: Record<"matched" | "created" | "bill" | "bill_created" | "occurrence" | "already" | "ignored" | "later", string>;
     resolvedLater: string;
     openTx: string;
+    /** REAL-039: the detail's own filter wording (the rest is shared with the pending lines). */
+    filtersTitle: string;
+    status: string;
+    openPending: string;
+    cols: { row: string; date: string; label: string; amount: string; kind: string; status: string; link: string };
     file: (name: string, size: string, sha: string) => string;
     rollback: string;
     rolledBack: string;

@@ -25,6 +25,7 @@ import { Kpi, PageHead } from "../../statistics/finances/_components/head";
 import { conversionImpactAction, convertReceiptAction, deleteReceiptAction } from "../actions";
 import { KindBadge } from "./StoresView";
 import { useAppRouter } from "../../_ui/navigation";
+import { Section } from "../../_ui/Section";
 
 export interface DetailData {
   id: string;
@@ -232,11 +233,8 @@ export function ReceiptDetail({ d, c, fig, today, payments }: { d: DetailData; c
       </div>
 
       <div className="cm-grid">
-        <section className="ex-card cm-span2">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{x.lines}</span>
-          </div>
-          <div className="ex-card__body" style={{ padding: 0, overflowX: "auto" }}>
+        <Section id="sec:receipt-detail:x-lines" title={x.lines} flush className="cm-span2">
+<div style={{ overflowX: "auto" }}>
             <table className="ex-table cm-table">
               <thead>
                 <tr>
@@ -270,12 +268,8 @@ export function ReceiptDetail({ d, c, fig, today, payments }: { d: DetailData; c
               </tbody>
             </table>
           </div>
-        </section>
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{x.allocation}</span>
-          </div>
-          <div className="ex-card__body">
+</Section>
+        <Section id="sec:receipt-detail:x-allocation" title={x.allocation}>
             {d.kind === "external" ? (
               <p className="ex-subtle">{t.editor.allocationEmpty}</p>
             ) : (
@@ -290,21 +284,15 @@ export function ReceiptDetail({ d, c, fig, today, payments }: { d: DetailData; c
                 ))}
               </dl>
             )}
-          </div>
-        </section>
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{x.effects}</span>
-          </div>
-          <div className="ex-card__body">
+          </Section>
+        <Section id="sec:receipt-detail:x-effects" title={x.effects}>
             <ul className="ex-stack" style={{ gap: 4, margin: 0, paddingInlineStart: 18, fontSize: 13 }}>
               {t.editor.effects[d.kind].map((e) => (
                 <li key={e}>{e}</li>
               ))}
             </ul>
             {d.note ? <p className="ex-subtle" style={{ marginTop: 10 }}>{d.note}</p> : null}
-          </div>
-        </section>
+          </Section>
       </div>
 
       <ConfirmDialog

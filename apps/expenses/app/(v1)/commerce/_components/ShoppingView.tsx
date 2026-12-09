@@ -24,6 +24,7 @@ import { useToast } from "../../_ui/Toast";
 import type { CommonTexts } from "../../settings/_components/common";
 import { addToShoppingAction, removeShoppingItemsAction, updateShoppingItemAction } from "../actions";
 import { useAppRouter } from "../../_ui/navigation";
+import { Section } from "../../_ui/Section";
 
 export interface ShoppingItemRow {
   id: string;
@@ -194,17 +195,13 @@ export function ShoppingView({
           </div>
         </section>
 
-        <section className="ex-card" data-testid="shopping-plan">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{s.plan}</span>
-            <span className="cm-sect__tools">
+        <Section id="sec:shopping:s-plan" title={s.plan} tools={<><span className="cm-sect__tools">
               <Link href="/settings/shopping" className="ex-btn ex-btn--ghost ex-btn--sm">
                 <Settings className="ex-ic ex-ic--sm" aria-hidden />
                 {s.settings}
               </Link>
-            </span>
-          </div>
-          <div className="ex-card__body ex-stack">
+            </span></>} data-testid="shopping-plan">
+<div className="ex-stack">
             <Segmented
               aria-label={s.plan}
               value={mode}
@@ -285,7 +282,7 @@ export function ShoppingView({
               {s.config(config.maxStores, level === "visible" ? formatMoney(config.minSaving, locale) : fig.masked, config.maxAgeDays, t.settings.refs[config.ref])}
             </span>
           </div>
-        </section>
+</Section>
       </div>
     </div>
   );

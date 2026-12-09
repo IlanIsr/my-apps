@@ -18,6 +18,7 @@ import { Badge } from "../../_ui/feedback";
 import { Amount, Percent, usePrivacy } from "../../_ui/privacy";
 import { useStatsTexts } from "../../_ui/stats-texts";
 import { ColumnChart, Fill, PeriodBar, shortMonth } from "./kit";
+import { Section } from "../../_ui/Section";
 
 type Data = Awaited<ReturnType<typeof financesView>>;
 type Figure = { masked: string; unknown: string };
@@ -81,16 +82,10 @@ export function FinancesView({ data, figure }: { data: Data; figure: Figure }) {
         {tile(t.finances.allocated, <Amount value={data.allocated} t={figure} whole none={t.widgets.noAllocation} />, null, undefined, "/statistics/budgets")}
       </div>
       <div className="ex-dash">
-        <section className="ex-card ex-span-2">
-          <div className="ex-card__head">
-            <span className="ex-card__title" style={{ flex: 1 }}>
-              {t.finances.accounts}
-            </span>
-            <Link className="ex-btn ex-btn--link" href="/statistics/finances/accounts">
+        <Section id="sec:finances:finances-accounts" title={t.finances.accounts} tools={<><Link className="ex-btn ex-btn--link" href="/statistics/finances/accounts">
               {t.finances.manage}
-            </Link>
-          </div>
-          <div className="ex-card__body" style={{ overflowX: "auto" }}>
+            </Link></>} className="ex-span-2">
+<div style={{ overflowX: "auto" }}>
             {data.accounts.length ? (
               <table className="ex-table">
                 <thead>
@@ -139,17 +134,10 @@ export function FinancesView({ data, figure }: { data: Data; figure: Figure }) {
               {t.widgets.accountsNote}
             </p>
           </div>
-        </section>
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <span className="ex-card__title" style={{ flex: 1 }}>
-              {t.finances.commitments}
-            </span>
-            <Link className="ex-btn ex-btn--link" href="/statistics/finances/commitments">
+</Section>
+        <Section id="sec:finances:finances-commitments" title={t.finances.commitments} tools={<><Link className="ex-btn ex-btn--link" href="/statistics/finances/commitments">
               {t.finances.manageCommitments}
-            </Link>
-          </div>
-          <div className="ex-card__body">
+            </Link></>}>
             {data.commitments.length ? (
               <div className="ov-list">
                 {data.commitments.map((c) => (
@@ -183,20 +171,14 @@ export function FinancesView({ data, figure }: { data: Data; figure: Figure }) {
             ) : (
               <p className="ex-subtle">{t.finances.noCommitments}</p>
             )}
-          </div>
-        </section>
-        <section className="ex-card ex-span-3" style={{ gridColumn: "1 / -1" }}>
-          <div className="ex-card__head">
-            <span className="ex-card__title">{t.finances.savingsHistory}</span>
-          </div>
-          <div className="ex-card__body">
+          </Section>
+        <Section id="sec:finances:finances-savingshistory" title={t.finances.savingsHistory} className="ex-span-3" style={{ gridColumn: "1 / -1" }}>
             {data.savingsHistory.every((x) => x.allocated === null) ? (
               <p className="ex-subtle" data-testid="no-allocation">{t.finances.noAllocationYet}</p>
             ) : (
               <ColumnChart items={data.savingsHistory.map((m) => ({ key: m.month, label: shortMonth(m.month, locale), value: m.allocated }))} figure={figure} caption={t.finances.savingsHistory} />
             )}
-          </div>
-        </section>
+          </Section>
       </div>
     </>
   );

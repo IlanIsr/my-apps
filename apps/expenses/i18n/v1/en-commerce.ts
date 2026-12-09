@@ -3,6 +3,7 @@ import type { CommerceTexts } from "@/app/(v1)/commerce/_components/texts";
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export const enCommerce: CommerceTexts = {
+  shownOf: (n, t) => (n === t ? `${t} shown` : `${n} of ${t}`),
   tabs: { label: "Commerce", stores: "Merchants", products: "Products", shopping: "Shopping list" },
   crumbs: { commerce: "Commerce", stores: "Merchants", receipts: "Receipts", products: "Products", shopping: "Shopping list", transactions: "Operations", operation: "Operation" },
   views: { views: "Saved views", open: "Open a saved view", save: "Save the view", name: "View name", saved: "View saved", manage: "Manage", conflict: "A view already has this name.", cancel: "Cancel" },

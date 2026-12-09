@@ -401,7 +401,14 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 .ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) :is(.ex-btn:not(.ex-btn--link), .ex-input, .ex-select, .ex-trigger) { height: var(--toolbar-h); min-height: var(--toolbar-h); }
 .ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) .ex-btn:not(.ex-btn--icon):not(.ex-btn--link) { flex: none; width: auto; white-space: nowrap; }
 .ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) .ex-btn--icon { width: var(--toolbar-h); }
-.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) :is(.ex-seg, .segmented) { min-height: var(--toolbar-h); }
+/* the search field and the segmented control are that height too: the group, its border and its inner spacing included */
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) .ex-search { height: var(--toolbar-h); }
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) :is(.ex-seg, .segmented) { box-sizing: border-box; height: var(--toolbar-h); min-height: var(--toolbar-h); }
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) .segmented > * { height: calc(var(--toolbar-h) - 6px); min-height: 0; }
+@media (max-width: 720px) {
+  /* on a phone a segmented control may wrap onto several lines: its height follows its content again */
+  .ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) :is(.ex-seg, .segmented) { height: auto; }
+}
 @media (max-width: 719px) {
   .ex-app .ex-toolbar > .ex-field { flex: 1 1 calc(50% - var(--space-3)); min-width: 0; }
 }
@@ -466,3 +473,14 @@ html[data-nav-pending] .ov-main { cursor: progress; }
   text-align: match-parent;
 }
 .ex-app bdi { unicode-bidi: isolate; }
+
+/*
+ * REAL-013 — one inner spacing for a section whose content runs edge to edge (a list of rows, a table). The body
+ * itself has no padding; its rows, its sentences and the first and last cells of its tables take the card's own
+ * inline spacing, so every text starts under the section's title and nothing touches the border.
+ */
+.ex-app .cm-flush { padding: 0; }
+.ex-app .cm-flush .ov-li { width: 100%; margin: 0; padding: 10px var(--space-4); border-radius: 0; }
+.ex-app .cm-flush > :is(p, .ex-note):not(.ex-listcount) { margin: 0; padding: var(--space-3) var(--space-4); }
+.ex-app .cm-flush .ex-table :is(th, td):first-child { padding-inline-start: var(--space-4); }
+.ex-app .cm-flush .ex-table :is(th, td):last-child { padding-inline-end: var(--space-4); }

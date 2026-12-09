@@ -53,6 +53,7 @@ export function Section({
   tools,
   flush,
   className = "",
+  style,
   "data-testid": testId,
   children,
 }: {
@@ -69,6 +70,8 @@ export function Section({
   tools?: React.ReactNode;
   flush?: boolean;
   className?: string;
+  /** Layout of the card itself in its page (a grid span, a margin) — never its inner spacing. */
+  style?: React.CSSProperties;
   "data-testid"?: string;
   children: React.ReactNode;
 }) {
@@ -86,7 +89,7 @@ export function Section({
   };
   const dom = id.replace(/[^a-z0-9-]/gi, "-");
   return (
-    <section className={`ex-card cm-sect ${closed ? "cm-sect--closed" : ""} ${className}`} id={dom} data-testid={testId}>
+    <section className={`ex-card cm-sect ${closed ? "cm-sect--closed" : ""} ${className}`} id={dom} style={style} data-testid={testId}>
       <div className="ex-card__head cm-sect__head">
         <SectionToggle closed={closed} onToggle={toggle} labels={labels} controls={`${dom}-body`}>
           <span className="ex-card__title">
@@ -98,7 +101,7 @@ export function Section({
         {!closed && tools ? <span className="cm-sect__tools">{tools}</span> : null}
       </div>
       {closed ? null : (
-        <div className="ex-card__body" id={`${dom}-body`} style={flush ? { padding: 0 } : undefined}>
+        <div className={`ex-card__body ${flush ? "cm-flush" : ""}`} id={`${dom}-body`}>
           {children}
         </div>
       )}

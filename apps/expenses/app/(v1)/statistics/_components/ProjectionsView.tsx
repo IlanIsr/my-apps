@@ -30,6 +30,7 @@ import { Amount, usePrivacy } from "../../_ui/privacy";
 import { useStatsTexts } from "../../_ui/stats-texts";
 import { Fill, shortMonth } from "./kit";
 import { useAppRouter } from "../../_ui/navigation";
+import { Section } from "../../_ui/Section";
 
 type Figure = { masked: string; unknown: string };
 type RowKey = "income" | "fixed" | "loans" | "installments" | "cards" | "receivables" | "other";
@@ -101,23 +102,14 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
         </p>
       )}
 
-      <section className="ex-card">
-        <div className="ex-card__head">
-          <span className="ex-card__title">{p.chartCaption}</span>
-        </div>
-        <div className="ex-card__body">
+      <Section id="sec:projections:p-chartcaption" title={p.chartCaption}>
           <ProjectionChart result={result} />
-        </div>
-      </section>
+        </Section>
 
-      <section className="ex-card">
-        <div className="ex-card__head">
-          <span className="ex-card__title">{p.title}</span>
-          <span className="ex-subtle" style={{ fontSize: 12, marginInlineStart: "auto" }}>
+      <Section id="sec:projections:p-title" title={p.title} tools={<><span className="ex-subtle" style={{ fontSize: 12, marginInlineStart: "auto" }}>
             {p.scenarios[result.scenario]} · {p.months(result.horizon)}
-          </span>
-        </div>
-        <div className="ex-card__body" style={{ overflowX: "auto" }}>
+          </span></>}>
+<div style={{ overflowX: "auto" }}>
           <table className="ex-table" data-testid="projection-table">
             <thead>
               <tr>
@@ -185,14 +177,11 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
           </table>
           <p className="ex-subtle" style={{ fontSize: 12 }}>{p.partialNote}</p>
         </div>
-      </section>
+</Section>
 
       {result.exposure.count ? (
-        <section className="ex-card" data-testid="projection-exposure">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{p.exposure.title}</span>
-          </div>
-          <div className="ex-card__body ex-stack" style={{ gap: 6 }}>
+        <Section id="sec:projections:exposure-title" title={p.exposure.title} data-testid="projection-exposure">
+<div className="ex-stack" style={{ gap: 6 }}>
             <span className="ex-help">{p.exposure.help}</span>
             <div className="ov-list">
               {result.exposure.items.map((x) => (
@@ -211,16 +200,12 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
               </Fill>
             ) : null}
           </div>
-        </section>
+</Section>
       ) : null}
 
       <div className="ex-dash">
-        <section className="ex-card ex-span-2">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{p.details.title}</span>
-            {sel ? <span className="ex-subtle" style={{ marginInlineStart: "auto", fontSize: 12 }}>{label(sel)}</span> : null}
-          </div>
-          <div className="ex-card__body" data-testid="projection-detail">
+        <Section id="sec:projections:details-title" title={p.details.title} tools={<>{sel ? <span className="ex-subtle" style={{ marginInlineStart: "auto", fontSize: 12 }}>{label(sel)}</span> : null}</>} className="ex-span-2">
+<div data-testid="projection-detail">
             {!sel ? (
               <p className="ex-subtle">{p.details.pick}</p>
             ) : (
@@ -261,13 +246,10 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
               </div>
             )}
           </div>
-        </section>
+</Section>
 
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{p.savings.title}</span>
-          </div>
-          <div className="ex-card__body ex-stack" style={{ gap: 6 }}>
+        <Section id="sec:projections:savings-title" title={p.savings.title}>
+<div className="ex-stack" style={{ gap: 6 }}>
             <div className="ov-kv">
               <span>{p.savings.potential}</span>
               {money(result.rows.reduce<number | null>((s, r) => (s === null || r.accounting.potentialSavings === null ? null : s + r.accounting.potentialSavings), 0))}
@@ -282,13 +264,10 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
             </div>
             <span className="ex-help">{p.savings.note}</span>
           </div>
-        </section>
+</Section>
 
-        <section className="ex-card ex-span-2">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{p.start.title}</span>
-          </div>
-          <div className="ex-card__body" style={{ overflowX: "auto" }}>
+        <Section id="sec:projections:start-title" title={p.start.title} className="ex-span-2">
+<div style={{ overflowX: "auto" }}>
             <table className="ex-table">
               <thead>
                 <tr>
@@ -354,13 +333,9 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
               <span className="ex-subtle">{p.start.note}</span>
             </div>
           </div>
-        </section>
+</Section>
 
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{p.endings.title}</span>
-          </div>
-          <div className="ex-card__body">
+        <Section id="sec:projections:endings-title" title={p.endings.title}>
             {result.endings.length ? (
               <div className="ov-list">
                 {result.endings.map((e) => (
@@ -385,14 +360,10 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
             ) : (
               <p className="ex-subtle">{p.endings.none}</p>
             )}
-          </div>
-        </section>
+          </Section>
 
-        <section className="ex-card ex-span-2">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{p.debt.title}</span>
-          </div>
-          <div className="ex-card__body" style={{ overflowX: "auto" }}>
+        <Section id="sec:projections:debt-title" title={p.debt.title} className="ex-span-2">
+<div style={{ overflowX: "auto" }}>
             {result.debt.some((d) => d.values.some((v) => v !== null)) ? (
               <table className="ex-table">
                 <thead>
@@ -424,13 +395,10 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
               <p className="ex-subtle">{p.debt.none}</p>
             )}
           </div>
-        </section>
+</Section>
 
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{p.assumptions.title}</span>
-          </div>
-          <div className="ex-card__body ex-stack" style={{ gap: 6, fontSize: 13 }} data-testid="projection-assumptions">
+        <Section id="sec:projections:assumptions-title" title={p.assumptions.title}>
+<div className="ex-stack" style={{ gap: 6, fontSize: 13 }} data-testid="projection-assumptions">
             <span>{p.assumptions.method(p.assumptions.methods[result.assumptions.method])}</span>
             <span>
               {p.rows.variable} : {p.assumptions.sources[result.assumptions.variable.source]}
@@ -484,13 +452,10 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
               {p.settings}
             </Link>
           </div>
-        </section>
+</Section>
 
-        <section className="ex-card ex-span-3" style={{ gridColumn: "1 / -1" }}>
-          <div className="ex-card__head">
-            <span className="ex-card__title">{p.missing.title}</span>
-          </div>
-          <div className="ex-card__body" data-testid="projection-missing">
+        <Section id="sec:projections:missing-title" title={p.missing.title} className="ex-span-3" style={{ gridColumn: "1 / -1" }}>
+<div data-testid="projection-missing">
             <ul style={{ margin: 0, paddingInlineStart: 18, fontSize: 13 }} className="ex-stack">
               {result.missing.map((m, i) => (
                 <li key={i}>
@@ -520,7 +485,7 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
               ))}
             </ul>
           </div>
-        </section>
+</Section>
       </div>
     </div>
   );

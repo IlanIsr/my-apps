@@ -26,6 +26,7 @@ import { addToShoppingAction, setProductArchivedAction } from "../actions";
 import { type EditableProduct, ProductEditor } from "./ProductEditor";
 import { FreshBadge } from "./ProductsView";
 import { useAppRouter } from "../../_ui/navigation";
+import { Section } from "../../_ui/Section";
 
 export interface ObservationRow {
   receiptId: string;
@@ -180,13 +181,9 @@ export function ProductView({
             <Kpi label={p.kpis.average} value={price(metrics.weightedAverage, "weightedAverage")} meta={`${p.kpis.observations} : ${metrics.count}`} />
           </div>
           <div className="cm-grid">
-            <section className="ex-card">
-              <div className="ex-card__head">
-                <span className="ex-card__title">{p.byStore}</span>
-              </div>
-              <div className="ex-card__body" style={{ padding: 0 }}>
+            <Section id="sec:product:p-bystore" title={p.byStore} flush>
                 {metrics.byStore.map((s) => (
-                  <div className="ov-li" key={s.storeId} style={{ cursor: "default", margin: 0, width: "100%", padding: "8px 16px" }}>
+                  <div className="ov-li" key={s.storeId}>
                     <span className="ov-li__main">
                       <span className="ov-li__t">{storeName[s.storeId] ?? "—"}</span>
                       <span className="ex-subtle" style={{ fontSize: 12 }}>
@@ -197,15 +194,10 @@ export function ProductView({
                     <Amount value={s.unitPrice} t={fig} />
                   </div>
                 ))}
-              </div>
-            </section>
-            <section className="ex-card">
-              <div className="ex-card__head">
-                <span className="ex-card__title">{p.byMerchant}</span>
-              </div>
-              <div className="ex-card__body" style={{ padding: 0 }}>
+              </Section>
+            <Section id="sec:product:p-bymerchant" title={p.byMerchant} flush>
                 {byMerchant.map((m) => (
-                  <div className="ov-li" key={m.merchant} style={{ cursor: "default", margin: 0, width: "100%", padding: "8px 16px" }}>
+                  <div className="ov-li" key={m.merchant}>
                     <span className="ov-li__main">
                       <span className="ov-li__t">{m.merchant}</span>
                       <span className="ex-subtle" style={{ fontSize: 12 }}>
@@ -215,13 +207,8 @@ export function ProductView({
                     <Amount value={m.unitPrice} t={fig} />
                   </div>
                 ))}
-              </div>
-            </section>
-            <section className="ex-card cm-span2">
-              <div className="ex-card__head">
-                <span className="ex-card__title">{p.evolution}</span>
-              </div>
-              <div className="ex-card__body">
+              </Section>
+            <Section id="sec:product:p-evolution" title={p.evolution} className="cm-span2">
                 <table className="ex-table">
                   <tbody>
                     {metrics.evolution.map((e) => (
@@ -239,21 +226,16 @@ export function ProductView({
                     ))}
                   </tbody>
                 </table>
-              </div>
-            </section>
-            <section className="ex-card cm-span2">
-              <div className="ex-card__head">
-                <span className="ex-card__title">{p.observations}</span>
-                <span className="cm-sect__tools">
+              </Section>
+            <Section id="sec:product:p-observations" title={p.observations} tools={<><span className="cm-sect__tools">
                   <Segmented
                     aria-label={p.observations}
                     value={prov}
                     onChange={setProv}
                     options={(["all", "personal", "third_party", "external"] as const).map((k) => ({ value: k, label: p.provenance[k] }))}
                   />
-                </span>
-              </div>
-              <div className="ex-card__body" style={{ padding: 0, overflowX: "auto" }}>
+                </span></>} flush className="cm-span2">
+<div style={{ overflowX: "auto" }}>
                 <table className="ex-table cm-table">
                   <thead>
                     <tr>
@@ -289,7 +271,7 @@ export function ProductView({
                   </tbody>
                 </table>
               </div>
-            </section>
+</Section>
           </div>
         </>
       )}

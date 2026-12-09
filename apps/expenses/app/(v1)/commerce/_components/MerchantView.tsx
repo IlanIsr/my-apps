@@ -12,6 +12,7 @@ import { Badge } from "../../_ui/feedback";
 import { Amount, type FigureTexts, usePrivacy } from "../../_ui/privacy";
 import { Kpi, PageHead } from "../../statistics/finances/_components/head";
 import { KindBadge, type MerchantSummary } from "./StoresView";
+import { Section } from "../../_ui/Section";
 
 export function MerchantView({
   merchant: m,
@@ -57,13 +58,9 @@ export function MerchantView({
         <Kpi label={s.merchant.kpis.receipts} value={m.receipts} />
       </div>
       <div className="cm-grid">
-        <section className="ex-card cm-sect">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{s.merchant.stores}</span>
-          </div>
-          <div className="ex-card__body" style={{ padding: 0 }}>
+        <Section id="sec:merchant:merchant-stores" title={s.merchant.stores} flush>
             {m.stores.map((st) => (
-              <div className="ov-li" key={st.id} id={`store-${st.id}`} style={{ cursor: "default", margin: 0, width: "100%", padding: "10px 16px" }}>
+              <div className="ov-li" key={st.id} id={`store-${st.id}`}>
                 <span className="ov-li__main">
                   <span className="ov-li__t">{st.name}</span>
                   <span className="ex-subtle" style={{ fontSize: 12 }}>
@@ -74,7 +71,7 @@ export function MerchantView({
               </div>
             ))}
             {m.unknownBranch.count ? (
-              <div className="ov-li" style={{ cursor: "default", margin: 0, width: "100%", padding: "10px 16px" }}>
+              <div className="ov-li">
                 <span className="ov-li__main">
                   <span className="ov-li__t">
                     <i>{s.merchant.unknownBranch}</i>
@@ -86,20 +83,15 @@ export function MerchantView({
                 <Amount value={m.unknownBranch.total} t={fig} />
               </div>
             ) : null}
-          </div>
-        </section>
-        <section className="ex-card cm-sect">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{s.merchant.receipts}</span>
-          </div>
-          <div className="ex-card__body" style={{ padding: 0 }}>
+          </Section>
+        <Section id="sec:merchant:merchant-receipts" title={s.merchant.receipts} flush>
             {receipts.length === 0 ? (
               <p className="ex-subtle" style={{ padding: 16 }}>
                 {s.merchant.noReceipts}
               </p>
             ) : (
               receipts.map((r) => (
-                <Link key={r.id} href={`/commerce/receipts/${r.id}`} className="ov-li" style={{ margin: 0, width: "100%", padding: "10px 16px", color: "inherit", textDecoration: "none" }}>
+                <Link key={r.id} href={`/commerce/receipts/${r.id}`} className="ov-li" style={{ color: "inherit", textDecoration: "none" }}>
                   <Receipt className="ex-ic ex-ic--sm" aria-hidden />
                   <span className="ov-li__main">
                     <span className="ov-li__t">{storeName(r.storeId)}</span>
@@ -112,15 +104,10 @@ export function MerchantView({
                 </Link>
               ))
             )}
-          </div>
-        </section>
-        <section className="ex-card cm-sect cm-span2">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{s.merchant.purchases}</span>
-          </div>
-          <div className="ex-card__body" style={{ padding: 0 }}>
+          </Section>
+        <Section id="sec:merchant:merchant-purchases" title={s.merchant.purchases} flush className="cm-span2">
             {recent.map((x) => (
-              <div className="ov-li" key={x.id} style={{ cursor: "default", margin: 0, width: "100%", padding: "8px 16px" }}>
+              <div className="ov-li" key={x.id}>
                 <span className="ov-li__date">{day(x.date)}</span>
                 <span className="ov-li__main">
                   <span className="ov-li__t">{storeName(x.storeId)}</span>
@@ -133,8 +120,7 @@ export function MerchantView({
                 <Amount value={x.amount} t={fig} />
               </div>
             ))}
-          </div>
-        </section>
+          </Section>
       </div>
       <p className="ex-subtle cm-foot">{s.periodNote}</p>
     </div>

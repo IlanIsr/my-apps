@@ -26,6 +26,7 @@ import type { CommonTexts } from "../../settings/_components/common";
 import { addToShoppingAction, dismissProductPairAction, mergePreviewAction, mergeProductsAction, removeGroupAction, resetDismissedProductsAction, saveGroupAction } from "../actions";
 import { ProductEditor } from "./ProductEditor";
 import { useAppRouter } from "../../_ui/navigation";
+import { Section } from "../../_ui/Section";
 
 export interface CatalogProduct {
   id: string;
@@ -144,6 +145,9 @@ function Catalog({ products, fig, today, savedViews, opened }: { products: Catal
         </label>
         <Select aria-label={p.cols.aisle} className="cm-sel" value={aisle} onChange={setAisle} options={[{ key: "", label: p.allAisles }, ...AISLES.map((a) => ({ key: a, label: p.aisles[a] })), { key: "none", label: p.editor.noAisle }]} />
         <SavedViews scope="products" views={savedViews} current={{ q, aisle }} onApply={(v) => (setQ(v.q), setAisle(v.aisle))} t={t.views} />
+        <span className="ex-subtle" style={{ fontSize: 13 }} role="status" data-testid="products-count">
+          {t.shownOf(shown.length, products.length)}
+        </span>
       </div>
       <div className="ex-card" style={{ overflowX: "auto" }}>
         {shown.length === 0 ? (
@@ -226,18 +230,11 @@ function Groups({ groups, products, c }: { groups: GroupRow[]; products: Catalog
   }
   return (
     <>
-      <section className="ex-card">
-        <div className="ex-card__head">
-          <span className="ex-card__title">
-            <Layers className="ex-ic ex-ic--sm" aria-hidden /> {t.title}
-          </span>
-          <span className="cm-sect__tools">
+      <Section id="sec:products:t-titlex" title={<><Layers className="ex-ic ex-ic--sm" aria-hidden /> {t.title}</>} tools={<><span className="cm-sect__tools">
             <Button size="sm" variant="secondary" onClick={() => setEditing({ id: null, name: "", per: "unit", ids: [] })}>
               {t.newGroup}
             </Button>
-          </span>
-        </div>
-        <div className="ex-card__body" style={{ padding: 0 }}>
+          </span></>} flush>
           <p className="ex-subtle" style={{ padding: "8px 16px", margin: 0 }}>
             {t.text}
           </p>
@@ -270,8 +267,7 @@ function Groups({ groups, products, c }: { groups: GroupRow[]; products: Catalog
               </span>
             </div>
           ))}
-        </div>
-      </section>
+        </Section>
       <ConfirmDialog
         isOpen={!!editing}
         onClose={() => setEditing(null)}
@@ -355,10 +351,7 @@ function Duplicates({ duplicates, products, dismissedCount, fig, c }: { duplicat
   );
   return (
     <>
-      <section className="ex-card">
-        <div className="ex-card__head">
-          <span className="ex-card__title">{t.title}</span>
-          {dismissedCount ? (
+      <Section id="sec:products:t-title" title={t.title} tools={<>{dismissedCount ? (
             <span className="cm-sect__tools">
               <Button
                 size="sm"
@@ -371,9 +364,7 @@ function Duplicates({ duplicates, products, dismissedCount, fig, c }: { duplicat
                 {`↺ ${dismissedCount}`}
               </Button>
             </span>
-          ) : null}
-        </div>
-        <div className="ex-card__body" style={{ padding: 0 }}>
+          ) : null}</>} flush>
           <p className="ex-subtle" style={{ padding: "8px 16px", margin: 0 }}>
             {t.text}
           </p>
@@ -413,8 +404,7 @@ function Duplicates({ duplicates, products, dismissedCount, fig, c }: { duplicat
               </div>
             );
           })}
-        </div>
-      </section>
+        </Section>
       {error && !merge ? <Alert severity="danger">{error}</Alert> : null}
       <ConfirmDialog
         isOpen={!!merge}

@@ -21,6 +21,7 @@ import { Badge, EmptyState } from "../../_ui/feedback";
 import { Amount, Sensitive, usePrivacy } from "../../_ui/privacy";
 import { useStatsTexts } from "../../_ui/stats-texts";
 import { ChartToggle, ColumnChart, Delta, GroupTable, HBars, Heatmap, PeriodBar, useGroupLabel, shortMonth } from "./kit";
+import { Section } from "../../_ui/Section";
 
 type Data = Awaited<ReturnType<typeof expensesView>>;
 type Figure = { masked: string; unknown: string };
@@ -47,11 +48,8 @@ export function ExpensesView({ data, labels, figure }: { data: Data; labels: Rec
         </EmptyState>
       ) : (
         <div className="ex-dash">
-          <section className="ex-card">
-            <div className="ex-card__head">
-              <span className="ex-card__title">{t.expenses.summary}</span>
-            </div>
-            <div className="ex-card__body ex-stack" style={{ gap: 4 }}>
+          <Section id="sec:expenses:expenses-summary" title={t.expenses.summary}>
+<div className="ex-stack" style={{ gap: 4 }}>
               <Row label={t.expenses.gross} href={registerHref({ ...drill, kinds: ["expense", "installment", "loan_pay", "debt_pay"] })}>
                 <Amount value={f.grossExpense} t={figure} whole />
               </Row>
@@ -92,18 +90,11 @@ export function ExpensesView({ data, labels, figure }: { data: Data; labels: Rec
                 <Sensitive t={figure}>{f.purchases}</Sensitive>
               </Row>
             </div>
-          </section>
+</Section>
 
-          <section className="ex-card ex-span-2">
-            <div className="ex-card__head">
-              <span className="ex-card__title" style={{ flex: 1 }}>
-                {t.expenses.breakdown}
-              </span>
-              <span style={{ minWidth: 190 }}>
+          <Section id="sec:expenses:expenses-breakdown" title={t.expenses.breakdown} tools={<><span style={{ minWidth: 190 }}>
                 <Select aria-label={t.expenses.by} value={dim} onChange={(v) => setDim(v as (typeof DIMS)[number])} options={DIMS.map((d) => ({ key: d, label: t.expenses.breakdowns[d] }))} />
-              </span>
-            </div>
-            <div className="ex-card__body">
+              </span></>} className="ex-span-2">
               {b.groups.length ? (
                 <ChartToggle
                   chart={<HBars groups={b.groups} total={b.total} label={label} drill={drill} top={8} figure={figure} />}
@@ -112,24 +103,17 @@ export function ExpensesView({ data, labels, figure }: { data: Data; labels: Rec
               ) : (
                 <p className="ex-subtle">{t.expenses.empty}</p>
               )}
-            </div>
-          </section>
+            </Section>
 
-          <section className="ex-card ex-span-2">
-            <div className="ex-card__head">
-              <span className="ex-card__title">{t.expenses.heatmap}</span>
-            </div>
-            <div className="ex-card__body ex-stack" style={{ gap: 8 }}>
+          <Section id="sec:expenses:expenses-heatmap" title={t.expenses.heatmap} className="ex-span-2">
+<div className="ex-stack" style={{ gap: 8 }}>
               <span className="ex-help">{t.expenses.heatmapHelp}</span>
               {data.heatmap.length <= 62 ? <Heatmap days={data.heatmap} through={fr.period.through} drill={drill} /> : <ColumnChart items={weekly(data.heatmap)} figure={figure} caption={t.expenses.heatmap} />}
             </div>
-          </section>
+</Section>
 
-          <section className="ex-card">
-            <div className="ex-card__head">
-              <span className="ex-card__title">{t.expenses.evolution}</span>
-            </div>
-            <div className="ex-card__body ex-stack" style={{ gap: 6 }}>
+          <Section id="sec:expenses:expenses-evolution" title={t.expenses.evolution}>
+<div className="ex-stack" style={{ gap: 6 }}>
               <ColumnChart
                 items={data.evolution.map((m) => ({ key: m.month, label: shortMonth(m.month, locale), value: m.beforeHistory ? null : m.net, incomplete: m.incomplete, href: m.beforeHistory ? null : registerHref({ ...drill, from: `${m.month}-01`, to: m.month === monthOf(fr.today) ? fr.today : monthEnd(m.month) }) }))}
                 figure={figure}
@@ -137,13 +121,9 @@ export function ExpensesView({ data, labels, figure }: { data: Data; labels: Rec
               />
               <span className="ex-subtle" style={{ fontSize: 12 }}>{t.expenses.evolutionHelp}</span>
             </div>
-          </section>
+</Section>
 
-          <section className="ex-card ex-span-2">
-            <div className="ex-card__head">
-              <span className="ex-card__title">{t.expenses.refundsList}</span>
-            </div>
-            <div className="ex-card__body">
+          <Section id="sec:expenses:expenses-refundslist" title={t.expenses.refundsList} className="ex-span-2">
               {data.refunds.length ? (
                 <div className="ov-list">
                   {data.refunds.map((r) => (
@@ -163,8 +143,7 @@ export function ExpensesView({ data, labels, figure }: { data: Data; labels: Rec
               ) : (
                 <p className="ex-subtle">{t.expenses.refundsEmpty}</p>
               )}
-            </div>
-          </section>
+            </Section>
         </div>
       )}
     </>

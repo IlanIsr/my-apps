@@ -85,7 +85,8 @@ export function StoresView({ view, merchants, receipts, fig, today, receiptViews
 }
 
 function MerchantList({ merchants, fig, today }: { merchants: MerchantSummary[]; fig: FigureTexts; today: string }) {
-  const t = useCommerceTexts().stores;
+  const all = useCommerceTexts();
+  const t = all.stores;
   const { locale } = usePrivacy();
   const [q, setQ] = useState("");
   // CM-03: type, physical / online, sort
@@ -149,8 +150,9 @@ function MerchantList({ merchants, fig, today }: { merchants: MerchantSummary[];
         <Select aria-label={t.filters.kind} size="sm" value={kind} onChange={setKind} options={[{ key: "all", label: t.filters.allKinds }, ...kinds.map((x) => ({ key: x, label: t.filters.kinds[x] ?? x }))]} />
         <Segmented aria-label={t.filters.place} size="sm" value={place} onChange={setPlace} options={(["all", "physical", "online"] as const).map((v) => ({ value: v, label: t.filters.places[v] }))} />
         <Select aria-label={t.filters.sort} size="sm" value={sort} onChange={(v) => setSort(v as typeof sort)} options={(["spending", "name", "last", "frequency"] as const).map((v) => ({ key: v, label: t.filters.sorts[v] }))} />
-        <span className="ex-subtle" style={{ fontSize: 13 }}>
+        <span className="ex-subtle" style={{ fontSize: 13 }} role="status" data-testid="merchants-count">
           {t.summary(shown.length, shown.reduce((s, m) => s + m.stores.length, 0))}
+          {shown.length !== merchants.length ? ` · ${all.shownOf(shown.length, merchants.length)}` : ""}
         </span>
       </div>
       {shown.length === 0 ? (
@@ -274,6 +276,9 @@ function ReceiptList({ receipts, fig, today, views, opened }: { receipts: Receip
           ]}
         />
         <SavedViews scope="receipts" views={views} current={{ v: 1, kind, status }} onApply={(v) => (setKind(v.kind), setStatus(v.status))} t={all.views} />
+        <span className="ex-subtle" style={{ fontSize: 13 }} role="status" data-testid="receipts-count">
+          {all.shownOf(shown.length, receipts.length)}
+        </span>
       </div>
       <div className="ex-card">
         {shown.length ? (

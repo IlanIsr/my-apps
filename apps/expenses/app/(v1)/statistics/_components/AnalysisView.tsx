@@ -24,6 +24,7 @@ import { useStatsTexts } from "../../_ui/stats-texts";
 import { deleteAnalysisAction, duplicateAnalysisAction, pinAnalysisAction, runAnalysisAction, saveAnalysisAction } from "../actions";
 import { AnalysisChart } from "./AnalysisChart";
 import { useAppRouter } from "../../_ui/navigation";
+import { Section } from "../../_ui/Section";
 
 type Figure = { masked: string; unknown: string };
 type Saved = { id: string; name: string; pinned: boolean; config: AnalysisConfigStored };
@@ -90,16 +91,9 @@ export function AnalysisView({
   const day = (d: string) => formatDay(d, locale, { today, year: true });
   return (
     <div className="ex-stack" style={{ gap: 16 }}>
-      <section className="ex-card">
-        <div className="ex-card__head">
-          <span className="ex-card__title" style={{ flex: 1 }}>
-            {t.analysis.saved}
-          </span>
-          <Button size="sm" variant="secondary" icon={<Plus className="ex-ic ex-ic--sm" />} onClick={() => open(null)}>
+      <Section id="sec:analysis:analysis-saved" title={t.analysis.saved} tools={<><Button size="sm" variant="secondary" icon={<Plus className="ex-ic ex-ic--sm" />} onClick={() => open(null)}>
             {t.analysis.newOne}
-          </Button>
-        </div>
-        <div className="ex-card__body">
+          </Button></>}>
           {analyses.length ? (
             <div className="ca-list">
               {analyses.map((a) => (
@@ -151,18 +145,11 @@ export function AnalysisView({
           ) : (
             <p className="ex-subtle">{t.analysis.none}</p>
           )}
-        </div>
-      </section>
+        </Section>
 
       <div className="ca-grid">
-        <section className="ex-card ca-cfg">
-          <div className="ex-card__head">
-            <span className="ex-card__title" style={{ flex: 1 }}>
-              {openSaved?.name ?? t.analysis.newOne}
-            </span>
-            {dirty ? <Badge tone="warning">{t.analysis.unsaved}</Badge> : null}
-          </div>
-          <div className="ex-card__body ex-stack" style={{ gap: 12 }}>
+        <Section id="sec:analysis:analysis-newone" title={openSaved?.name ?? t.analysis.newOne} tools={<>{dirty ? <Badge tone="warning">{t.analysis.unsaved}</Badge> : null}</>} className="ca-cfg">
+<div className="ex-stack" style={{ gap: 12 }}>
             <span className="ex-help">{t.analysis.intro}</span>
             <Field label={t.analysis.range} help={cfg.range === "fixed" ? t.analysis.fixedHelp : t.analysis.relativeHelp}>
               <Select aria-label={t.analysis.range} value={cfg.range} onChange={(v) => update({ range: v as AnalysisConfigStored["range"], ...(v === "fixed" ? { from: cfg.from ?? run.from, to: cfg.to ?? run.to } : {}) })} options={RANGES.map((r) => ({ key: r, label: t.analysis.ranges[r] }))} />
@@ -247,18 +234,12 @@ export function AnalysisView({
               </Button>
             </div>
           </div>
-        </section>
+</Section>
 
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <span className="ex-card__title" style={{ flex: 1 }}>
-              {t.analysis.dims[run.result.dimension]} · {t.analysis.measures[cfg.measure]}
-            </span>
-            <span className="ex-subtle" style={{ fontSize: 12 }}>
+        <Section id="sec:analysis:cfg-measure" title={<>{t.analysis.dims[run.result.dimension]} · {t.analysis.measures[cfg.measure]}</>} tools={<><span className="ex-subtle" style={{ fontSize: 12 }}>
               {t.bar.range(day(run.from), day(run.to))}
-            </span>
-          </div>
-          <div className="ex-card__body ex-stack" style={{ gap: 8 }} aria-busy={pending}>
+            </span></>}>
+<div className="ex-stack" style={{ gap: 8 }} aria-busy={pending}>
             <AnalysisChart result={run.result} config={cfg} labels={labels} figure={figure} from={run.from} to={run.to} />
             <div className="ex-row" style={{ justifyContent: "space-between", fontSize: 13 }}>
               <span className="ex-subtle">
@@ -267,7 +248,7 @@ export function AnalysisView({
               <Amount value={run.result.total} t={figure} whole />
             </div>
           </div>
-        </section>
+</Section>
       </div>
 
       <ConfirmDialog

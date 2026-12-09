@@ -33,7 +33,7 @@ export interface PendingFilters {
 
 export const NO_PENDING_FILTER: PendingFilters = { source: null, from: null, to: null, q: "", min: null, max: null, sign: null, kind: null };
 
-const fold = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+export const fold = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 export function activePendingFilters(f: PendingFilters): number {
   return [f.source, f.from, f.to, f.q.trim() || null, f.min, f.max, f.sign, f.kind].filter((x) => x !== null).length;

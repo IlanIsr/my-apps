@@ -3,6 +3,7 @@ import type { CommerceTexts } from "@/app/(v1)/commerce/_components/texts";
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
 
 export const heCommerce: CommerceTexts = {
+  shownOf: (n, t) => (n === t ? `${t} מוצגים` : `${n} מתוך ${t}`),
   tabs: { label: "מסחר", stores: "בתי עסק", products: "מוצרים", shopping: "רשימת קניות" },
   crumbs: { commerce: "מסחר", stores: "בתי עסק", receipts: "קבלות", products: "מוצרים", shopping: "רשימת קניות", transactions: "פעולות", operation: "פעולה" },
   views: { views: "תצוגות שמורות", open: "פתיחת תצוגה שמורה", save: "שמירת התצוגה", name: "שם התצוגה", saved: "התצוגה נשמרה", manage: "ניהול", conflict: "כבר קיימת תצוגה בשם זה.", cancel: "ביטול" },

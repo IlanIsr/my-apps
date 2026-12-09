@@ -20,6 +20,7 @@ import { Badge } from "../../_ui/feedback";
 import { Amount, Percent, Sensitive, usePrivacy } from "../../_ui/privacy";
 import { useStatsTexts } from "../../_ui/stats-texts";
 import { ChartToggle, ColumnChart, Delta, Fill, PeriodBar, shortMonth } from "./kit";
+import { Section } from "../../_ui/Section";
 
 type Trends = Awaited<ReturnType<typeof trendsView>>;
 type Products = Awaited<ReturnType<typeof productAnalytics>>;
@@ -59,17 +60,10 @@ export function TrendsView({ trends, products, frame, figure }: { trends: Trends
     <>
       <PeriodBar frame={frame} />
       <div className="ex-dash">
-        <section className="ex-card ex-span-3" style={{ gridColumn: "1 / -1" }}>
-          <div className="ex-card__head" style={{ flexWrap: "wrap", gap: 8 }}>
-            <span className="ex-card__title" style={{ flex: 1 }}>
-              {t.trends.title}
-            </span>
-            <span style={{ minWidth: 180 }}>
+        <Section id="sec:trends:trends-title" title={t.trends.title} tools={<><span style={{ minWidth: 180 }}>
               <Select aria-label={t.trends.measure} value={measure} onChange={(v) => setMeasure(v as M)} options={MEASURES.map((m) => ({ key: m, label: t.trends.measures[m] }))} />
-            </span>
-            <Segmented aria-label={t.trends.mode} value={mode} onChange={setMode} options={[{ value: "mom", label: t.trends.modes.mom }, { value: "yoy", label: t.trends.modes.yoy }]} />
-          </div>
-          <div className="ex-card__body ex-stack" style={{ gap: 10 }}>
+            </span><Segmented aria-label={t.trends.mode} value={mode} onChange={setMode} options={[{ value: "mom", label: t.trends.modes.mom }, { value: "yoy", label: t.trends.modes.yoy }]} /></>} className="ex-span-3" style={{ gridColumn: "1 / -1" }}>
+<div className="ex-stack" style={{ gap: 10 }}>
             <div className="tr-cov" aria-label={t.trends.coverageCol}>
               {months.map((m) => (
                 <span key={m.month} className={`tr-cov__m ${covClass(m)}`} title={m.coverage.ratio !== null ? t.state.coverage(formatPercent(m.coverage.ratio, locale)) : t.state.unverifiedHelp}>
@@ -121,13 +115,9 @@ export function TrendsView({ trends, products, frame, figure }: { trends: Trends
             />
             <span className="ex-help">{t.trends.help}</span>
           </div>
-        </section>
+</Section>
 
-        <section className="ex-card">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{t.trends.habits}</span>
-          </div>
-          <div className="ex-card__body">
+        <Section id="sec:trends:trends-habits" title={t.trends.habits}>
             <table className="ex-table">
               <thead>
                 <tr>
@@ -155,14 +145,10 @@ export function TrendsView({ trends, products, frame, figure }: { trends: Trends
                   ))}
               </tbody>
             </table>
-          </div>
-        </section>
+          </Section>
 
-        <section className="ex-card ex-span-2">
-          <div className="ex-card__head">
-            <span className="ex-card__title">{t.trends.prices}</span>
-          </div>
-          <div className="ex-card__body ex-stack" style={{ gap: 10 }}>
+        <Section id="sec:trends:trends-prices" title={t.trends.prices} className="ex-span-2">
+<div className="ex-stack" style={{ gap: 10 }}>
             <span className="ex-help">{t.trends.pricesHelp}</span>
             {products.inflation ? (
               <div className="tr-infl">
@@ -217,7 +203,7 @@ export function TrendsView({ trends, products, frame, figure }: { trends: Trends
             )}
             {products.more ? <span className="ex-subtle" style={{ fontSize: 12 }}>{t.widgets.more(products.more)}</span> : null}
           </div>
-        </section>
+</Section>
       </div>
     </>
   );
