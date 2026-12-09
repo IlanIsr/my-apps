@@ -577,6 +577,17 @@ The user approved the consolidated simulation (D-040) and authorised Phase 12.5 
 - **Fixture incident.** Three test cases of one commit of the V1 branch used dates and amounts taken from real statements. The values were replaced by unrelated ones and the branch history was rewritten with a force-with-lease push; `main`, the Phase 11 tag and the accepted commit are unchanged; no other branch, tag, pull request or fork held those commits. The commit mapping and the residual exposure are documented in the protected folder only. Rule kept: fixtures never reuse a date, an amount or a merchant seen in real data.
 - **Not done:** no month closed, no email, no report; no V1 deployment to production or to a Preview with real data; `main` untouched; Phase 13 not started. Phase 12.7 is the user's manual acceptance on the local application.
 
+### D-042 Technical acceptance of 12.5 / 12.6; provisional status of the financed purchase; clean-up (2026-12-09)
+
+Phase 12 is **not** formally approved: the user accepted the Phase 12.5 and 12.6 results at the technical level, pending the manual acceptance (12.7) and the review of the decision register.
+
+- **Financed purchase.** Its representation (D-041) is accepted **provisionally, for cash-flow projections only**. The estimated financing adjustment stays a planned operation flagged as an estimate: it is never a confirmed expense and never a verified interest allocation. Checked read-only on `v1-real`: one planned operation, one future occurrence, amount flagged as an estimate, no decision recorded on it, no operation linked to it.
+- **No financial data change** on `v1-real` during the acceptance period without the user's approval.
+- **Clean-up authorised and done:** the disposable verification copy of `v1-real` (branch and endpoint) and its credential file are deleted; the three Vercel previews built from the rewritten commits are deleted. Identities were checked before each deletion (branch id, parent, absence of children, endpoint; project, environment and commit of each deployment).
+- **Not deleted:** the branch kept from the rollback rehearsal. When Neon restored `v1-real` during the rehearsal it preserved the previous state under that name, and the recovery checkpoint had been created from that state — so the rehearsal branch is the **parent** of the checkpoint, itself the parent of `v1-real`. Neon refuses to delete a branch with children, and the checkpoint and `v1-real` must be preserved. It has no endpoint (nobody can connect to it). It can go together with the checkpoint once the checkpoint is no longer needed.
+- **Fixture incident — remaining exposure.** Rewriting the branch history does not guarantee removal: GitHub still serves the unreachable commits to anyone who knows their identifier until GitHub Support purges them, and a copy made elsewhere during the exposure window can neither be detected nor erased. The exact support request (repository, orphaned commit identifiers, type of data, no value) is prepared in the protected folder for the owner to send. Cancelled deployment records of the monorepo's other projects for those commits hold no source, only commit metadata; they were outside the authorisation and are kept.
+- Production, `main`, preprod and the accepted synthetic data are unchanged; Phase 13 is not started.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |
