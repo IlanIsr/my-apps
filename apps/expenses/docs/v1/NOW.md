@@ -5,7 +5,7 @@ The continuation point: where the project stands, what is forbidden, what is ope
 ## State (2026-12-09)
 
 - **Phase 12.7 — the user's manual acceptance of the real data.** Phases 0–11 approved; 12.1–12.6 done and accepted at the technical level (D-041, D-042). Phase 12 is **not** formally approved; Phase 13 (production cutover) is **not** started.
-- **Correction campaign done (D-043):** the 47 findings of the first acceptance are traced in `ACCEPTANCE-12.7.md`; it waits for the user's targeted acceptance and for their decisions on the proposals P-1 … P-7. Nothing was applied to the real data.
+- **Correction campaign done (D-043) and the user's decisions applied (D-044, D-045):** the 47 findings are traced in `ACCEPTANCE-12.7.md`. Applied to the real data, each through the application's services: the reference-rate history, statements required for the past year (bank account and its card), the estimated adjustment's payment means, the clean-up of the local runs' traces; schema `0032` (a pending debit attached to its loan). It waits for the user's targeted acceptance and for three decisions: P-5, the P-6 reclassification, P-8.
 - The reconstruction and the statement imports are applied to the Neon branch `v1-real` and verified on the persisted data. The user reviews the application locally and the decision register (70 entries, protected folder).
 - Production runs the legacy application from `main`; nothing of V1 is deployed there.
 
@@ -29,17 +29,17 @@ The continuation point: where the project stands, what is forbidden, what is ope
 | Findings of the acceptance, their status and tests | `ACCEPTANCE-12.7.md` |
 | Reintegration plan, tooling, rollback | `RESTORE.md` (§7 rollback from the checkpoint) |
 | Cutover prerequisites | `CUTOVER.md` (P13-1 … P13-6) |
-| Why something was decided | `DECISIONS.md` — grep the id (`D-035` … `D-043` cover Phase 12) |
+| Why something was decided | `DECISIONS.md` — grep the id (`D-035` … `D-045` cover Phase 12) |
 | What was done, phase by phase | `PROGRESS.md` |
 | Services from the terminal | `CLI.md` (`pnpm --filter expenses cli … --env real`) |
 
 ## Open items
 
-- **User:** targeted acceptance of the corrections on the local application; decisions on P-1 … P-7 (reference rate, pending line → loan link, financing adjustment's payment means, past statement requirement, card purchases absent from their statement, issuer-category map, clean-up of two non-financial traces); review of the decision register; sending the GitHub Support request prepared in the protected folder.
+- **User:** targeted acceptance on the local application; decisions on P-5 (card purchases absent from their card's statement — review table in the protected folder), on the P-6 reclassification (review table by merchant), and on P-8 (a past month « reviewed as incomplete history »: today a line still waiting blocks its closing — D-045); review of the updated decision register; sending the GitHub Support request prepared in the protected folder.
 - **Provisional:** the financed purchase's representation — accepted for cash-flow projections only; its estimated financing adjustment is a planned estimate, never a confirmed expense.
 - **Later, with the checkpoint:** the rehearsal branch (parent of the checkpoint) can only go when the checkpoint does.
 - **Before the cutover:** delete the temporary tooling (`scripts/legacy-migration/`, its tests, and its import in `next.config.js`) and `app/api/reports/diagnostic/`; DEC-25 (photo reading) stays the user's decision.
-- **Backlog, non-blocking:** Trello cards for the Cibus allowance, card cash withdrawals, several card issuers and accessibility — links in `PROGRESS.md` § Open items.
+- **Backlog, non-blocking:** Trello cards for the Cibus allowance, card cash withdrawals, several card issuers, accessibility and the automatic synchronisation of the reference rate — links in `PROGRESS.md` § Open items.
 
 ## Checks
 

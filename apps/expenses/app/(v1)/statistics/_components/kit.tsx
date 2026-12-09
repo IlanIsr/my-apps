@@ -162,6 +162,11 @@ export function FrameNote({ frame }: { frame: FrameSummary }) {
       </span>
       {frame.tracking === "none" ? <span className="ex-subtle">{t.state.untracked}</span> : frame.tracking === "partial" && frame.historyStart ? <span className="ex-subtle">{t.state.partialHistory(day(frame.historyStart))}</span> : null}
       {frame.coverage.ratio !== null ? <span className="ex-subtle">{t.state.coverage(formatPercent(frame.coverage.ratio, locale))}</span> : null}
+      {frame.coverage.ratio !== null && frame.outsideStatements.length ? (
+        <span className="ex-subtle" title={t.state.outsideStatementsHelp} data-testid="outside-statements">
+          {t.state.outsideStatements(frame.outsideStatements.join(", "))}
+        </span>
+      ) : null}
       {c && frame.quality ? (
         <span className="ex-subtle">
           {t.compare.vs(t.bar.range(day(c.from), day(c.to)))}

@@ -94,7 +94,7 @@ describe("REAL-009 / REAL-014 — a repayment whose split is unknown is not « n
   it("bank debits of the loan's account still waiting for a decision make the period's principal and interest partial", async () => {
     const s = await lateDeclaredLoan();
     const before = await financesView(db, s.ctx, month("2031-05"), today);
-    expect(before.repayments).toEqual({ principal: 0, interest: 0, recorded: 0, pendingDebits: 0 });
+    expect(before.repayments).toEqual({ principal: 0, interest: 0, recorded: 0, pendingDebits: 0, unallocated: { count: 0, amount: 0 } });
     // May's statement: one debit left « later » (its split is not known yet)
     const id = await createDraft(db, s.ctx, { source: { kind: "bank", accountId: s.bank.id }, fileName: "mai.csv", bytes: new TextEncoder().encode(`${BANK_HEAD}\n10/05/2031,10/05/2031,הלוואה,880011,1300.00,\n`) }, today);
     const v = await draftView(db, s.ctx, id);
@@ -102,9 +102,9 @@ describe("REAL-009 / REAL-014 — a repayment whose split is unknown is not « n
     const p = await previewImport(db, s.ctx, id, today);
     await applyImport(db, s.ctx, id, { token: p.token, expectedRevision: b.revision, decisions: [{ row: p.lines[0]!.line.row, decision: { action: "later" } }] }, today);
     const after = await financesView(db, s.ctx, month("2031-05"), today);
-    expect(after.repayments).toEqual({ principal: 0, interest: 0, recorded: 0, pendingDebits: 1 });
+    expect(after.repayments).toEqual({ principal: 0, interest: 0, recorded: 0, pendingDebits: 1, unallocated: { count: 0, amount: 0 } });
     // March has a recorded repayment and nothing pending
-    expect((await financesView(db, s.ctx, month("2031-03"), today)).repayments).toEqual({ principal: 110_000, interest: 20_000, recorded: 1, pendingDebits: 0 });
+    expect((await financesView(db, s.ctx, month("2031-03"), today)).repayments).toEqual({ principal: 110_000, interest: 20_000, recorded: 1, pendingDebits: 0, unallocated: { count: 0, amount: 0 } });
     // and the loan itself says its history is partial, with the way to those rows
     const loan = (await getCommitment(db, s.ctx, s.loan.id, today)).commitment;
     expect(loan.pendingDebits).toEqual({ count: 1, accountId: s.bank.id, from: "2031-05-10", to: "2031-05-10" });

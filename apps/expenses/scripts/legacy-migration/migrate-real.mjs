@@ -8,7 +8,7 @@
  * endpoint must be the `real` target of scripts/cli-targets.json and can
  * never be an endpoint of production, preprod, e2e or test.
  *
- *   node scripts/legacy-migration/migrate-real.mjs [--apply]
+ *   node scripts/legacy-migration/migrate-real.mjs [--from <journal count expected>] [--apply]
  */
 import process from "node:process";
 import { readFileSync } from "node:fs";
@@ -35,7 +35,10 @@ try {
   });
   const before = await state();
   console.log(`target: endpoint ${endpoint} (real) — journal ${before.journal} / ${total}, fin tables ${before.fin}`);
-  if (before.journal !== 12 && before.journal !== total) throw new Error("unexpected journal state: neither the legacy model nor the complete V1 model");
+  // the legacy model alone (12), the complete V1 model, or the V1 model waiting for its newest migrations (an additive
+  // change approved during the acceptance: `--from <count>` names the journal state it expects, nothing else is accepted)
+  const from = process.argv.includes("--from") ? Number(process.argv[process.argv.indexOf("--from") + 1]) : null;
+  if (before.journal !== 12 && before.journal !== total && before.journal !== from) throw new Error("unexpected journal state: neither the legacy model, the complete V1 model, nor the state named by --from");
   if (before.journal === 12 && before.fin !== 0) throw new Error("unexpected state: a fin schema without its migrations");
   if (before.journal === total) console.log("nothing to do: every migration is applied");
   else if (!apply) console.log(`dry run: ${total - before.journal} migration(s) would be applied; add --apply`);

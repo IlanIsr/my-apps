@@ -12,27 +12,27 @@ Shared causes:
 
 ## Matrix
 
-Classes: **defect**, **investigation**, **approved limit**, **UI**, **extension** (of another finding). « Evidence »: *test* = automated regression test; *real* = checked on the local real-data application (figures and screenshots in the protected folder); *journey* = Playwright on the synthetic `e2e` branch. « Approval »: what waits for the user (proposals P-1 … P-7 below).
+Classes: **defect**, **investigation**, **approved limit**, **UI**, **extension** (of another finding). « Evidence »: *test* = automated regression test; *real* = checked on the local real-data application (figures and screenshots in the protected folder); *journey* = Playwright on the synthetic `e2e` branch. « Approval »: what waited for, or still waits for, the user (proposals P-1 … P-8 and their decisions below).
 
 | ID | Class | Cause / conclusion | Status | Where | Regression test | Evidence | Limit · approval |
 |---|---|---|---|---|---|---|---|
 | REAL-001 | defect | Local launcher started on an IP literal | done | `scripts/legacy-migration/dev-real*.mjs` | `tests/unit/dev-real.test.ts` | test, real | — |
 | REAL-002 | defect | C4 | done | `_ui/navigation.ts` `useAppRouter` (every V1 view), `NavigationProgress` (content marked as refreshing, duplicate navigation ignored), `MonthNav`; grouped reads in `server/stats.ts` and `server/projections.ts` | existing statistics / projection suites (same figures) | real (timings, private), journey | Timings are local development figures; no production measurement exists |
-| REAL-003 | approved rule + config | Statements are required from the day each source was added; an imported statement never makes earlier days « required » (D-018 / D-021, kept) | done (explanation, one-click prefill) | Imports › coverage | `tests/unit/acceptance-coverage.test.ts` | test, real | **P-4** — the user declares the past requirement |
+| REAL-003 | approved rule + config | Statements were required from the day each source was added; an imported statement never makes earlier days « required » (D-018 / D-021, kept) | done | Imports › coverage (explanation, prefill); requirement start set to the first day of the past year for the two sources with statements (D-045); accounts without statements named beside the coverage | `tests/unit/acceptance-coverage.test.ts`, `tests/integration/acceptance-history.test.ts` | test, real | Closing a past month that holds unresolvable pending lines: **P-8** |
 | REAL-004 | defect | A source's cell and the month's total used two different status orders | done | `domain/imports/coverage.ts` `sourceStatus` | `acceptance-coverage.test.ts` | test, real | — |
 | REAL-005 | defect | « Upcoming » listed the planned operations only | done | `server/projections.ts` `upcomingFlows`, Overview widget | `tests/integration/projections.test.ts` | test, real | — |
 | REAL-006 | defect (blocking) | C1 | done | `domain/commitments.ts` `outstandingAt` — one rule for every screen, report and projection | `tests/unit/commitments.test.ts`, `tests/integration/acceptance-finances.test.ts` | test, real | — |
 | REAL-007 | UI | Forward-looking widgets do not follow the period, without saying so | done | Overview: « today · not the period » tag | — | real | — |
 | REAL-008 | defect | C1 + a fixed « today » wording on a screen that shows the period's last day | done | `financesView.asOf`, Finance screen note, basis of each outstanding | `acceptance-finances.test.ts` | test, real | — |
-| REAL-009 | defect + model limit | C2, C3 | partial | Finance tiles (« partial »), loan page (alert, link to the pending lines) | `acceptance-finances.test.ts` | test, real | **P-2** |
+| REAL-009 | defect + model limit | C2, C3 | done (D-044, P-2) | A confirmed debit is attached to its loan before its split is known; loan page (payments with unknown split, upper-bound outstanding), Finance tiles, completion on the same line | `tests/integration/acceptance-loan-payments.test.ts`, `acceptance-finances.test.ts`, `tests/unit/commitments.test.ts` | test, real (screens load; attaching is the user's action) | An attached payment enters the ledger's cash postings only once completed, and blocks its month's closing like any pending line (D-045) |
 | REAL-010 | defect | C2: null on some screens, 0 on others | done | `domain/savings.ts` `allocatedAt`, every screen | `tests/unit/savings.test.ts`, `acceptance-budgets.test.ts` | test, real | Closing snapshot and reports keep their frozen figure |
-| REAL-011 | data gap + wording | No reference-rate row was recorded by the migration; duplicated wording fixed | wording done · data proposal | `rateIs` texts | — | real | **P-1** |
+| REAL-011 | data gap + wording | No reference-rate row was recorded by the migration; duplicated wording fixed | done (D-044, P-1) | Shared reference-rate history recorded from the earliest loan's start, each change on its official date with its source | — (data; `effectiveRate` already tested) | real (private cross-check with the lender's documented rates) | One documented date differs from the official one by two days: reported, not adjusted. Automatic synchronisation: backlog |
 | REAL-012 | defect (presentation) | The plan's count was the number of recorded instalments | done | `installmentEvidence`, list / detail / settings | `tests/unit/commitments.test.ts` | test, real | — |
 | REAL-013 | UI | C5: per-row inline paddings; rows of an edge-to-edge section touched its border | done | `v1.css` `.cm-flush` (rows, sentences, first / last table cells take the card's token spacing), `Section` | — | real, journey (visual) | Plain cards not converted to `Section` keep their own spacing |
-| REAL-014 | extension of REAL-009 | Same cause | partial | as REAL-009 | as REAL-009 | test, real | **P-2** |
+| REAL-014 | extension of REAL-009 | Same cause | done (D-044, P-2) | as REAL-009 | as REAL-009 | test, real | as REAL-009 |
 | REAL-015 | approved decision + UI | No income rule was created by the migration (approved); the screen showed zeros | done | `no-planned-income` notice, « not planned » rows | `tests/unit/projection.test.ts` | test, real | No rule is created automatically |
 | REAL-016 | defect | C2: unknown rate treated as no interest | done | `domain/projection/engine.ts` | `tests/unit/projection.test.ts` | test, real | — |
-| REAL-017 | investigation | Not a date, recurrence or time-zone defect: the estimate is a planned operation paid by a deferred card on its debit day, so its debit falls one cycle later | proposal | — | — | real (rule read, private) | **P-3**; the provisional representation is unchanged |
+| REAL-017 | investigation | Not a date, recurrence or time-zone defect: the estimate was a planned operation paid by a deferred card on its debit day, so its debit fell one cycle later | done (D-044, P-3) | The rule's payment means (data); projection unchanged in code | — (data) | real: the projected schedule month by month and its total, checked by the read-only verification | Provisional representation unchanged: still an estimate, never an operation |
 | REAL-018 | investigation | The estimate averages the months that are « usable » (D-020), now listed with their coverage; debits of card purchases absent from the card's own statement were counted beside the documented bill | done (explanation, flag) | Projections: months used, `unverified-card-debits` | `tests/unit/projection.test.ts` | test, real | **P-5**; methodology unchanged |
 | REAL-019 | defect | C2: an allocation never set shown as 0 with a full bar | done | `envelopeMonthView.unset` / `reason` | `acceptance-budgets.test.ts` | test, real | — |
 | REAL-020 | UI | — | done | Budgets › cash to return: totals, per envelope, confirmed bulk action | — | real | Marking still creates no movement |
@@ -51,7 +51,7 @@ Classes: **defect**, **investigation**, **approved limit**, **UI**, **extension*
 | REAL-033 | defect (wording) | The pending list reused the history's « import date » heading | done | Imports › pending lines | — | real | — |
 | REAL-034 | UI | No filter on pending lines | done | `domain/imports/pending.ts`, filters in the URL | `tests/unit/import-pending.test.ts` | test, real | — |
 | REAL-035 | UI | Coverage limited to the last six months | done | Imports › coverage `?cov=` | — | real | — |
-| REAL-036 | defect (blocking) | The pending-line screen offered only the natures that need a category | done | `server/imports.ts` (`loan`, transfer, refund), `PendingLineView` | `tests/integration/acceptance-reconciliation.test.ts` | test, real | A repayment whose split is unknown stays pending: **P-2** |
+| REAL-036 | defect (blocking) | The pending-line screen offered only the natures that need a category | done | `server/imports.ts` (`loan`, transfer, refund; attach / detach a loan), `PendingLineView` | `tests/integration/acceptance-reconciliation.test.ts`, `acceptance-loan-payments.test.ts` | test, real | Card bills of other issuers: backlog |
 | REAL-037 | UI | No way back to the list, no next line | done | Pending line: back, rank, previous / next | `import-pending.test.ts` | test, real | — |
 | REAL-038 | UI | C5: sections written as plain cards (incl. the observation first numbered UI-046) | done | `_ui/Section.tsx` (whole head toggles, count, tools); 38 plain cards of the statistics, commerce and import-detail screens converted | — | real, journey | A few plain cards without a head stay as they are |
 | REAL-039 | UI | The import detail was a bare list | done | `domain/imports/detail.ts`, `ImportDetail` (search, status, nature read, dates, count, link to a waiting line or to its operation) | `tests/unit/import-detail.test.ts` | test, real | — |
@@ -64,21 +64,24 @@ Classes: **defect**, **investigation**, **approved limit**, **UI**, **extension*
 | REAL-046 | investigation (approved limit) | The model has the purchase unit, the content of one piece (in litres or kilograms) and the comparable unit; it has no number of items per package. A multipack normalises once its total content is entered; countable packs compare per package | reported | — | — | real (private counts) | Backlog candidate; nothing inferred from names |
 | REAL-047 | defect | The closing's coverage step read « nothing to do » under unknown coverage | done | `domain/closing.ts` step 3 | `tests/unit/closing.test.ts` | test, real | — |
 
-## Proposals awaiting approval
+## Proposals and the user's decisions (2026-12-09)
 
-Exact changes, impact, verification and rollback are in the protected folder (`phase-12.7/propositions-et-verification-…md`). None is applied.
+Details, values and evidence are in the protected folder (`phase-12.7/`).
 
-- **P-1 (REAL-011)** — record the reference rate documented by the bank on its documented date, from that date only.
-- **P-2 (REAL-009 / 014 / 036)** — smallest model change for a repayment whose split is unknown: an optional link from a pending statement line to its loan (additive schema change).
-- **P-3 (REAL-017)** — pay the estimated financing adjustment from the account on the approved date instead of by the deferred card; it stays an estimate.
-- **P-4 (REAL-003)** — the user declares, per source, the past period for which statements were required.
-- **P-5 (REAL-018)** — whether card purchases absent from their card's statement stay in the projection.
-- **P-6 (REAL-032)** — fix the order of the private issuer-category map; reclassifying the operations concerned is the user's decision.
-- **P-7 (verification traces)** — remove the previous application's default rows written for the local user in the source tables, and reset one display preference (see below).
+| | Subject | Decision | State |
+|---|---|---|---|
+| P-1 | Reference-rate history | approved, extended to the whole history since the earliest loan | applied (D-044) |
+| P-2 | A payment attached to its loan before its split is known | approved (additive schema change) | implemented and migrated (D-044) |
+| P-3 | Estimated financing adjustment in its month | approved | applied, schedule verified (D-044) |
+| P-4 | Statements required for the past year | approved for the bank account and its card | applied; wording added (D-045) |
+| P-5 | Card purchases absent from their card's statement | **no change approved** | private review table prepared |
+| P-6 | Issuer-category map | map correction approved; **reclassification not approved** | private map corrected; private review table by merchant prepared |
+| P-7 | Traces of the local runs | approved | applied (D-044) |
+| P-8 | Marking a past month « reviewed as incomplete history » | new, from the P-4 investigation | **proposal** — see D-045 |
 
 ## Found by the read-only verification
 
-- No financial table of the real-data branch was written since the migration ended. Two non-financial traces exist, both from running the application locally: display preferences changed by my own clicks during visual checks (period selector, a section toggle), and the previous application's default categories created for the local user by its home page, which this branch still serves at `/`. The launcher now redirects those pages when started on the real-data branch (`realDataRedirects`, tested), and interaction checks are done on the synthetic environment only.
+- No financial table of the real-data branch was written since the migration ended. Two non-financial traces exist, both from running the application locally: display preferences changed by my own clicks during visual checks (period selector, a section toggle), and the previous application's default categories created for the local user by its home page, which this branch still serves at `/`. The launcher now redirects those pages when started on the real-data branch (`realDataRedirects`, tested), and interaction checks are done on the synthetic environment only. Both traces were removed with the user's approval (P-7, D-044).
 
 ## Verification of the campaign (2026-12-09)
 
@@ -86,3 +89,7 @@ Exact changes, impact, verification and rollback are in the protected folder (`p
 - Playwright journeys on the synthetic `e2e` branch, desktop and phone: a full run found five failures — three presentation defects introduced by this campaign and fixed (a long section title did not wrap inside its head on a phone; the shopping list's head lost its phone layout to the new section-tools rule; an amount written as words widened its tile), and two journeys that measured too early (a date typed before the page was interactive — the journey now waits; a dialog measured during its opening). The three files concerned and the visual captures were then run again in full: green. The files that had passed were not run a second time after those three style fixes.
 - Visual captures (desktop, phone, French / English / Hebrew, light / dark, privacy levels) taken on synthetic data and kept outside the repository; real-data screens checked by loading and reading them only.
 - Read-only verification of the real-data branch: see « Found by the read-only verification » above; figures in the protected folder.
+
+## After the user's decisions (2026-12-09)
+
+The approved changes were applied to the real-data branch through the application's own services by a temporary script reading a private plan (`scripts/legacy-migration/apply-acceptance.ts`), after a dry run; a second run changes nothing. The read-only verification then distinguishes the authorised writes (preferences, reference rates, statement requirements, the estimate's rule, a line's loan) from any other: none other was found, and no financial table of the migration was written. Regression results of the final candidate are in the campaign's final report.

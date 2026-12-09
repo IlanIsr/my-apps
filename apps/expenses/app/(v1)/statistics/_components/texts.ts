@@ -35,6 +35,9 @@ export interface StatsTexts {
     incompleteHelp: string;
     unverifiedHelp: string;
     coverage: (pct: string) => string;
+    /** D-045: the accounts no statement vouches for — what the coverage says nothing about. */
+    outsideStatements: (names: string) => string;
+    outsideStatementsHelp: string;
     pendingLines: (n: number) => string;
     partialHistory: (start: string) => string;
     untracked: string;
@@ -79,6 +82,7 @@ export interface StatsTexts {
     ofIncome: (pct: string) => string;
     unknownDebt: (n: number) => string;
     pendingDebits: (n: number) => string;
+    unallocated: (n: number) => string;
   };
   quality: Record<"final" | "provisional" | "incomplete" | "unverified" | "estimated" | "declared" | "unknown", string>;
   alerts: {
@@ -274,6 +278,7 @@ export interface StatsTexts {
     /** `asOf`: the past period's last day; null = today (REAL-008). */
     periodNote: (asOf: string | null) => string;
     pendingDebitsHelp: string;
+    unallocatedHelp: string;
     noAllocationYet: string;
     /** Where an outstanding amount comes from (REAL-006 / REAL-008). */
     basis: { declared: (d: string) => string; declaredPlus: (d: string, n: number) => string; movements: string; unknownBefore: (d: string) => string; incomplete: string; never: string };

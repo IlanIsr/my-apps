@@ -132,9 +132,28 @@ export interface Outstanding {
    * (`firstDeclared`), or holds repayments with nothing they repay (null).
    */
   incomplete?: { firstDeclared: IsoDate | null };
+  /**
+   * Confirmed payments attached to the loan whose split is unknown, made after the figure's base (D-044): none of
+   * their amount is taken off — the part that repaid principal is not known — so the figure is an upper bound, by at
+   * most `amount`. A payment made on or before a declaration is contained in it and never listed here.
+   */
+  unallocated?: { count: number; amount: number };
 }
 
-export function outstandingAt(declared: readonly DeclaredOutstanding[], moves: readonly PrincipalMovement[], date: IsoDate): Outstanding {
+/** A confirmed payment of a loan whose principal / interest / fees split is not known yet (a pending statement line). */
+export interface UnallocatedPayment {
+  date: IsoDate;
+  amount: number;
+}
+
+export function outstandingAt(declared: readonly DeclaredOutstanding[], moves: readonly PrincipalMovement[], date: IsoDate, payments: readonly UnallocatedPayment[] = []): Outstanding {
+  const out = knownOutstanding(declared, moves, date);
+  if (out.amount === null) return out;
+  const since = payments.filter((p) => compareDates(p.date, date) <= 0 && (!out.from || compareDates(p.date, out.from.date) > 0));
+  return since.length ? { ...out, unallocated: { count: since.length, amount: since.reduce((s, p) => s + p.amount, 0) } } : out;
+}
+
+function knownOutstanding(declared: readonly DeclaredOutstanding[], moves: readonly PrincipalMovement[], date: IsoDate): Outstanding {
   let base: DeclaredOutstanding | null = null;
   for (const d of declared) {
     if (d.supersededBy || compareDates(d.date, date) > 0) continue;

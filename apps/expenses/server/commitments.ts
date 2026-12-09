@@ -11,7 +11,7 @@
  */
 import "server-only";
 
-import { and, asc, eq, inArray, isNotNull, lt, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import { accounts, commitmentBalances, commitmentRateTerms, commitments, referenceRates, statementLines, transactionSettlements, transactions } from "@/db/fin";
@@ -83,6 +83,8 @@ export interface CommitmentData {
   movements: PrincipalMovement[];
   /** Days of the bank debits of the loan's account still waiting for a decision (REAL-009): possibly its repayments. */
   pendingDebits: IsoDate[];
+  /** Confirmed debits attached to the loan whose split is unknown (D-044), newest first. */
+  unallocated: { lineId: string; date: IsoDate; amount: number }[];
   /** Instalment numbers (k of n) of the statement lines reconciled with an instalment purchase (REAL-012). */
   statementInstallments: { k: number | null; n: number | null }[];
 }
@@ -102,6 +104,7 @@ export async function pendingAccountDebits(db: Executor, ctx: Ctx, accountIds: r
         eq(statementLines.ownerId, ctx.ownerId),
         eq(statementLines.state, "applied"),
         eq(statementLines.outcome, "later"),
+        isNull(statementLines.commitmentId),
         lt(statementLines.amount, 0),
         ne(statementLines.kind, "card_bill"),
         inArray(
@@ -132,6 +135,11 @@ async function loadAll(db: Executor, ctx: Ctx, only?: string): Promise<{ data: C
   );
   const moves = movementsOf(views);
   const debits = await pendingAccountDebits(db, ctx, [...new Set(rows.flatMap((c) => (c.type === "loan" && c.accountId ? [c.accountId] : [])))]);
+  // D-044: confirmed debits attached to a loan, their split still unknown (pending statement lines)
+  const attached = await db
+    .select({ id: statementLines.id, commitmentId: statementLines.commitmentId, date: statementLines.date, amount: statementLines.amount })
+    .from(statementLines)
+    .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later"), isNotNull(statementLines.commitmentId)));
   const purchases = views.filter((v) => v.transaction.commitmentType === "installment" && v.transaction.kind === "expense").map((v) => v.transaction.id);
   const named = purchases.length
     ? await db
@@ -156,6 +164,10 @@ async function loadAll(db: Executor, ctx: Ctx, only?: string): Promise<{ data: C
               .map((x) => x.date)
               .sort(compareDates)
           : [],
+      unallocated: attached
+        .filter((l) => l.commitmentId === c.id)
+        .map((l) => ({ lineId: l.id, date: l.date, amount: -l.amount }))
+        .sort((a, b) => compareDates(b.date, a.date) || a.lineId.localeCompare(b.lineId)),
       statementInstallments: named.filter((l) => views.some((v) => v.transaction.id === l.transactionId && v.transaction.commitmentId === c.id)).map((l) => ({ k: l.k, n: l.n })),
     })),
   };
@@ -175,7 +187,7 @@ export function outstandingOf(d: CommitmentData, at: IsoDate): Outstanding {
     );
     return { amount: Math.max(0, s.outstanding - (purchase.transaction.cancelledInstallments ?? 0)), basis: "movements", from: null, after: s.count };
   }
-  return outstandingAt(declaredOf(d), d.movements, at);
+  return outstandingAt(declaredOf(d), d.movements, at, d.unallocated);
 }
 
 /** The outstanding of a debt / receivable at a date (quick add checks repayments against it). */
@@ -228,6 +240,8 @@ export interface CommitmentSummary {
   installmentPlan: ReturnType<typeof installmentEvidence>;
   /** A loan: bank debits of its account awaiting a decision — its repayment history is partial while there are some. */
   pendingDebits: { count: number; accountId: string; from: IsoDate; to: IsoDate } | null;
+  /** A loan: confirmed debits attached to it whose split is unknown, newest first — each is completed on its own line (D-044). */
+  unallocated: { lineId: string; date: IsoDate; amount: number }[];
 }
 
 function summarize(d: CommitmentData, refs: readonly ReferenceRate[], today: IsoDate): CommitmentSummary {
@@ -308,6 +322,7 @@ function summarize(d: CommitmentData, refs: readonly ReferenceRate[], today: Iso
       : null,
     installmentPlan: purchase ? installmentEvidence(d.statementInstallments, purchase.settlements.length) : null,
     pendingDebits: d.pendingDebits.length && c.accountId ? { count: d.pendingDebits.length, accountId: c.accountId, from: d.pendingDebits[0]!, to: d.pendingDebits.at(-1)! } : null,
+    unallocated: d.unallocated,
   };
 }
 

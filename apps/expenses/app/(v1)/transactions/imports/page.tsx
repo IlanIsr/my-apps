@@ -69,6 +69,7 @@ export default async function ImportsPage({ searchParams }: { searchParams: Prom
       }))}
       coverage={months.map((m) => monthCoverage(m, cov.requirements, cov.periods, s.today))}
       coverageNav={{ earlier, later }}
+      outside={as.filter((a) => !a.archivedAt && !cov.requirements.some((r) => r.key === `acc:${a.id}`)).map((a) => a.name).sort((x, y) => x.localeCompare(y))}
       pending={pending}
       pendingLines={lines.map((l) => ({ id: l.id, date: l.date, chargeDate: l.chargeDate, amount: l.amount, description: l.description, sourceKey: l.sourceKey, kind: l.kind }))}
       pendingFilters={parsePendingFilters(sp)}

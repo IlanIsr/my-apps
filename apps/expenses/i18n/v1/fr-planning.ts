@@ -185,6 +185,11 @@ export const frPlanning = {
       pendingNote: (n, from, to) =>
         `${n} débit${n > 1 ? "s" : ""} bancaire${n > 1 ? "s" : ""} du compte de ce prêt (${from === to ? from : `du ${from} au ${to}`}) attend${n > 1 ? "ent" : ""} encore une décision. Une échéance dont la répartition capital / intérêts n’est pas connue reste une ligne en attente : elle n’est ni dans ce tableau ni dans ses totaux, et n’est comptée ni comme dépense ni comme capital remboursé.`,
       pendingLink: "Voir ces lignes en attente",
+      unallocatedTitle: "Échéances payées, répartition inconnue",
+      unallocatedNote: (n) => `${n} débit${n > 1 ? "s" : ""} confirmé${n > 1 ? "s" : ""} par le relevé ${n > 1 ? "sont rattachés" : "est rattaché"} à ce prêt. La part de capital et d’intérêts n’est pas connue : rien n’est compté en dépense, rien n’est retiré du capital restant dû.`,
+      unallocatedComplete: "Compléter la répartition",
+      unallocatedSplit: "inconnue",
+      upperBound: (n) => `borne haute : ${n} échéance${n > 1 ? "s" : ""} payée${n > 1 ? "s" : ""} depuis, répartition inconnue`,
       repFoot: "Seuls les intérêts et les frais sont des dépenses (Frais financiers). Le capital réduit la dette.",
       noRepayment: "Aucun remboursement enregistré.",
       statements: "Encours : relevés de la banque",

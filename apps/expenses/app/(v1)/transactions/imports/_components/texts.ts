@@ -15,6 +15,8 @@ export interface ImportTexts {
   coverage: {
     title: string;
     text: string;
+    /** D-045: accounts that have no statement at all. */
+    outside: (names: string) => string;
     complete: string;
     partial: (pct: string) => string;
     none: string;
@@ -165,6 +167,16 @@ export interface ImportTexts {
     splitExact: string;
     splitLeft: string;
     splitUnknown: string;
+    /** D-044: a bank debit attached to its loan before its split is known. */
+    assign: string;
+    assignHelp: string;
+    assignedTitle: (loan: string) => string;
+    assignedText: string;
+    detach: string;
+    assignDone: string;
+    detachDone: string;
+    interestEstimate: string;
+    interestEstimateNote: string;
     proceedsHelp: string;
     transferTo: string;
     transferFrom: string;

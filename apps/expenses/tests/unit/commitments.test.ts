@@ -157,3 +157,32 @@ describe("REAL-012 — an instalment plan known only by its last documented inst
     expect(installmentEvidence([], 4)).toBeNull();
   });
 });
+
+/**
+ * D-044 — confirmed payments attached to a loan whose split is unknown: nothing of them leaves the outstanding, the
+ * figure says it is an upper bound by at most their amount, and a declaration contains everything paid before it.
+ */
+describe("outstanding with payments whose split is unknown", () => {
+  const declared = [{ id: "d1", date: "2031-04-30", amount: 4_300_000, supersededBy: null }];
+  const payments = [
+    { date: "2031-04-10", amount: 130_000 },
+    { date: "2031-05-10", amount: 130_000 },
+    { date: "2031-06-10", amount: 130_000 },
+  ];
+
+  it("after a declaration: the declared figure, flagged with the payments made since — never reduced by them", () => {
+    expect(outstandingAt(declared, [], "2031-05-31", payments)).toEqual({ amount: 4_300_000, basis: "declared", from: { date: "2031-04-30", amount: 4_300_000 }, after: 0, unallocated: { count: 1, amount: 130_000 } });
+    expect(outstandingAt(declared, [], "2031-06-30", payments).unallocated).toEqual({ count: 2, amount: 260_000 });
+  });
+
+  it("a payment made on or before the declaration is contained in it; a known repayment still counts, once", () => {
+    expect(outstandingAt(declared, [], "2031-04-30", payments).unallocated).toBeUndefined();
+    const known = [{ date: "2031-05-20", amount: -50_000 }];
+    expect(outstandingAt(declared, known, "2031-05-31", payments)).toMatchObject({ amount: 4_250_000, after: 1, unallocated: { count: 1, amount: 130_000 } });
+  });
+
+  it("before any declaration the outstanding stays unknown: an unsplit payment never makes a figure", () => {
+    expect(outstandingAt(declared, [], "2031-04-15", payments)).toMatchObject({ amount: null, basis: "unknown" });
+    expect(outstandingAt(declared, [], "2031-04-15", payments).unallocated).toBeUndefined();
+  });
+});

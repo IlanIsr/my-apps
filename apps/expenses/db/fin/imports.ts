@@ -22,7 +22,7 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, foreignKey, index, integer, jsonb, primaryKey, smallint, text, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import { accounts, cards, categories, day, fin, merchants, ownedColumns, ts } from "./core";
+import { accounts, cards, categories, commitments, day, fin, merchants, ownedColumns, ts } from "./core";
 import { transactionSettlements, transactions } from "./transactions";
 
 const money = (name: string) => bigint(name, { mode: "number" });
@@ -114,9 +114,19 @@ export const statementLines = fin.table(
     transactionId: uuid("transaction_id"),
     settlementId: uuid("settlement_id"),
     decidedAt: ts("decided_at"),
+    /**
+     * The loan a bank debit pays, said before its split is known (D-044). The line stays the confirmed movement —
+     * its amount and its day — and stays pending: no repayment exists until principal + interest + fees are given.
+     * Kept on the line that replaces it once resolved, as provenance.
+     */
+    commitmentId: uuid("commitment_id"),
   },
   (t) => [
     unique("statement_lines_owner_id_uq").on(t.ownerId, t.id),
+    foreignKey({ columns: [t.ownerId, t.commitmentId], foreignColumns: [commitments.ownerId, commitments.id], name: "statement_lines_commitment_fk" }),
+    // only a debit of a bank account can be a loan payment
+    check("statement_lines_commitment_ck", sql`${t.commitmentId} IS NULL OR (${t.amount} < 0 AND ${t.sourceKey} LIKE 'acc:%')`),
+    index("statement_lines_commitment_idx").on(t.ownerId, t.commitmentId).where(sql`${t.commitmentId} IS NOT NULL`),
     foreignKey({ columns: [t.ownerId, t.batchId], foreignColumns: [importBatches.ownerId, importBatches.id], name: "statement_lines_batch_fk" }).onDelete("cascade"),
     foreignKey({ columns: [t.ownerId, t.transactionId], foreignColumns: [transactions.ownerId, transactions.id], name: "statement_lines_transaction_fk" }),
     foreignKey({ columns: [t.ownerId, t.settlementId], foreignColumns: [transactionSettlements.ownerId, transactionSettlements.id], name: "statement_lines_settlement_fk" }),

@@ -71,7 +71,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
             value={<Amount value={c.lastDeclared?.amount ?? null} t={fig} />}
             meta={c.lastDeclared ? [day(c.lastDeclared.date, true), c.lastDeclared.source, fresh.status !== "recent" && fresh.ageDays !== null ? t.freshness.days(fresh.ageDays) : null].filter(Boolean).join(" · ") : undefined}
           />
-          <Kpi label={L.kpis.estimated} value={<Amount value={c.outstanding.amount} t={fig} estimated />} meta={L.kpis.estimatedMeta(c.outstanding.after)} />
+          <Kpi label={L.kpis.estimated} value={<Amount value={c.outstanding.amount} t={fig} estimated />} meta={c.outstanding.unallocated ? L.upperBound(c.outstanding.unallocated.count) : L.kpis.estimatedMeta(c.outstanding.after)} />
           <Kpi label={L.kpis.monthly} value={<Amount value={c.monthlyPayment} t={fig} />} meta={L.kpis.monthlyMeta} />
           <Kpi
             label={L.kpis.rate}
@@ -80,7 +80,42 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
           />
         </div>
         <div className="cm-grid">
-          <Section id="fin:ln-rep" title={L.repayments} iconNode={<List className="ex-ic ex-ic--sm" aria-hidden />} summary={`${L.repaymentsCount(c.repayments.length)}${c.pendingDebits ? ` · ${L.partial}` : ""}`} flush className="cm-span2">
+          <Section id="fin:ln-rep" title={L.repayments} iconNode={<List className="ex-ic ex-ic--sm" aria-hidden />} summary={`${L.repaymentsCount(c.repayments.length)}${c.pendingDebits || c.unallocated.length ? ` · ${L.partial}` : ""}`} flush className="cm-span2">
+            {c.unallocated.length ? (
+              <div style={{ padding: "12px 16px 0" }} data-testid="loan-unallocated">
+                <Alert severity="info" title={L.unallocatedTitle}>
+                  {L.unallocatedNote(c.unallocated.length)}
+                </Alert>
+                <div className="ov-tablewrap" style={{ marginTop: 8 }}>
+                  <table className="ex-table cm-table">
+                    <thead>
+                      <tr>
+                        <th>{L.repCols.date}</th>
+                        <th className="ex-num">{L.repCols.total}</th>
+                        <th>{L.repCols.principal} · {L.repCols.interest}</th>
+                        <th>
+                          <span className="ex-sr">{L.unallocatedComplete}</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {c.unallocated.map((u) => (
+                        <tr key={u.lineId}>
+                          <td>{day(u.date, true)}</td>
+                          <td className="ex-num"><Amount value={u.amount} t={fig} /></td>
+                          <td className="ex-subtle">{L.unallocatedSplit}</td>
+                          <td>
+                            <Link className="ex-btn ex-btn--link ex-btn--sm" href={`/transactions/imports/lines/${u.lineId}`}>
+                              {L.unallocatedComplete}
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ) : null}
             {c.pendingDebits ? (
               <div style={{ padding: "12px 16px 0" }}>
                 <Alert
@@ -124,7 +159,7 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
                       </tr>
                     ))}
                     <tr className="cm-tfoot">
-                      <td>{c.pendingDebits ? L.totalPartial : L.totalTracked}</td>
+                      <td>{c.pendingDebits || c.unallocated.length ? L.totalPartial : L.totalTracked}</td>
                       <td className="ex-num"><Amount value={tot("total")} t={fig} /></td>
                       <td className="ex-num"><Amount value={tot("principal")} t={fig} /></td>
                       <td className="ex-num"><Amount value={tot("interest")} t={fig} /></td>

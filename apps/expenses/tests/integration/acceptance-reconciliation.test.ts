@@ -60,7 +60,9 @@ describe("REAL-036 — a pending bank debit resolved as a loan repayment", () =>
     const s = await pendingStatement();
     const view = await pendingLineView(db, s.ctx, s.line(-130_000), today);
     expect(view.kinds).toEqual(["expense", "fee", "transfer", "loan"]);
-    expect(view.loans).toEqual([{ id: s.loan.id, name: "Prêt travaux", accountId: s.bank.id }]);
+    // …each with an indicative interest for the payment: the outstanding and the rate known the day before (never recorded)
+    expect(view.loans).toEqual([{ id: s.loan.id, name: "Prêt travaux", accountId: s.bank.id, interestEstimate: 16_125 }]);
+    expect(view).toMatchObject({ assigned: null, assignable: true });
     expect(view.accounts.map((a) => a.id)).toEqual([s.savings.id]);
     // a refund is offered only when a purchase it may refund exists
     expect((await pendingLineView(db, s.ctx, s.line(200_000), today)).kinds).toEqual(["income", "reimbursement", "transfer", "loan"]);

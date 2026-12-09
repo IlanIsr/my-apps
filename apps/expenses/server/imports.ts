@@ -51,6 +51,7 @@ import { toShekelsString } from "@/domain/money";
 import { nameKey } from "@/domain/references";
 
 import { type Ctx, type Executor, type FinDb, type FinTx, ServiceError, audit, inTransaction } from "./core";
+import { listCommitments } from "./commitments";
 import { insertEntry } from "./entry";
 import { getPreferences } from "./preferences";
 import { confirmOccurrence, plannedOccurrences } from "./recurring";
@@ -555,11 +556,16 @@ export async function applyImport(db: FinDb, ctx: Ctx, id: string, raw: ApplyInp
     for (const p of ordered) {
       const d = p.status === "already" ? null : decisions.get(p.line.row)!;
       // a pending « later » line of the same identity is replaced by this one (kept as history, never applied twice)
+      let attachedLoan: string | null = null;
       if (p.deferredBefore) {
-        await tx
+        const replaced = await tx
           .update(statementLines)
           .set({ state: "superseded" })
-          .where(and(eq(statementLines.ownerId, ictx.ownerId), eq(statementLines.sourceKey, source.key), eq(statementLines.fingerprint, p.fingerprint), eq(statementLines.occurrence, p.occurrence), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later")));
+          .where(and(eq(statementLines.ownerId, ictx.ownerId), eq(statementLines.sourceKey, source.key), eq(statementLines.fingerprint, p.fingerprint), eq(statementLines.occurrence, p.occurrence), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later")))
+          .returning({ commitmentId: statementLines.commitmentId });
+        // D-044: a debit attached to a loan keeps that loan — left « later » again, or completed as its repayment
+        attachedLoan = replaced.find((x) => x.commitmentId)?.commitmentId ?? null;
+        if (attachedLoan && d && d.action !== "later" && !(d.action === "create" && d.kind === "loan" && d.commitmentId === attachedLoan)) throw new ServiceError("forbidden-state", "attached-to-loan");
       }
       // a possible duplicate the user says is another transaction: the next free rank of its identity
       let occurrence = p.occurrence;
@@ -602,6 +608,7 @@ export async function applyImport(db: FinDb, ctx: Ctx, id: string, raw: ApplyInp
           transactionId: outcome.transactionId,
           settlementId: outcome.settlementId,
           decidedAt: new Date(),
+          commitmentId: attachedLoan,
         })
         .returning({ id: statementLines.id });
       lineIds.set(p.line.row, line!.id);
@@ -1171,10 +1178,17 @@ export async function pendingLineView(db: Executor, ctx: Ctx, lineId: string, to
       : [],
   ]);
   const originals = p.originals.filter((o): o is typeof o & { transactionId: string } => !!o.transactionId);
+  // an indicative interest for a repayment: the outstanding and the rate known the day before — shown as an estimate, never recorded
+  const estimates = loans.length && l.amount < 0 ? new Map((await listCommitments(db, ctx, addDays(l.date, -1))).commitments.map((c) => [c.id, c.nextInterestEstimate])) : new Map<string, number | null>();
+  const [attachedTo] = l.commitmentId ? await db.select({ id: commitments.id, name: commitments.name }).from(commitments).where(and(eq(commitments.ownerId, ctx.ownerId), eq(commitments.id, l.commitmentId))) : [];
   return {
     token,
+    /** D-044: the loan this debit was attached to before its split was known (the split is completed here). */
+    assigned: attachedTo ? { commitmentId: attachedTo.id, name: attachedTo.name } : null,
+    /** A bank debit may be attached to a loan without its split. */
+    assignable: source.kind === "bank" && l.amount < 0 && p.kind !== "card_bill",
     kinds: kinds.filter((k) => k !== "refund" || originals.length > 0),
-    loans,
+    loans: loans.map((x) => ({ ...x, interestEstimate: estimates.get(x.id) ?? null })),
     accounts: others,
     originals: originals.map((o) => ({ transactionId: o.transactionId, date: o.date, amount: o.amount })),
     batch: { id: b.id, fileName: b.fileName, periodFrom: b.periodFrom, periodTo: b.periodTo },
@@ -1217,6 +1231,11 @@ export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, ra
     const { source, plan, token } = await planOf(tx, rctx, b, today, l.rowIndex);
     if (token !== parsed.data.token) throw new ServiceError("stale", "plan");
     const p = plan.lines.find((x) => x.line.row === l.rowIndex)!;
+    // D-044: a debit attached to a loan is completed as a repayment of that loan — or detached first
+    if (l.commitmentId) {
+      if (d.action !== "create" || d.kind !== "loan") throw new ServiceError("forbidden-state", "attached-to-loan");
+      if (d.commitmentId !== l.commitmentId) throw new ServiceError("invalid", "commitment");
+    }
     // the pending line becomes history; its resolution takes its place in the same import
     await tx.update(statementLines).set({ state: "superseded" }).where(eq(statementLines.id, l.id));
     const effects: Effect[] = [];
@@ -1248,6 +1267,7 @@ export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, ra
         transactionId: outcome.transactionId,
         settlementId: outcome.settlementId,
         decidedAt: new Date(),
+        commitmentId: l.commitmentId,
       })
       .returning({ id: statementLines.id });
     if ("reject" in d && d.reject?.length) {
@@ -1269,6 +1289,38 @@ export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, ra
     }
     await audit(tx, rctx, { entity: "statement_line", entityId: line!.id, action: "resolve", before: { outcome: "later" }, after: { outcome: outcome.outcome, transactionId: outcome.transactionId }, months: [...months] });
     return { lineId: line!.id, outcome: outcome.outcome, transactionId: outcome.transactionId };
+  });
+}
+
+/**
+ * D-044 — says which loan a pending bank debit pays, before its split is known (null detaches it). The line stays
+ * the confirmed movement and stays pending: no operation is created, nothing is an expense, nothing leaves the
+ * outstanding. One line, one loan; attaching it again to the same loan changes nothing.
+ */
+export async function assignPendingLineToLoan(db: FinDb, ctx: Ctx, lineId: string, commitmentId: string | null) {
+  if (commitmentId !== null && !z.uuid().safeParse(commitmentId).success) throw new ServiceError("invalid", "commitment");
+  const rctx: Ctx = { ...ctx, origin: "reconciliation" };
+  return inTransaction(db, async (tx) => {
+    await lockImports(tx, rctx);
+    const l = await pendingLine(tx, rctx, lineId, true);
+    if (l.commitmentId === commitmentId) return { lineId: l.id, commitmentId };
+    if (commitmentId !== null) {
+      if (!l.sourceKey.startsWith("acc:") || l.amount >= 0 || l.kind === "card_bill") throw new ServiceError("invalid", "not-a-bank-debit");
+      const [loan] = await tx.select().from(commitments).where(and(eq(commitments.ownerId, rctx.ownerId), eq(commitments.id, commitmentId)));
+      if (!loan) throw new ServiceError("invalid-reference", "commitment");
+      if (loan.type !== "loan" || loan.archivedAt || loan.closed) throw new ServiceError("invalid", "commitment");
+      if (loan.accountId && `acc:${loan.accountId}` !== l.sourceKey) throw new ServiceError("invalid", "commitment-account");
+    }
+    await tx.update(statementLines).set({ commitmentId }).where(and(eq(statementLines.ownerId, rctx.ownerId), eq(statementLines.id, l.id)));
+    await audit(tx, rctx, {
+      entity: "statement_line",
+      entityId: l.id,
+      action: commitmentId ? "assign-loan" : "unassign-loan",
+      before: { commitmentId: l.commitmentId },
+      after: { commitmentId, date: l.date, amount: l.amount },
+      months: [monthOf(l.date)],
+    });
+    return { lineId: l.id, commitmentId };
   });
 }
 

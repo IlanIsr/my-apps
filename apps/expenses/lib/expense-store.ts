@@ -76,6 +76,9 @@ export async function listCategories(ownerId: string): Promise<Category[]> {
     .where(eq(categories.ownerId, ownerId))
     .orderBy(asc(categories.position));
   if (rows.length > 0) return rows.map(toCategory);
+  // Started against the real-data branch (local acceptance of V1), this application never initialises anything: its
+  // tables there are the source the migration was read from. Its pages are redirected as well (`realDataRedirects`).
+  if (process.env.EXPENSES_REAL_DATA === "1") return [];
 
   await db()
     .insert(categories)

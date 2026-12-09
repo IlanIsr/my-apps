@@ -88,6 +88,11 @@ export interface Frame {
   quality: ComparisonQuality | null;
   /** Statement coverage of the elapsed part of the period (null ratio = nothing required). */
   coverage: { ratio: number | null; status: string; missing: number; undetermined: number };
+  /**
+   * Accounts no statement is required for at any day of the period (cash, a meal card…), by name: what the coverage
+   * above says nothing about. « Statements covered » is never « everything is known » (D-045).
+   */
+  outsideStatements: string[];
   state: ReturnType<typeof periodState>;
   tracking: Tracking;
   historyStart: IsoDate | null;
@@ -102,7 +107,7 @@ export interface Frame {
 /** The period, its comparison and their facts — the base of every Statistics screen. */
 export async function statsFrame(db: Executor, ctx: Ctx, query: StatsQuery, today: IsoDate): Promise<Frame> {
   // REAL-002: independent reads are asked together (the page waits for the slowest, not for their sum)
-  const [start, cov] = await Promise.all([historyStart(db, ctx), coverageInputs(db, ctx)]);
+  const [start, cov, owned] = await Promise.all([historyStart(db, ctx), coverageInputs(db, ctx), db.select({ id: accounts.id, name: accounts.name, archivedAt: accounts.archivedAt }).from(accounts).where(eq(accounts.ownerId, ctx.ownerId))]);
   const period = resolvePeriod(query.period, today, start);
   const comparison = comparisonRange(period, query.compare);
   const from = comparison && compareDates(comparison.from, period.from) < 0 ? comparison.from : period.from;
@@ -124,6 +129,10 @@ export async function statsFrame(db: Executor, ctx: Ctx, query: StatsQuery, toda
     comparison,
     quality,
     coverage: { ratio: current.elapsedRatio, status: current.status, missing: current.missing, undetermined: current.undetermined },
+    outsideStatements: owned
+      .filter((a) => objectActiveIn(a.archivedAt, monthOf(period.through)) && !cov.requirements.some((q) => q.key === `acc:${a.id}` && compareDates(q.from, period.through) <= 0 && (q.to === null || compareDates(q.to, period.from) >= 0)))
+      .map((a) => a.name)
+      .sort((a, b) => a.localeCompare(b)),
     state: periodState(period.complete, current, tracking),
     tracking,
     historyStart: start,
@@ -370,6 +379,7 @@ export function frameSummary(frame: Frame) {
     comparison: frame.comparison,
     quality: frame.quality,
     coverage: frame.coverage,
+    outsideStatements: frame.outsideStatements,
     state: frame.state,
     tracking: frame.tracking,
     historyStart: frame.historyStart,
@@ -540,6 +550,9 @@ export async function financesView(db: Executor, ctx: Ctx, query: StatsQuery, to
   // bank debits of the loans' accounts still awaiting a decision in the period: their split is not in the figures below
   const loanAccounts = [...new Set(commitments.owed.flatMap((c) => (c.type === "loan" && c.accountId ? [c.accountId] : [])))];
   const pendingDebits = (await pendingAccountDebits(db, ctx, loanAccounts)).filter((d) => compareDates(d.date, frame.period.from) >= 0 && compareDates(d.date, frame.period.through) <= 0).length;
+  // D-044: confirmed debits of the period attached to a loan whose split is unknown — paid, in neither figure below
+  const attached = commitments.owed.flatMap((c) => c.unallocated).filter((u) => compareDates(u.date, frame.period.from) >= 0 && compareDates(u.date, frame.period.through) <= 0);
+  const unallocated = { count: attached.length, amount: attached.reduce((s, u) => s + u.amount, 0) };
   // a past period keeps the accounts that existed then, archived since or not (D-025)
   const live = balances.filter((b) => (frame.period.complete ? objectActiveIn(b.archivedAt, monthOf(asOf)) : !b.archived));
   const liquidity = declaredSum(live.filter((b) => b.liquid), asOf);
@@ -559,7 +572,7 @@ export async function financesView(db: Executor, ctx: Ctx, query: StatsQuery, to
     /** The day the balances and outstanding amounts describe (REAL-008): the period's last day when it is over, else today. */
     asOf: { date: asOf, today: !frame.period.complete },
     /** Repayments of the period: what is recorded, and the bank debits whose nature (and split) is still unknown (REAL-009). */
-    repayments: { principal: commitments.principalRepaid, interest: commitments.interestPaid, recorded: commitments.repaymentsRecorded, pendingDebits },
+    repayments: { principal: commitments.principalRepaid, interest: commitments.interestPaid, recorded: commitments.repaymentsRecorded, pendingDebits, unallocated },
     // nothing recorded yet is null — the tile and the chart then say so instead of « unknown » or a row of zeros
     allocated: allocatedAt(entries, monthOf(today)),
     savingsHistory: Array.from({ length: 12 }, (_, i) => shiftMonth(monthOf(today), i - 11)).map((m) => ({ month: m, allocated: allocatedAt(entries, m) })),

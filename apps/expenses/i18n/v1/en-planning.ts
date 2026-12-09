@@ -185,6 +185,11 @@ export const enPlanning = {
       pendingNote: (n, from, to) =>
         `${n} bank debit${n > 1 ? "s" : ""} of this loan’s account (${from === to ? from : `${from} to ${to}`}) ${n > 1 ? "are" : "is"} still waiting for a decision. A repayment whose principal / interest split is not known stays a pending line: it is neither in this table nor in its totals, and counts neither as an expense nor as principal repaid.`,
       pendingLink: "See these pending lines",
+      unallocatedTitle: "Payments made, split unknown",
+      unallocatedNote: (n) => `${n} debit${n > 1 ? "s" : ""} confirmed by the statement ${n > 1 ? "are" : "is"} attached to this loan. The principal and interest parts are not known: nothing counts as an expense, nothing is taken off the outstanding principal.`,
+      unallocatedComplete: "Complete the split",
+      unallocatedSplit: "unknown",
+      upperBound: (n) => `upper bound: ${n} payment${n > 1 ? "s" : ""} made since, split unknown`,
       repFoot: "Only interest and fees are expenses (Financial fees). The principal reduces the debt.",
       noRepayment: "No repayment recorded.",
       statements: "Outstanding: bank statements",

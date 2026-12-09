@@ -149,6 +149,12 @@ export interface FinanceTexts {
     pendingTitle: string;
     pendingNote: (n: number, from: string, to: string) => string;
     pendingLink: string;
+    /** D-044: confirmed payments attached to the loan, their split unknown. */
+    unallocatedTitle: string;
+    unallocatedNote: (n: number) => string;
+    unallocatedComplete: string;
+    unallocatedSplit: string;
+    upperBound: (n: number) => string;
     repFoot: string;
     noRepayment: string;
     statements: string;

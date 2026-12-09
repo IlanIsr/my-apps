@@ -47,9 +47,11 @@ export function FinancesView({ data, figure }: { data: Data; figure: Figure }) {
   };
   // repayments whose split is unknown stay pending bank lines: the period's figures are then partial, never « nothing repaid »
   const pendingDebits = data.repayments.pendingDebits;
-  const partial = pendingDebits ? <Badge tone="warning">{t.kpiMeta.pendingDebits(pendingDebits)}</Badge> : null;
-  const partialHelp = pendingDebits ? t.finances.pendingDebitsHelp : undefined;
-  const partialHref = pendingDebits ? "/transactions/imports#pending" : undefined;
+  // …and payments attached to a loan without their split (D-044): paid, in neither figure
+  const unallocated = data.repayments.unallocated.count;
+  const partial = unallocated ? <Badge tone="warning">{t.kpiMeta.unallocated(unallocated)}</Badge> : pendingDebits ? <Badge tone="warning">{t.kpiMeta.pendingDebits(pendingDebits)}</Badge> : null;
+  const partialHelp = unallocated ? t.finances.unallocatedHelp : pendingDebits ? t.finances.pendingDebitsHelp : undefined;
+  const partialHref = unallocated ? "/statistics/finances/commitments" : pendingDebits ? "/transactions/imports#pending" : undefined;
   const basisOf = (c: Data["commitments"][number]) =>
     c.type === "installment"
       ? null

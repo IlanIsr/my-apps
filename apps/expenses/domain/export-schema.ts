@@ -589,6 +589,7 @@ export const EXPORT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     "transactionId",
     "settlementId",
     "decidedAt",
+    "commitmentId",
   ],
   statement_requirements: [
     "id",

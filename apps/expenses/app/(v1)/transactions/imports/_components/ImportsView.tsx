@@ -292,6 +292,7 @@ export function ImportsView({
   history,
   coverage,
   coverageNav,
+  outside = [],
   sources,
   pending,
   pendingLines = [],
@@ -303,6 +304,8 @@ export function ImportsView({
   coverage: Coverage[];
   /** The months before / after the six shown (null at the ends of the history) — REAL-035. */
   coverageNav?: { earlier: string | null; later: string | null };
+  /** Accounts no statement is required for (cash, a meal card): named beside the coverage (D-045). */
+  outside?: string[];
   sources: SourceRow[];
   pending: Record<string, number>;
   pendingLines?: PendingLineRow[];
@@ -361,6 +364,11 @@ export function ImportsView({
       >
         <div className="ex-stack">
           <span className="ex-help">{t.coverage.text}</span>
+          {outside.length ? (
+            <span className="ex-help" data-testid="coverage-outside">
+              {t.coverage.outside(outside.join(", "))}
+            </span>
+          ) : null}
           {sources.some((s) => s.periods.length) ? (
             <div style={{ overflowX: "auto" }}>
               <table className="ex-table">

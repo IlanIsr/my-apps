@@ -86,6 +86,31 @@ try {
   check("projection : pour chaque prélèvement de carte attendu, les débits projetés à sa date égalent son montant — aucun achat n'est compté deux fois", future.every((b) => -byDate(b.date) === b.amount), future.map((b) => `${b.date}: ${-byDate(b.date) === b.amount ? "=" : "≠"}`).join(", "));
   check("projection : les débits de carte absents du relevé de leur carte sont signalés à part, jamais fondus dans le prélèvement documenté", unverified.length === 0 || result.missing.some((m) => m.kind === "unverified-card-debits" && m.count === unverified.length), `${unverified.length} débit(s) signalé(s)`);
   check("projection : à venir dans 30 jours = les mouvements connus de la projection (prélèvements de carte, échéances, opérations prévues)", upcoming.length > 0 && upcoming.every((u) => input.flows.some((f) => f.id === u.id) || u.state === "awaiting"), `${upcoming.length} mouvement(s)`);
+  // ── approved changes (P-1, P-3) ──
+  // the rate each variable loan shows today is its margin over the recorded reference: the rate the bank documents
+  const displayed = (text: string) => Math.round(Number(text.match(/^(\d+),(\d+)/)!.slice(1).join(".")) * 10_000);
+  check(
+    "taux : le taux effectif de chaque prêt aujourd'hui (marge + référence enregistrée) est celui que la banque affiche",
+    CONFIG.loans.every((l) => loans.some((c) => c.name === l.name && c.rate?.rate === displayed(l.displayedRate) && c.rate.kind === "variable")),
+    loans.map((c) => `${c.rate?.rate === null || c.rate?.rate === undefined ? "inconnu" : (c.rate.rate / 10_000).toFixed(2)} %`).join(", "),
+  );
+  check("taux : aucun prêt à taux inconnu ; les encours déclarés et leur date sont inchangés", loans.every((l) => l.rate?.rate != null) && CONFIG.loans.every((l) => loans.some((c) => c.lastDeclared?.amount === l.outstanding.amount && c.lastDeclared.date === l.outstanding.date)));
+  // the financed purchase: each remaining month carries the approved payment — its instalment plus, the last month, the estimated adjustment
+  const financed = CONFIG.installmentPlans.find((x) => x.creditPlan && x.futurePayments);
+  if (financed?.futurePayments) {
+    const part = input.flows.filter((f) => (f.kind === "installment" && f.label.includes(financed.merchantIncludes)) || (f.id.startsWith("occ:") && f.certainty === "estimated"));
+    const byMonth = new Map<string, number>();
+    for (const f of part) byMonth.set(monthOf(f.date), (byMonth.get(monthOf(f.date)) ?? 0) - f.amount);
+    // (the current month's instalment is inside the card's documented bill: the approved future payments start next month)
+    const expected = Array.from({ length: financed.futurePayments.count }, (_, i) => shiftMonth(cur, i + 1));
+    const estimate = input.flows.filter((f) => f.id.startsWith("occ:") && f.certainty === "estimated");
+    check(
+      "achat financé : chaque mois à venir porte la mensualité approuvée, l'ajustement estimé tombe le dernier mois avec la dernière échéance, rien ensuite",
+      expected.every((m) => byMonth.get(m) === financed.futurePayments!.amount) && byMonth.size === expected.length && estimate.length === 1 && monthOf(estimate[0]!.date) === expected.at(-1),
+      [...byMonth].sort().map(([m, a]) => `${m}: ${a === financed.futurePayments!.amount ? "=" : "≠"}`).join(", "),
+    );
+    check("achat financé : total des paiements à venir = total attendu ; l'ajustement reste une estimation (jamais une opération enregistrée)", [...byMonth.values()].reduce((a, b) => a + b, 0) === CONFIG.expectations.installments?.financedAdditional && estimate[0]?.certainty === "estimated" && estimate[0]?.origin === "occurrence");
+  }
   check("projection : aucun revenu futur n'est planifié — signalé, jamais affiché comme un revenu nul attendu", result.incomePlanned === false ? result.missing.some((m) => m.kind === "no-planned-income") : true);
   check("projection : un prêt à taux inconnu garde son capital restant dû inconnu après la première échéance projetée", result.missing.filter((m) => m.kind === "loan-rate-unknown").length === loans.filter((l) => l.rate?.rate == null).length && result.debt.filter((d) => loans.find((l) => l.id === d.id)?.rate?.rate == null).every((d) => d.values.slice(1).every((v) => v === null) || d.values.every((v) => v === d.values[0])));
 
@@ -132,11 +157,18 @@ try {
        WHERE t.table_schema = 'fin' AND t.table_type = 'BASE TABLE'
          AND EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'fin' AND c.table_name = t.table_name AND c.column_name = 'updated_at')`)) as unknown as { rows: { name: string; n: number }[] };
     const written = touched.rows.filter((r) => r.n > 0).map((r) => r.name).sort();
-    check("aucune donnée financière écrite depuis la fin de la migration : seules les préférences d'affichage ont pu changer", written.every((n) => n === "user_preferences"), `tables écrites depuis la référence : ${written.join(", ") || "aucune"}`);
-    const audits = (await db.execute(sql`SELECT origin, entity, count(*)::int AS n FROM fin.audit_log WHERE at > ${baseline}::timestamptz GROUP BY 1, 2 ORDER BY 1, 2`)) as unknown as { rows: { origin: string; entity: string; n: number }[] };
-    check("journal d'audit depuis la référence : uniquement des préférences d'affichage", audits.rows.every((r) => r.entity === "preferences"), audits.rows.map((r) => `${r.origin}/${r.entity} × ${r.n}`).join(", ") || "aucune entrée");
+    // what the user approved after the campaign may have been written — and nothing else: preferences, the reference-rate
+    // history, the statement requirements, the estimated-adjustment rule, and the loan a pending line is attached to
+    const AUTHORISED_TABLES = ["user_preferences", "reference_rates", "statement_requirements", "recurring_rules", "recurring_rule_versions", "statement_lines"];
+    const AUTHORISED_ENTITIES = ["preferences", "reference_rate", "statement_requirement", "recurring_rule", "statement_line"];
+    check("écritures depuis la fin de la migration : uniquement les changements autorisés (préférences, taux de référence, exigences de relevés, règle de l'ajustement estimé, rattachement d'une ligne en attente à un prêt)", written.every((n) => AUTHORISED_TABLES.includes(n)), `tables écrites depuis la référence : ${written.join(", ") || "aucune"}`);
+    const audits = (await db.execute(sql`SELECT origin, entity, action, count(*)::int AS n FROM fin.audit_log WHERE at > ${baseline}::timestamptz GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`)) as unknown as { rows: { origin: string; entity: string; action: string; n: number }[] };
+    check("journal d'audit depuis la référence : uniquement des changements autorisés", audits.rows.every((r) => AUTHORISED_ENTITIES.includes(r.entity) && (r.entity !== "statement_line" || r.action === "assign-loan" || r.action === "unassign-loan")), audits.rows.map((r) => `${r.origin}/${r.entity}/${r.action} × ${r.n}`).join(", ") || "aucune entrée");
+    // a line attached to a loan is still the same pending line: only its loan was written
+    const lines = (await db.execute(sql`SELECT count(*)::int AS n FROM fin.statement_lines WHERE updated_at > ${baseline}::timestamptz AND NOT (state = 'applied' AND outcome = 'later' AND transaction_id IS NULL)`)) as unknown as { rows: { n: number }[] };
+    check("lignes de relevé : aucune ligne résolue, créée ou modifiée depuis la référence (hors rattachement à un prêt)", lines.rows[0]!.n === 0, `${lines.rows[0]!.n} ligne(s)`);
     const legacy = (await db.execute(sql`SELECT count(*)::int AS n FROM public.categories c WHERE c.owner_id = ${ctx.ownerId}`)) as unknown as { rows: { n: number }[] };
-    check("tables de l'ancienne application : aucune ligne pour le propriétaire de destination (leurs pages ne sont jamais exécutées ici)", legacy.rows[0]!.n === 0, `${legacy.rows[0]!.n} ligne(s) dans public.categories — voir la proposition P-7`);
+    check("tables de l'ancienne application : aucune ligne pour le propriétaire de destination (leurs pages ne sont jamais exécutées ici)", legacy.rows[0]!.n === 0, `${legacy.rows[0]!.n} ligne(s) dans public.categories`);
   }
 
   const ov = await overview(db, ctx, month(shiftMonth(cur, -1)), today, DEFAULT_DASHBOARD);
