@@ -26,4 +26,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm check-types
+      # the report tests print real PDFs: they need the browser Playwright ships
+      - run: pnpm --filter expenses exec playwright install --with-deps chromium
       - run: pnpm test
