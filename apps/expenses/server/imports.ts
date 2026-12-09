@@ -22,6 +22,7 @@ import {
   cardConfigVersions,
   cards,
   categories,
+  commitments,
   coveragePeriods,
   envelopeClosings,
   importBatches,
@@ -412,6 +413,8 @@ const decisionSchema = z.discriminatedUnion("action", [
       counterAccountId: z.uuid().nullable(),
       linkedTo: z.uuid().nullable().optional(),
       linkedToRow: z.int().min(1).nullable().optional(),
+      commitmentId: z.uuid().nullable().optional(),
+      components: z.object({ principal: z.int().min(0), interest: z.int().min(0), fees: z.int().min(0) }).strict().nullable().optional(),
       reject: z.array(z.uuid()).max(20).optional(),
     })
     .strict(),
@@ -487,6 +490,14 @@ function draftFor(p: PlannedLine, d: Extract<Decision, { action: "create" }>, so
     case "transfer": {
       const out = p.line.amount < 0;
       return { ...emptyDraft("transfer", p.line.date, "cash"), ...base, categoryId: null, merchantId: null, accountId: out ? source.accountId : d.counterAccountId, toAccountId: out ? d.counterAccountId : source.accountId };
+    }
+    case "loan": {
+      // the same entries as the quick add: a repayment with its split (principal + interest + fees = the debit), or proceeds
+      const own = { ...base, categoryId: null, merchantId: null, accountId: source.accountId, commitmentId: d.commitmentId ?? null };
+      if (p.line.amount >= 0) return { ...emptyDraft("loan_in", p.line.date, "cash"), ...own };
+      const c = d.components;
+      if (!c) throw new ImportRejected(p.line.row, ["components"]);
+      return { ...emptyDraft("loan_pay", p.line.date, "cash"), ...own, components: { principal: toShekelsString(c.principal), interest: toShekelsString(c.interest), fees: toShekelsString(c.fees) } };
     }
     default:
       throw new ImportRejected(p.line.row, ["kind"]);
@@ -786,8 +797,14 @@ async function applyLine(
     }
 
     case "create": {
-      if (p.kind === "installment" || p.kind === "card_bill" || p.kind === "loan") throw new ImportRejected(row, ["kind"]);
+      if (p.kind === "installment" || p.kind === "card_bill") throw new ImportRejected(row, ["kind"]);
       if (!creatableKinds(p.line, source.kind).includes(d.kind)) throw new ImportRejected(row, ["kind"]);
+      if (d.kind === "loan") {
+        // one of the owner's loans; a repayment whose split is not known is not created — the line stays pending
+        const [loan] = d.commitmentId ? await tx.select({ type: commitments.type }).from(commitments).where(and(eq(commitments.ownerId, ctx.ownerId), eq(commitments.id, d.commitmentId))) : [];
+        if (!loan || loan.type !== "loan") throw new ImportRejected(row, ["commitment"]);
+        if (p.line.amount < 0 && (!d.components || d.components.principal + d.components.interest + d.components.fees !== Math.abs(p.line.amount))) throw new ImportRejected(row, ["components"]);
+      } else if (d.commitmentId || d.components) throw new ImportRejected(row, ["kind"]);
       if (NEEDS_CATEGORY.has(d.kind) && !d.categoryId) throw new ImportRejected(row, ["category"]);
       if (d.kind === "transfer") {
         if (!d.counterAccountId || d.counterAccountId === source.accountId) throw new ImportRejected(row, ["counter-account"]);
@@ -1134,8 +1151,32 @@ export async function pendingLineView(db: Executor, ctx: Ctx, lineId: string, to
   const views = await Promise.all(p.candidates.map((c) => getTransaction(db, ctx, c.transactionId).catch(() => null)));
   const merchantIds = [...new Set(views.flatMap((v) => (v?.transaction.merchantId ? [v.transaction.merchantId] : [])))];
   const ms = merchantIds.length ? await db.select({ id: merchants.id, name: merchants.name }).from(merchants).where(and(eq(merchants.ownerId, ctx.ownerId), inArray(merchants.id, merchantIds))) : [];
+  // what the line may become (REAL-036): every nature the entry rules support for its direction and source, with the
+  // owner's loans, the other accounts a transfer may go to or come from, and the purchases a refund may refund
+  const kinds = p.kind === "installment" || p.kind === "card_bill" ? [] : creatableKinds(p.line, source.kind);
+  const [loans, others] = await Promise.all([
+    kinds.includes("loan")
+      ? db
+          .select({ id: commitments.id, name: commitments.name, accountId: commitments.accountId })
+          .from(commitments)
+          .where(and(eq(commitments.ownerId, ctx.ownerId), eq(commitments.type, "loan"), isNull(commitments.archivedAt), eq(commitments.closed, false)))
+          .orderBy(asc(commitments.createdAt))
+      : [],
+    kinds.includes("transfer")
+      ? db
+          .select({ id: accounts.id, name: accounts.name, type: accounts.type })
+          .from(accounts)
+          .where(and(eq(accounts.ownerId, ctx.ownerId), isNull(accounts.archivedAt), ne(accounts.id, source.accountId)))
+          .orderBy(asc(accounts.createdAt))
+      : [],
+  ]);
+  const originals = p.originals.filter((o): o is typeof o & { transactionId: string } => !!o.transactionId);
   return {
     token,
+    kinds: kinds.filter((k) => k !== "refund" || originals.length > 0),
+    loans,
+    accounts: others,
+    originals: originals.map((o) => ({ transactionId: o.transactionId, date: o.date, amount: o.amount })),
     batch: { id: b.id, fileName: b.fileName, periodFrom: b.periodFrom, periodTo: b.periodTo },
     source: { key: source.key, kind: source.kind },
     line: { id: l.id, row: l.rowIndex, date: l.date, chargeDate: l.chargeDate, amount: l.amount, description: l.description, details: l.details, categoryText: l.categoryText, reference: l.reference, raw: l.raw as unknown, kind: p.kind },
@@ -1231,14 +1272,17 @@ export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, ra
   });
 }
 
-/** Every pending line (« later »), newest first, with its import — the entry list of the side-by-side screen. */
+/**
+ * Every pending line (« later »), newest first, with its import — the entry list of the side-by-side screen. The
+ * whole list (a year of statements leaves hundreds): its filters and its order are `domain/imports/pending`.
+ */
 export async function pendingLineList(db: Executor, ctx: Ctx) {
   return db
-    .select({ id: statementLines.id, date: statementLines.date, amount: statementLines.amount, description: statementLines.description, sourceKey: statementLines.sourceKey, batchId: statementLines.batchId })
+    .select({ id: statementLines.id, date: statementLines.date, amount: statementLines.amount, description: statementLines.description, sourceKey: statementLines.sourceKey, batchId: statementLines.batchId, kind: statementLines.kind })
     .from(statementLines)
     .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later")))
-    .orderBy(desc(statementLines.date))
-    .limit(200);
+    .orderBy(desc(statementLines.date), asc(statementLines.id))
+    .limit(5000);
 }
 
 // ── history and coverage ──

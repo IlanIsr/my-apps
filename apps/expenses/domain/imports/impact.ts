@@ -26,6 +26,9 @@ export type Decision =
       /** Refund: the original purchase (existing transaction, or another line of this statement). */
       linkedTo?: string | null;
       linkedToRow?: number | null;
+      /** `loan`: the loan the movement belongs to; a debit is a repayment and needs its confirmed split (REAL-036). */
+      commitmentId?: string | null;
+      components?: { principal: Agorot; interest: Agorot; fees: Agorot } | null;
       reject?: string[];
     }
   | { action: "occurrence"; ruleId: string; dueDate: string; components: { principal: Agorot; interest: Agorot; fees: Agorot } | null; reject?: string[] }
@@ -39,7 +42,8 @@ export type Decision =
 /** Kinds a new transaction can be created as, by the line's direction and source. */
 export function creatableKinds(line: Pick<StatementLine, "amount">, source: "bank" | "card"): LineKind[] {
   if (source === "card") return line.amount < 0 ? ["purchase"] : ["refund"];
-  return line.amount < 0 ? ["expense", "fee", "transfer"] : ["income", "refund", "reimbursement", "transfer"];
+  // `loan`: a debit is a repayment of one of the user's loans, a credit its proceeds
+  return line.amount < 0 ? ["expense", "fee", "transfer", "loan"] : ["income", "refund", "reimbursement", "transfer", "loan"];
 }
 
 /** Kinds that need an expense / income category to be created. */

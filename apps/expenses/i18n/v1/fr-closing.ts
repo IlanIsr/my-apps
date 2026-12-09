@@ -106,6 +106,7 @@ export const frClosing = {
     imports: "Importer un relevé",
     coverage: (p) => `${p} des jours requis couverts`,
     coverageNone: "Aucun relevé requis pour ce mois.",
+    coverageUndetermined: (n) => `Couverture inconnue : sur ${n} jour${s(n)}-source, rien ne dit si un relevé était requis (les étapes 1 et 2 le signalent). Un relevé importé ne prouve pas à lui seul qu’il était requis : indiquez dans Imports depuis quand chaque source l’est, ou acquittez l’avertissement.`,
     unresolved: (n) => `${n} ligne${s(n)} de relevé non résolue${s(n)} — à traiter dans l’import`,
     unreconciled: (n) => `${n} transaction${s(n)} payée${s(n)} sur un compte ou une carte à relevé, sans ligne de relevé`,
     residuals: (n) => `${n} débit${s(n)} de carte non entièrement expliqué${s(n)}`,

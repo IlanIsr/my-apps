@@ -172,21 +172,26 @@ export function closingSteps(f: ClosingFacts): Step[] {
     push(key, blocks.length ? "block" : warnings.length ? (acked(warnings) ? "ack" : "warn") : whenClean, blocks, warnings);
 
   // 1–2 statements of the required sources
+  const unknownCoverage: ClosingWarning[] = [];
   for (const kind of ["card", "bank"] as const) {
     const key: StepKey = kind === "card" ? "cards" : "banks";
     const srcs = f.sources.filter((s) => s.kind === kind && s.required && (kind === "bank" || s.deferred));
     const missing = srcs.filter((s) => s.missing > 0);
     const unknown = srcs.filter((s) => s.missing === 0 && s.unknown > 0);
-    withWarnings(
-      key,
-      missing.length ? ["missing-statement"] : [],
-      unknown.length ? [warning(key, "unknown-coverage", { names: unknown.map((s) => s.name), count: unknown.reduce((a, s) => a + s.unknown, 0) })] : [],
-      srcs.length ? "done" : "auto",
-    );
+    const ws = unknown.length ? [warning(key, "unknown-coverage", { names: unknown.map((s) => s.name), count: unknown.reduce((a, s) => a + s.unknown, 0) })] : [];
+    unknownCoverage.push(...ws);
+    withWarnings(key, missing.length ? ["missing-statement"] : [], ws, srcs.length ? "done" : "auto");
   }
-  // 3 coverage
+  // 3 coverage — no ratio means nothing is known to be required; when days of unknown requirement remain, that is not
+  // « nothing to do » (REAL-047): the step waits with the statement steps' warnings, which are the ones to acknowledge
   const pct = f.coverage.ratio === null ? null : Math.floor(f.coverage.ratio * 100);
-  withWarnings("coverage", [], pct !== null && pct < 100 ? [warning("coverage", "coverage-below", { percent: pct, count: f.coverage.missing + f.coverage.unknown })] : [], pct === null ? "auto" : "done");
+  const undetermined = pct === null && unknownCoverage.length > 0;
+  withWarnings(
+    "coverage",
+    [],
+    pct !== null && pct < 100 ? [warning("coverage", "coverage-below", { percent: pct, count: f.coverage.missing + f.coverage.unknown })] : [],
+    undetermined ? (acked(unknownCoverage) ? "ack" : "warn") : pct === null ? "auto" : "done",
+  );
   // 4 reconciliation
   withWarnings(
     "recon",

@@ -178,3 +178,27 @@ describe("QA11-07 closing impact of a change (same rule as fin.closing_touch)", 
     expect(closingTouchImpact([STRUCTURAL_TOUCH, "2026-10"], closed)).toEqual({ direct: ["2026-10"], dependent: ["2026-08", "2026-09", "2026-11"] });
   });
 });
+
+describe("REAL-047 — the coverage step agrees with the statement steps", () => {
+  // nothing is known to be required (no ratio), but on some days nobody knows whether a statement was required
+  const undetermined = base({
+    sources: [
+      { key: "acc:a", name: "Leumi", kind: "bank", deferred: false, missing: 0, unknown: 30, required: true },
+      { key: "card:v", name: "Visa", kind: "card", deferred: true, missing: 0, unknown: 30, required: true },
+    ],
+    coverage: { ratio: null, missing: 0, unknown: 60 },
+  });
+
+  it("unknown coverage is never « nothing to do »: the step waits like the statement steps, without a second warning to acknowledge", () => {
+    expect(state(undetermined, "banks")).toBe("warn");
+    expect(state(undetermined, "coverage")).toBe("warn");
+    expect(closingSteps(undetermined).find((x) => x.key === "coverage")!.warnings).toEqual([]);
+    // acknowledging the statement steps' warnings settles it too — nothing is acknowledged automatically
+    const acks = closingWarnings(closingSteps(undetermined)).map((w) => ({ key: w.key, fingerprint: w.fingerprint, at: "2031-01-01T00:00:00.000Z" }));
+    expect(state({ ...undetermined, acks }, "coverage")).toBe("ack");
+  });
+
+  it("a month where no statement is required at all stays « nothing to do »", () => {
+    expect(state(base({ sources: [], coverage: { ratio: null, missing: 0, unknown: 0 } }), "coverage")).toBe("auto");
+  });
+});

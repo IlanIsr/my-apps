@@ -40,6 +40,14 @@ export interface ImportTexts {
     end: string;
     date: string;
     requireHelp: string;
+    /** REAL-035: the six months shown, and the way to the others. */
+    period: string;
+    earlier: string;
+    later: string;
+    /** REAL-003 / REAL-004: what the statuses say, and what an imported statement does not say. */
+    legend: string;
+    importedBefore: (from: string, to: string) => string;
+    prefill: string;
   };
   steps: Record<"file" | "source" | "period" | "header" | "columns" | "preview" | "classify" | "existing" | "review" | "impact" | "confirm" | "summary", string>;
   stepOf: (n: number, total: number) => string;
@@ -129,6 +137,42 @@ export interface ImportTexts {
   pendingLines: {
     title: string;
     help: string;
+    /** REAL-033: the day of the operation on the statement — not the day of the import. */
+    date: string;
+    kindRead: string;
+    kindGuess: (kind: string) => string;
+    /** REAL-041: matching lines out of all. */
+    count: (shown: number, total: number) => string;
+    filters: Record<"title" | "search" | "searchPlaceholder" | "source" | "any" | "from" | "to" | "min" | "max" | "sign" | "debit" | "credit" | "kind" | "reset" | "nothing", string>;
+    /** REAL-037: back to the list, and on to the next line. */
+    navLabel: string;
+    back: string;
+    position: (index: number, total: number) => string;
+    outOfList: string;
+    filtered: string;
+    previous: string;
+    next: string;
+    /** REAL-036: the natures a line may become. */
+    loanRepayment: string;
+    loanProceeds: string;
+    loan: string;
+    loanPick: string;
+    noLoan: string;
+    principal: string;
+    interest: string;
+    fees: string;
+    splitHelp: string;
+    splitExact: string;
+    splitLeft: string;
+    splitUnknown: string;
+    proceedsHelp: string;
+    transferTo: string;
+    transferFrom: string;
+    accountPick: string;
+    noOtherAccount: string;
+    original: string;
+    originalPick: string;
+    matchOnly: string;
     open: string;
     none: string;
     crumb: string;

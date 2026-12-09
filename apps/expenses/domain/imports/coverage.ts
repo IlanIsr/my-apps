@@ -118,6 +118,19 @@ export function monthCoverage(month: IsoMonth, requirements: readonly Requiremen
   return { month, status, ratio: applicable ? covered / applicable : null, sources };
 }
 
+export type SourceStatus = Exclude<MonthCoverageStatus, "unknown"> | "not_applicable";
+
+/**
+ * One source's status over a month, in the month's own order (REAL-004): a missing day, then days whose requirement
+ * is unknown, then days not elapsed yet. A row may never read « pending 4 % » under a month that reads undetermined.
+ */
+export function sourceStatus(s: SourceCoverage): SourceStatus {
+  if (s.missing.length) return "incomplete";
+  if (s.undetermined) return "undetermined";
+  if (!s.applicable) return "not_applicable";
+  return s.unknown.length ? "pending" : "complete";
+}
+
 /** Sources concerned by a range: a requirement overlapping it, or an unconfirmed start after its first day. */
 function sourcesFor(from: IsoDate, to: IsoDate, requirements: readonly RequirementPeriod[]): string[] {
   const keys = new Set<string>();

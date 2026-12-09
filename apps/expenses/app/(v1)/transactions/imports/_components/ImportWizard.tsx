@@ -480,7 +480,8 @@ function LineCard({
   const [manual, setManual] = useState<{ transactionId: string; settlementId: string | null; date: string; amount: number }[] | null>(null);
   const money = (v: number) => (level === "visible" ? formatMoney(v, locale) : fig.masked);
   const occ = p.proposal.occurrence ? occurrences.find((o) => o.ruleId === p.proposal.occurrence!.ruleId && o.dueDate === p.proposal.occurrence!.dueDate) : null;
-  const kinds = creatableKinds(p.line, sourceKind).filter((k) => k !== "refund" || p.originals.length > 0);
+  // a loan movement needs its loan and its split: decided on the pending line's own screen (REAL-036), left « later » here
+  const kinds = creatableKinds(p.line, sourceKind).filter((k) => k !== "loan" && (k !== "refund" || p.originals.length > 0));
   const createDefault = (kind: LineKind = kinds.includes(p.kind) ? p.kind : kinds[0]!): Decision => ({
     action: "create",
     kind,

@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * Collapsible section (design `csect`): a card whose head folds it to its
- * title and a one-line summary; several can be open; the state is
- * remembered per section in the user's preferences. With the "collapse on
- * mobile" preference, sections start folded on small screens.
+ * Collapsible section (design `csect`) — the one convention for every content section of V1 (REAL-038): a card whose
+ * whole head is the toggle (title, count and chevron; `aria-expanded`), folding it at once on the client to its title,
+ * its count and a one-line summary. Several can be open; the state is remembered per section in the user's
+ * preferences (saved in the background: folding never navigates). With the "collapse on mobile" preference, sections
+ * start folded on small screens. `tools` (filters, actions) sit beside the toggle, never inside it.
  */
 
 import { ChevronDown, type LucideIcon } from "lucide-react";
@@ -33,10 +34,12 @@ export function Section({
   icon: Icon,
   iconNode,
   summary,
+  count,
   defaultClosed,
   tools,
   flush,
   className = "",
+  "data-testid": testId,
   children,
 }: {
   /** Stable key, e.g. "set:g-lang". */
@@ -46,10 +49,13 @@ export function Section({
   /** The icon already rendered (from a server component, where a component function cannot be passed). */
   iconNode?: React.ReactNode;
   summary?: React.ReactNode;
+  /** A count (or short status) that stays visible folded or not, e.g. « 12 » or « 4 sur 250 ». */
+  count?: React.ReactNode;
   defaultClosed?: boolean;
   tools?: React.ReactNode;
   flush?: boolean;
   className?: string;
+  "data-testid"?: string;
   children: React.ReactNode;
 }) {
   const { collapsed, mode, labels } = useContext(SectionsContext);
@@ -64,20 +70,23 @@ export function Section({
     setToggled(next);
     start(async () => void (await setSectionCollapsedAction(id, next)));
   };
+  const dom = id.replace(/[^a-z0-9-]/gi, "-");
   return (
-    <section className={`ex-card cm-sect ${className}`} id={id.replace(/[^a-z0-9-]/gi, "-")}>
-      <div className="ex-card__head">
-        <Button className="ov-colbtn" onPress={toggle} aria-expanded={!closed} aria-label={closed ? labels.expand : labels.collapse}>
+    <section className={`ex-card cm-sect ${closed ? "cm-sect--closed" : ""} ${className}`} id={dom} data-testid={testId}>
+      <div className="ex-card__head cm-sect__head">
+        <Button className="cm-sect__toggle" onPress={toggle} aria-expanded={!closed} aria-controls={`${dom}-body`}>
           <ChevronDown className={`ex-ic ex-ic--sm ex-coll__chev ${closed ? "ov-closed" : ""}`} aria-hidden />
-        </Button>
-        <span className="ex-card__title">
-          {Icon ? <Icon className="ex-ic ex-ic--sm" aria-hidden /> : (iconNode ?? null)} {title}
+          <span className="ex-card__title">
+            {Icon ? <Icon className="ex-ic ex-ic--sm" aria-hidden /> : (iconNode ?? null)} {title}
+          </span>
+          {count !== undefined && count !== null ? <span className="cm-sect__count">{count}</span> : null}
           {closed && summary ? <span className="ov-sum">{summary}</span> : null}
-        </span>
+          <span className="ex-sr">{closed ? labels.expand : labels.collapse}</span>
+        </Button>
         {!closed && tools ? <span className="cm-sect__tools">{tools}</span> : null}
       </div>
       {closed ? null : (
-        <div className="ex-card__body" style={flush ? { padding: 0 } : undefined}>
+        <div className="ex-card__body" id={`${dom}-body`} style={flush ? { padding: 0 } : undefined}>
           {children}
         </div>
       )}

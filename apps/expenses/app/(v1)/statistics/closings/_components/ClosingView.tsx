@@ -465,7 +465,13 @@ function StepBody({
     case "coverage":
       return (
         <>
-          <span>{v.facts.coverage.ratio === null ? t.body.coverageNone : t.body.coverage(formatPercent(Math.floor(v.facts.coverage.ratio * 100) / 100, locale))}</span>
+          <span>
+            {v.facts.coverage.ratio !== null
+              ? t.body.coverage(formatPercent(Math.floor(v.facts.coverage.ratio * 100) / 100, locale))
+              : v.facts.coverage.unknown > 0
+                ? t.body.coverageUndetermined(v.facts.coverage.unknown)
+                : t.body.coverageNone}
+          </span>
           {link("/transactions/imports", t.body.imports)}
           {warningsList(step.warnings)}
         </>

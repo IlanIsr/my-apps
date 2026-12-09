@@ -374,3 +374,43 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
   .ex-app .sh-head__tools > .segmented { display: flex; width: 100%; }
   .ex-app .sh-head__tools > .segmented > * { flex: 1 1 auto; min-width: 0; }
 }
+
+/* ── REAL-038: one collapsible-section convention — the whole head is the toggle ── */
+.ex-app .cm-sect__head { gap: var(--space-2); }
+.ex-app .cm-sect__toggle { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); height: auto; min-height: 28px; margin: -4px; padding: 4px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ex-app .cm-sect__toggle:hover { background: var(--surface-hover); }
+.ex-app .cm-sect__toggle:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 1px; }
+.ex-app .cm-sect__toggle .ex-card__title { flex: 0 1 auto; min-width: 0; }
+.ex-app .cm-sect__toggle .ov-sum { flex: 1 1 0; min-width: 0; margin-inline-start: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-app .cm-sect__count { flex: none; padding: 0 8px; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-muted); font-size: 12px; line-height: 20px; font-weight: 500; }
+.ex-app .cm-sect--closed > .ex-card__head { border-bottom: 0; }
+.ex-app .cm-sect__tools { flex: none; display: flex; align-items: center; gap: var(--space-2); }
+
+/*
+ * REAL-040 — one toolbar convention. In a row of controls (`ex-toolbar`, the statistics bar, the commerce and register
+ * bars) every button, select, input and segmented control has one height (`--toolbar-h`) and sits on one line:
+ * labelled fields align on their control, buttons take the width of their label. Fields wrap; nothing is clipped.
+ */
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar) { --toolbar-h: var(--control-md); }
+.ex-app .tx-bar { --toolbar-h: var(--control-sm); }
+.ex-app .ex-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); padding: 12px var(--space-4); }
+.ex-app .ex-toolbar--plain { padding: 0; }
+.ex-app .ex-toolbar > .ex-field { flex: 0 1 170px; min-width: 130px; gap: 4px; }
+.ex-app .ex-toolbar > .ex-field:has(input[type="date"]) { flex-basis: 150px; }
+.ex-app .ex-toolbar > .ex-field:has(input[inputmode="decimal"]) { flex-basis: 120px; min-width: 100px; }
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) :is(.ex-btn:not(.ex-btn--link), .ex-input, .ex-select, .ex-trigger) { height: var(--toolbar-h); min-height: var(--toolbar-h); }
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) .ex-btn:not(.ex-btn--icon):not(.ex-btn--link) { flex: none; width: auto; white-space: nowrap; }
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) .ex-btn--icon { width: var(--toolbar-h); }
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) :is(.ex-seg, .segmented) { min-height: var(--toolbar-h); }
+@media (max-width: 719px) {
+  .ex-app .ex-toolbar > .ex-field { flex: 1 1 calc(50% - var(--space-3)); min-width: 0; }
+}
+
+/* REAL-041 — the count of what a filtered list shows, out of all */
+.ex-app .ex-listcount { margin: 0; padding: 0 var(--space-4) 8px; font-size: 12px; line-height: 16px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+
+/* REAL-022 / REAL-035 — previous · label · next on one line; the arrows follow the reading direction */
+.ex-app .ex-monthnav { display: inline-flex; align-items: center; gap: 2px; flex-wrap: nowrap; }
+.ex-app .ex-monthnav > [aria-disabled="true"] { opacity: .4; cursor: default; background: none; }
+[dir="rtl"] .ex-app .ex-flip, .ex-app[dir="rtl"] .ex-flip { transform: scaleX(-1); }
+.ex-app nav.ex-toolbar--plain { margin-block-end: var(--space-3); }

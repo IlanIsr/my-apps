@@ -64,6 +64,8 @@ export interface ClosingTexts {
     imports: string;
     coverage: (p: string) => string;
     coverageNone: string;
+    /** REAL-047: days on which nobody knows whether a statement was required. */
+    coverageUndetermined: (days: number) => string;
     unresolved: (n: number) => string;
     unreconciled: (n: number) => string;
     residuals: (n: number) => string;

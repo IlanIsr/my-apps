@@ -106,6 +106,7 @@ export const enClosing = {
     imports: "Import a statement",
     coverage: (p) => `${p} of required days covered`,
     coverageNone: "No statement required for this month.",
+    coverageUndetermined: (n) => `Coverage unknown: on ${n} source-day${n > 1 ? "s" : ""}, nothing says whether a statement was required (steps 1 and 2 report it). An imported statement does not by itself prove it was required: say in Imports since when each source is, or acknowledge the warning.`,
     unresolved: (n) => `${n} unresolved statement line${s(n)} — to handle in the import`,
     unreconciled: (n) => `${n} transaction${s(n)} paid from an account or card with statements, without a statement line`,
     residuals: (n) => `${n} card debit${s(n)} not fully explained`,
