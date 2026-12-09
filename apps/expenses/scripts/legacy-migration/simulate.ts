@@ -12,30 +12,21 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 
-import type { Ctx } from "@/server/core";
-
-import { importAnnual } from "./annual";
-import { annualDecisions, buildConsolidated, countsOf, renderConsolidated } from "./consolidated";
+import { annualDecisions, renderConsolidated } from "./consolidated";
+import { destinationCtx, runPipeline } from "./pipeline";
 import { buildRegister } from "./register";
-import { buildReport, renderReport } from "./report";
-import { loadSource, openDryRunDb, reconstruct, today } from "./reconstruct";
-import { PROTECTED_DIR, sha256 } from "./source.mjs";
+import { renderReport } from "./report";
+import { loadSource, openDryRunDb, today } from "./reconstruct";
+import { PROTECTED_DIR } from "./source.mjs";
 
 const args = process.argv.slice(2);
 const src = loadSource();
-const map = JSON.parse(readFileSync(`${PROTECTED_DIR}/phase12/owner-map.json`, "utf8")) as { source: { ownerId: string }; destinations: Record<string, { ownerId: string }> };
-if (map.source.ownerId !== src.sourceOwner) throw new Error("the source owner is not the one of the owner mapping");
-const ctx: Ctx = { ownerId: map.destinations["v1-real"]!.ownerId, origin: "restore", reason: "Migration unique depuis l'ancienne application (Phase 12)" };
+const ctx = destinationCtx(src);
 
 async function once() {
   const { db, client } = await openDryRunDb();
   try {
-    const run = await reconstruct(db, ctx, src);
-    const stage1 = await buildReport(db, ctx, src, run);
-    const before = await countsOf(db, ctx);
-    const annual = await importAnnual(db, ctx, run);
-    const built = await buildConsolidated(db, ctx, src, run, stage1, annual, before);
-    return { run, stage1, annual, built, digest: sha256(JSON.stringify([stage1.summary, built.summary])) };
+    return await runPipeline(db, ctx, src);
   } finally {
     await client.close();
   }

@@ -89,7 +89,8 @@ export async function buildReport(db: FinDb, ctx: Ctx, src: Source, run: Run) {
   };
   const foreign = Number((await q<{ n: string }>(`select coalesce(sum((xpath('/row/c/text()', query_to_xml(format('select count(*) as c from fin.%I where owner_id <> ${owner.replace(/'/g, "''")}', table_name), false, true, '')))[1]::text::bigint), 0)::text as n from information_schema.tables where table_schema = 'fin' and table_type = 'BASE TABLE'`))[0]!.n);
   check("isolation : toutes les lignes V1 appartiennent au propriétaire de destination", foreign === 0, `${foreign} ligne(s) d'un autre propriétaire`);
-  check("aucune clôture, aucun rapport, aucun destinataire d'e-mail, aucune tâche, aucune règle récurrente créés", dest.closings === 0 && dest.reports === 0 && dest.emailRecipients === 0 && dest.jobs === 0 && dest.recurringRules === 0);
+  const plannedFinancing = run.plans.flatMap((p) => p.financing);
+  check("aucune clôture, aucun rapport, aucun destinataire d'e-mail, aucune tâche ; aucune règle récurrente — seule existe l'opération prévue (une occurrence) du coût de financement estimé de l'achat financé", dest.closings === 0 && dest.reports === 0 && dest.emailRecipients === 0 && dest.jobs === 0 && dest.recurringRules === plannedFinancing.length, `${dest.recurringRules} opération(s) prévue(s)`);
   const origins = await q<{ origin: string; n: string }>(`select origin, count(*)::text as n from fin.audit_log where owner_id = ${owner} group by 1 order by 1`);
   check("journal d'audit : origines « restore » et « import » uniquement", origins.every((o) => o.origin === "restore" || o.origin === "import"), origins.map((o) => `${o.origin}=${o.n}`).join(", "));
 

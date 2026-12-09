@@ -63,7 +63,7 @@ async function importStatement(db: FinDb, ctx: Ctx, source: Source, st: Statemen
 }
 
 /** What importing a file again would do: every line must be known already (or still pending) — nothing new. */
-async function reimportPreview(db: FinDb, ctx: Ctx, source: Source, st: Statement, period: { from: string; to: string }) {
+export async function reimportPreview(db: FinDb, ctx: Ctx, source: Source, st: Statement, period: { from: string; to: string }) {
   const batch = (await createDraft(db, ctx, { source, fileName: st.name, bytes: st.bytes }, today)) as unknown as string;
   const [b0] = await db.select().from(fin.importBatches).where(eq(fin.importBatches.id, batch));
   await updateDraft(db, ctx, batch, b0!.revision, { period });
@@ -184,12 +184,13 @@ export async function importAnnual(db: FinDb, ctx: Ctx, run: Run) {
 
   // ── 2. loan lines the bank itself names principal or interest: repayments, entered like the user would ──────────
   const rules = A.bank.rules.map((r) => ({ ...r, test: new RegExp(r.pattern) }));
-  const ruleOf = (description: string) => rules.find((r) => r.test.test(description.trim())) ?? null;
+  // first match wins; a rule may be limited to one movement (its date and amount) whose nature the user confirmed
+  const ruleOf = (l: { description: string; date: string; amount: number }) => rules.find((r) => r.test.test(l.description.trim()) && (r.date === undefined || r.date === l.date) && (r.amount === undefined || r.amount === l.amount)) ?? null;
   const irregularMonths = new Set(bankSt.lines.filter((l) => new RegExp(A.bank.loanIrregularPattern).test(l.description)).map((l) => l.date.slice(0, 7)));
   const known = new Set(run.bankSt.lines.map((l) => `${l.date}|${l.amount}|${l.reference}|${l.description}`));
   const loanRepayments: { row: number; date: string; loan: string; part: string; amount: number; transactionId: string }[] = [];
   for (const l of bankSt.lines) {
-    const rule = ruleOf(l.description);
+    const rule = ruleOf(l);
     const m = rule?.decision.match(/^loan:([^:]+):(principal|interest)$/);
     if (!m || l.amount >= 0 || irregularMonths.has(l.date.slice(0, 7)) || known.has(`${l.date}|${l.amount}|${l.reference}|${l.description}`)) continue;
     const commitmentId = run.core.loans.get(m[1]!);
@@ -220,7 +221,7 @@ export async function importAnnual(db: FinDb, ctx: Ctx, run: Run) {
         note("bank", l, l.status === "duplicate" ? "skip" : "already", "already", "ligne déjà importée du relevé confirmé : rien n'est appliqué");
         continue;
       }
-      const rule = ruleOf(l.line.description);
+      const rule = ruleOf(l.line);
       const abs = Math.abs(l.line.amount);
       if (rule?.decision === "bill") {
         // the bill of that very day: the one the card statement announced (equal, or with a difference that stays visible)

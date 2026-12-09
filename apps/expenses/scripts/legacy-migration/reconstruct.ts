@@ -30,6 +30,7 @@ import { activeCategories, ensureDefaultCategories } from "@/server/categories";
 import { type Ctx, type FinDb, audit, inTransaction } from "@/server/core";
 import { asInput, createEntry, entryContext } from "@/server/entry";
 import { createLoan } from "@/server/commitments";
+import { createRule } from "@/server/recurring";
 import { createEnvelope, setEnvelopeVersion } from "@/server/envelopes";
 import { createMerchant, createStore, findMerchantByName } from "@/server/merchants";
 import { createProduct } from "@/server/products";
@@ -91,7 +92,7 @@ export interface MigrationConfig {
     bank: {
       file: string; accountPattern: string;
       /** First match wins. `decision`: bill | income:<category key> | expense:<category key> | fee:<category key> | loan:<loan key>:principal|interest | rebate | later. */
-      rules: { pattern: string; decision: string; group: string; why: string }[];
+      rules: { pattern: string; decision: string; group: string; why: string; /** Only that line: its date and signed amount (a nature the user confirmed for one movement). */ date?: string; amount?: number }[];
       /** A month holding such a line is irregular (its loan lines are not plain instalments): none of them is recorded. */
       loanIrregularPattern: string;
       /** A rebate line is paired with the interest line of the same statement that carries the same suffix. */
@@ -108,7 +109,11 @@ export interface MigrationConfig {
     bankLines: { pattern: string; role: "proceeds" | "repayment"; amount: number }[];
   }[];
   /** Instalment purchases the user confirmed (original amount, number of instalments, the statement's instalment). */
-  installmentPlans: { merchantIncludes: string; purchaseDate?: string; total: number; count: number; current: number; equal: boolean; creditPlan: boolean; unconfirmedFinancingCost?: number }[];
+  installmentPlans: {
+    merchantIncludes: string; purchaseDate?: string; total: number; count: number; current: number; equal: boolean; creditPlan: boolean; unconfirmedFinancingCost?: number;
+    /** Future payments of a financed purchase the user approved for the schedule and the projections (their total exceeds the purchase by the financing cost). */
+    futurePayments?: { count: number; amount: number; approved: string };
+  }[];
   /** Legacy « à remettre » flags the user declared wrong (the expense is kept, the obligation is not). */
   removeObligations: { merchantIncludes: string; date?: string; amount: number; why: string }[];
   /** Amounts the user corrected from evidence (the original value stays in the ledger and in the audit). */
@@ -125,6 +130,8 @@ export interface MigrationConfig {
     otherIssuerDebits: { count: number; total: number; lines: [string, number][] };
     income: { count: number; total: number; lines: [string, number][] };
     issuerAppMonthTotal: { amount: number; note: string };
+    /** Remaining payments of the instalment purchases as the user computed them (verified independently). */
+    installments?: { financedRemainingWithCurrent: number; financedAdditional: number; financingEstimate: number; allRemaining: number };
   };
 }
 export const CONFIG = JSON.parse(readFileSync(`${PROTECTED_DIR}/phase12/migration-config.json`, "utf8")) as MigrationConfig;
@@ -542,8 +549,28 @@ export async function reconstruct(db: FinDb, ctx: Ctx, src: ReturnType<typeof lo
     // (the issuer's regular instalment) bring the total exactly to the purchase: nothing is assumed otherwise
     const fromFirst = evidenced.every((e, i) => e.k === i + 1);
     const complete = fromFirst && evidenced.reduce((sum, e) => sum + e.amount, 0) + (f.n - last.k) * c.current === c.total;
-    const future = complete ? Array.from({ length: f.n - last.k }, (_, i) => ({ k: last.k + i + 1, date: addMonthsClamped(last.date, i + 1), amount: c.current })) : [];
-    return { f, legacy: match.legacy, confirmed: c, schedule: complete ? ("complete" as const) : ("partial" as const), evidenced, future, firstDebit: evidenced[0]!.date };
+    let future = complete ? Array.from({ length: f.n - last.k }, (_, i) => ({ k: last.k + i + 1, date: addMonthsClamped(last.date, i + 1), amount: c.current })) : [];
+    // A financed purchase whose future payments the user approved: they total more than the purchase (the financing cost).
+    // V1 never lets settlements exceed the purchase, and nothing splits a payment into principal and interest: each future
+    // payment settles the purchase until it is paid off, and what a payment exceeds it by is a planned operation of the
+    // estimated financing cost — expected cash in the schedule and the projections, never a recorded expense.
+    const financing: { k: number; date: string; amount: number }[] = [];
+    const approved = !complete && fromFirst ? c.futurePayments : undefined;
+    if (approved) {
+      if (last.k + approved.count !== f.n) throw new Error(`instalment line ${f.row}: the approved future payments do not complete the plan`);
+      let rest = c.total - evidenced.reduce((sum, e) => sum + e.amount, 0);
+      future = [];
+      for (let i = 0; i < approved.count; i++) {
+        const k = last.k + i + 1;
+        const date = addMonthsClamped(last.date, i + 1);
+        const part = Math.min(approved.amount, rest);
+        rest -= part;
+        if (part > 0) future.push({ k, date, amount: part });
+        if (approved.amount - part > 0) financing.push({ k, date, amount: approved.amount - part });
+      }
+      if (rest !== 0 || financing.reduce((sum, x) => sum + x.amount, 0) !== (c.unconfirmedFinancingCost ?? -1)) throw new Error(`instalment line ${f.row}: the approved future payments do not give the purchase plus the estimated financing cost`);
+    }
+    return { f, legacy: match.legacy, confirmed: c, schedule: complete || approved ? ("complete" as const) : ("partial" as const), financed: approved ?? null, financing, evidenced, future, firstDebit: evidenced[0]!.date };
   });
   if (plans.length !== CONFIG.installmentPlans.length) throw new Error("the confirmed instalment purchases are not all on the statement");
 
@@ -577,7 +604,9 @@ export async function reconstruct(db: FinDb, ctx: Ctx, src: ReturnType<typeof lo
     const input = inputOf(view);
     const account = view.settlements[0]!.accountId;
     const listed = `paiements ${p.evidenced.map((e) => e.k).join(", ")} sur ${f.n} listés par les relevés de carte`;
-    const note = p.schedule === "complete"
+    const note = p.financed
+      ? `Achat en ${f.n} fois, financé ; ${listed} ; ${p.financed.count} paiements de ${toShekelsString(p.financed.amount)} ₪ restent à venir (approuvés le ${p.financed.approved}) : ils soldent l'achat, l'excédent (coût de financement estimé, non confirmé) est une opération prévue, pas une dépense`
+      : p.schedule === "complete"
       ? `Achat en ${f.n} fois ; ${listed} ; les ${p.future.length} suivants sont attendus chaque mois (mensualité de l'émetteur : ${toShekelsString(p.confirmed.current)} ₪)`
       : `Achat en ${f.n} fois${p.confirmed.creditPlan ? " (plan de crédit avec intérêts, non répartis)" : ""} ; ${listed} ; les autres paiements ne sont pas dans les relevés : échéancier à compléter`;
     await updateTransaction(db, ctx, id, view.transaction.revision, {
@@ -590,6 +619,14 @@ export async function reconstruct(db: FinDb, ctx: Ctx, src: ReturnType<typeof lo
       // one settlement per instalment the statements list (its own charge date and amount) — then, when the schedule is complete, the future ones
       settlements: [...p.evidenced, ...p.future].map((e) => ({ date: e.date, amount: e.amount, status: "expected" as const, accountId: account })),
     });
+    // the estimated financing cost of the approved future payments: a planned operation (one occurrence), not a transaction
+    for (const fc of p.financing) {
+      const rule = await createRule(db, ctx, {
+        name: "Coût de financement estimé (achat financé, non confirmé)", endDate: fc.date,
+        version: { kind: "expense", amount: fc.amount, amountKnown: false, frequency: "y1", anchor: fc.date, day: Number(fc.date.slice(8)), categoryId: catByKey.get("financial_fees")!, merchantId: null, payment: { kind: "card", accountId: null, cardId: card.id, methodId: null }, commitmentId: null },
+      });
+      put("installmentPlans.financing", `${x.id}:${fc.k}`, { table: "fin.recurring_rules", id: rule.id, note: `estimated financing cost of payment ${fc.k}: planned once on ${fc.date}, never a recorded expense` });
+    }
     v1Tx.set(x.id, id);
     put("transactions", x.id, { table: "fin.transactions", id, note: `instalment purchase rebuilt: ${f.total} agorot on ${f.purchaseDate}, ${f.n} instalments, ${p.schedule} schedule (legacy: instalment ${f.k} as an expense of ${x.amount})` });
     await inTransaction(db, async (tx) => {
