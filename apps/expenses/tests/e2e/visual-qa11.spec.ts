@@ -10,6 +10,8 @@ import { type Page, test } from "@playwright/test";
 import { e2eEnv, target } from "./env";
 
 const dir = process.env.VISUAL_DIR;
+/** Review captures are read by people and agents, never compared pixel by pixel: JPEG, one image pixel per CSS pixel. */
+const capture = (name: string) => ({ path: `${dir}/${name}.jpg`, type: "jpeg" as const, quality: 75, scale: "css" as const });
 const sql = neon(e2eEnv().databaseUrl);
 const owner = () => process.env.EXPENSES_E2E_USER_ID!;
 
@@ -24,7 +26,7 @@ async function shot(page: Page, name: string, width: number, path?: string) {
     await page.waitForLoadState("networkidle");
   }
   await page.waitForTimeout(300);
-  await page.screenshot({ path: `${dir}/${name}.png`, fullPage: !path?.includes("transactions") });
+  await page.screenshot({ ...capture(name), fullPage: !path?.includes("transactions") });
 }
 
 test.describe.configure({ mode: "serial" });

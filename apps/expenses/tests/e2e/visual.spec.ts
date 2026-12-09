@@ -11,6 +11,8 @@ import { type Page, test } from "@playwright/test";
 import { e2eEnv, target } from "./env";
 
 const dir = process.env.VISUAL_DIR;
+/** Review captures are read by people and agents, never compared pixel by pixel: JPEG, one image pixel per CSS pixel. */
+const capture = (name: string) => ({ path: `${dir}/${name}.jpg`, type: "jpeg" as const, quality: 75, scale: "css" as const });
 const sql = neon(e2eEnv().databaseUrl);
 const owner = () => process.env.EXPENSES_E2E_USER_ID!;
 
@@ -29,7 +31,7 @@ async function setPrivacy(active: string, eyeLevel: string) {
 async function shot(page: Page, path: string, name: string) {
   await page.goto(path);
   await page.waitForLoadState("networkidle");
-  await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+  await page.screenshot({ ...capture(name), fullPage: true });
 }
 
 test.describe.configure({ mode: "serial" });
@@ -77,13 +79,13 @@ test("screens", async ({ page, isMobile }) => {
   if (isMobile) await page.locator(".m-tabbar").getByRole("button", { name: "Ajouter" }).click();
   else await page.locator(".ex-header").getByRole("button", { name: "Ajouter", exact: true }).click();
   await page.getByText("Ce que cette opération change").waitFor();
-  await page.screenshot({ path: `${dir}/${p}-quickadd.png` });
+  await page.screenshot({ ...capture(`${p}-quickadd`) });
   await page.keyboard.press("Escape");
   const first = page.locator("[data-tx]").first();
   if (await first.count()) {
     await first.click();
     await page.getByText("Montants et dates").waitFor();
-    await page.screenshot({ path: `${dir}/${p}-detail.png` });
+    await page.screenshot({ ...capture(`${p}-detail`) });
   }
   await setPrefs({ locale: "he" });
   await shot(page, "/transactions", `${p}-transactions-he`);
@@ -111,7 +113,7 @@ test("screens", async ({ page, isMobile }) => {
   if (await row.count()) {
     await row.getByRole("button", { name: "Confirmer" }).click();
     await page.getByRole("button", { name: "Confirmer et créer la transaction" }).waitFor();
-    await page.screenshot({ path: `${dir}/${p}-planned-confirm.png` });
+    await page.screenshot({ ...capture(`${p}-planned-confirm`) });
     await page.keyboard.press("Escape");
   }
   await shot(page, "/settings/recurring", `${p}-rules`);

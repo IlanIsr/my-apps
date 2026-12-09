@@ -1,0 +1,4 @@
+#!/bin/sh
+# Public repository: refuse a commit whose staged lines carry a value of this machine's private data.
+# Enabled once per clone with: git config core.hooksPath .githooks
+exec node "$(git rev-parse --show-toplevel)/apps/expenses/scripts/privacy/check-staged.mjs"
