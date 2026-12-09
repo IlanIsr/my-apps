@@ -59,7 +59,7 @@ test.describe("desktop", () => {
     const table = page.getByTestId("projection-table");
     await table.locator("thead button").nth(1).click();
     const detail = page.getByTestId("projection-detail");
-    await expect(detail.getByRole("link", { name: /P9 Achat différé/ })).toHaveAttribute("href", `/transactions?tx=${tx}`);
+    await expect(detail.getByRole("link", { name: /P9 Achat différé/ })).toHaveAttribute("href", `/transactions?open=${tx}`);
     // horizon and scenario travel in the URL
     await page.getByRole("radiogroup", { name: "Horizon" }).getByRole("radio", { name: "3 mois" }).click();
     await expect(page).toHaveURL(/h=3/);

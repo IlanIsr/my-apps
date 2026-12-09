@@ -73,8 +73,30 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
   const end = monthEnd(shiftMonth(cur, settings.horizon));
   const thresholds = { attentionDays: prefs.freshness.balanceAttentionDays, unreliableDays: prefs.freshness.balanceUnreliableDays };
 
+  // REAL-002: these reads do not depend on one another — asked together, the page waits for the slowest instead of their sum
+  const from = addDays(today, 1);
+  const histFrom = monthStart(shiftMonth(cur, -HISTORY_MONTHS));
+  const [allBalances, cov, merchantRows, ledger, listed, undated, rules, payCtx, startDay, histLedger, budgetDefs, tree] = await Promise.all([
+    accountBalances(db, ctx, today, end),
+    coverageInputs(db, ctx),
+    db.select({ id: merchants.id, name: merchants.name }).from(merchants).where(eq(merchants.ownerId, ctx.ownerId)),
+    rangeLedger(db, ctx, from, end),
+    listCommitments(db, ctx, today),
+    // settlements with no known date: never placed on a date
+    db
+      .select({ n: sql<number>`count(*)::int`, s: sql<number>`coalesce(sum(${transactionSettlements.amount}), 0)::bigint` })
+      .from(transactionSettlements)
+      .where(and(eq(transactionSettlements.ownerId, ctx.ownerId), isNull(transactionSettlements.date), eq(transactionSettlements.status, "expected"))),
+    loadRules(db, ctx),
+    entryContext(db, ctx, emptyDraft("expense", today, "cash"), today),
+    historyStart(db, ctx),
+    rangeLedger(db, ctx, histFrom, today),
+    loadBudgets(db, ctx),
+    categoryTree(db, ctx),
+  ]);
+
   // ── start: liquid accounts' current estimates (declared + confirmed movements since, once)
-  const balances = (await accountBalances(db, ctx, today, end)).filter((b) => b.liquid && !b.archived);
+  const balances = allBalances.filter((b) => b.liquid && !b.archived);
   const liquid = new Set(balances.map((b) => b.accountId));
   const start = balances
     .filter((b) => b.declared)
@@ -87,17 +109,14 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
     flows.push(f);
     refs[f.id] = { label: f.label, txKind, kind: f.kind, date: f.date, amount: f.amount, certainty: f.certainty, href, unverified: f.unverified };
   };
-  const cov = await coverageInputs(db, ctx);
-  const merchantNames = new Map((await db.select({ id: merchants.id, name: merchants.name }).from(merchants).where(eq(merchants.ownerId, ctx.ownerId))).map((m) => [m.id, m.name]));
+  const merchantNames = new Map(merchantRows.map((m) => [m.id, m.name]));
 
   // ── recorded operations: expected settlements on liquid accounts after today
-  const from = addDays(today, 1);
-  const ledger = await rangeLedger(db, ctx, from, end);
   // a card purchase paid by no bill, on a day an imported statement of its card covers: the statement does not show it
   const absentFromStatement = (v: (typeof ledger.views)[number]) =>
     v.transaction.kind === "expense" && !!v.transaction.cardId && !v.settlements.some((x) => x.viaCardBillId) && cov.periods.some((p) => p.key === `card:${v.transaction.cardId}` && p.from <= v.transaction.date && v.transaction.date <= p.to);
   const views = new Map(ledger.views.map((v) => [v.transaction.id, v]));
-  const { commitments, references } = await listCommitments(db, ctx, today);
+  const { commitments, references } = listed;
   const commitmentType = new Map(commitments.map((c) => [c.id, c.type]));
   const posts = postingsOfLedger(ledger, from, end).postings.filter((p) => p.measure === "account_cash" && p.accountId && liquid.has(p.accountId) && p.date && compareDates(p.date, today) > 0);
   for (const [i, p] of posts.entries()) {
@@ -141,15 +160,9 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
     );
   }
 
-  // settlements with no known date: never placed on a date
-  const [und] = await db
-    .select({ n: sql<number>`count(*)::int`, s: sql<number>`coalesce(sum(${transactionSettlements.amount}), 0)::bigint` })
-    .from(transactionSettlements)
-    .where(and(eq(transactionSettlements.ownerId, ctx.ownerId), isNull(transactionSettlements.date), eq(transactionSettlements.status, "expected")));
+  const [und] = undated;
 
   // ── recurring occurrences
-  const rules = await loadRules(db, ctx);
-  const payCtx = await entryContext(db, ctx, emptyDraft("expense", today, "cash"), today);
   const upcoming = planned(rules, from, end, today).filter((o) => o.state === "upcoming");
   const entered = await likelyEnteredOccurrences(db, ctx, upcoming);
   const probable = upcoming.filter((o) => entered.has(`${o.ruleId}:${o.dueDate}`));
@@ -218,9 +231,6 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
   }
 
   // ── variable expenses from usable history
-  const startDay = await historyStart(db, ctx);
-  const histFrom = monthStart(shiftMonth(cur, -HISTORY_MONTHS));
-  const histLedger = await rangeLedger(db, ctx, histFrom, today);
   const known = new Set(histLedger.views.filter((v) => v.transaction.commitmentId || v.transaction.kind === "repayment").map((v) => v.transaction.id));
   const totals = new Map(histLedger.views.map((v) => [v.transaction.id, v.transaction]));
   const facts = factsOfLedger(histLedger).filter((f) => f.measure === "expense" && f.personal && !f.recurring && !known.has(f.txId));
@@ -236,8 +246,7 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
       oneOffs: fs.filter((f) => oneOffTx.has(f.txId)).reduce((s, f) => s + f.amount, 0),
     };
   });
-  const defs = (await loadBudgets(db, ctx)).filter((d) => !d.archived);
-  const tree = await categoryTree(db, ctx);
+  const defs = budgetDefs.filter((d) => !d.archived);
   const lines = defs.length ? budgetLines(defs, tree.rows.map((c) => ({ id: c.id, parentId: c.parentId })), cur, new Map()).filter((l) => !l.parentBudgetId) : [];
   const curFacts = facts.filter((f) => monthOf(f.purchaseDate) === cur && compareDates(f.purchaseDate, today) <= 0);
   const base = variableBase(history, settings, lines.length ? lines.reduce((s, l) => s + l.amount, 0) : null, { variable: curFacts.reduce((s, f) => s + f.amount, 0), elapsedDays: dayOfMonth(today), days: daysInMonth(cur) });

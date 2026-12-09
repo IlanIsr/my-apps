@@ -4,11 +4,12 @@
  * but compares a proxy rewrite with the host it was started on, so Clerk's same-page rewrite was forwarded to the
  * server itself in a loop. The launcher also checks the running server (sign-in page, redirect, loopback only).
  */
+import { readdirSync } from "node:fs";
 import { isIP } from "node:net";
 
 import { describe, expect, it } from "vitest";
 
-import { BLANKED, DEV_HOST, devServerArgs, devServerEnv, externalAddresses } from "@/scripts/legacy-migration/dev-real-options.mjs";
+import { BLANKED, DEV_HOST, devServerArgs, devServerEnv, externalAddresses, realDataRedirects } from "@/scripts/legacy-migration/dev-real-options.mjs";
 
 describe("local real-data application: how the server is started", () => {
   it("starts on the name localhost — the host Next.js shows its proxy — never on an IP literal", () => {
@@ -40,5 +41,31 @@ describe("local real-data application: how the server is started", () => {
       utun0: undefined,
     });
     expect(list).toEqual(["192.0.2.10"]);
+  });
+});
+
+/**
+ * The previous application's pages are still served by this branch (the home page among them), and their first visit
+ * writes that application's default categories for whoever is signed in. Against the real-data branch that would
+ * write into the very tables the migration was read from: there, none of those pages is reachable.
+ */
+describe("local real-data application: the previous application's pages are never run", () => {
+  const matches = (source: string, path: string) => new RegExp(`^${source.replace("/:path*", "(/.*)?")}$`).test(path);
+
+  it("every page of the previous application leads to the V1 statistics instead", () => {
+    const redirects = realDataRedirects(devServerEnv({}, "target"));
+    const legacy = readdirSync(new URL("../../app/(legacy)", import.meta.url), { recursive: true, encoding: "utf8" })
+      .filter((f) => /(^|\/)(page\.tsx|route\.ts)$/.test(f) && !f.startsWith("sign-in"))
+      .map((f) => `/${f.replace(/\/?(page\.tsx|route\.ts)$/, "")}`.replace(/\[[^\]]+\]/g, "x").replace(/\/$/, "") || "/");
+    expect(legacy.length).toBeGreaterThan(5);
+    for (const path of legacy) expect(redirects.filter((r) => matches(r.source, path)).map((r) => r.destination), path).toEqual(["/statistics"]);
+    expect(redirects.every((r) => r.permanent === false)).toBe(true);
+    // the V1 application and the sign-in page are untouched
+    for (const path of ["/statistics", "/transactions", "/commerce/products", "/commerce/stores", "/settings/categories", "/review", "/sign-in"]) expect(redirects.some((r) => matches(r.source, path)), path).toBe(false);
+  });
+
+  it("anywhere else — previews, tests, production — nothing is redirected", () => {
+    expect(realDataRedirects({})).toEqual([]);
+    expect(realDataRedirects({ EXPENSES_REAL_DATA: "0" })).toEqual([]);
   });
 });

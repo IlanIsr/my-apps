@@ -4,7 +4,7 @@
  * projections, budgets, envelopes, imports, closing) and writes what they return — figures included — to the
  * protected folder only. The terminal gets pass / fail and counts. Temporary tooling (deleted with this folder).
  *
- *   node --conditions=react-server --import tsx scripts/legacy-migration/verify-acceptance.ts --out <private folder> [--today YYYY-MM-DD]
+ *   node --conditions=react-server --import tsx scripts/legacy-migration/verify-acceptance.ts --out <private folder> [--today YYYY-MM-DD] [--baseline <ISO time the migration ended>]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
@@ -79,9 +79,12 @@ try {
   // a card bill and the purchases it pays are one debit: per charge date, the card flows add up to the bill — never more
   const bills = await db.select().from(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.kind, "card_settlement")));
   const future = bills.filter((b) => b.date > today);
-  const cardFlows = input.flows.filter((f) => f.kind === "card" || f.kind === "installment");
+  // debits of card purchases absent from the card's own statement are flagged apart (REAL-018): they are not part of the documented bill
+  const cardFlows = input.flows.filter((f) => (f.kind === "card" || f.kind === "installment") && !f.unverified);
+  const unverified = input.flows.filter((f) => f.unverified);
   const byDate = (d: string) => cardFlows.filter((f) => f.date === d).reduce((s, f) => s + f.amount, 0);
   check("projection : pour chaque prélèvement de carte attendu, les débits projetés à sa date égalent son montant — aucun achat n'est compté deux fois", future.every((b) => -byDate(b.date) === b.amount), future.map((b) => `${b.date}: ${-byDate(b.date) === b.amount ? "=" : "≠"}`).join(", "));
+  check("projection : les débits de carte absents du relevé de leur carte sont signalés à part, jamais fondus dans le prélèvement documenté", unverified.length === 0 || result.missing.some((m) => m.kind === "unverified-card-debits" && m.count === unverified.length), `${unverified.length} débit(s) signalé(s)`);
   check("projection : à venir dans 30 jours = les mouvements connus de la projection (prélèvements de carte, échéances, opérations prévues)", upcoming.length > 0 && upcoming.every((u) => input.flows.some((f) => f.id === u.id) || u.state === "awaiting"), `${upcoming.length} mouvement(s)`);
   check("projection : aucun revenu futur n'est planifié — signalé, jamais affiché comme un revenu nul attendu", result.incomePlanned === false ? result.missing.some((m) => m.kind === "no-planned-income") : true);
   check("projection : un prêt à taux inconnu garde son capital restant dû inconnu après la première échéance projetée", result.missing.filter((m) => m.kind === "loan-rate-unknown").length === loans.filter((l) => l.rate?.rate == null).length && result.debt.filter((d) => loans.find((l) => l.id === d.id)?.rate?.rate == null).every((d) => d.values.slice(1).every((v) => v === null) || d.values.every((v) => v === d.values[0])));
@@ -117,6 +120,24 @@ try {
   const closing = await closingView(db, ctx, shiftMonth(cur, -1), today).catch((e: unknown) => ({ error: String(e) }));
   const zero = (await db.execute(sql`SELECT (SELECT count(*) FROM fin.month_closings)::int AS closings, (SELECT count(*) FROM fin.report_versions)::int AS reports, (SELECT count(*) FROM fin.email_deliveries)::int AS emails, (SELECT count(*) FROM fin.jobs)::int AS jobs`)) as unknown as { rows: Record<string, number>[] };
   check("aucune clôture, aucun rapport, aucun e-mail, aucune tâche", Object.values(zero.rows[0]!).every((n) => n === 0), JSON.stringify(zero.rows[0]));
+
+  // ── nothing financial was written since the migration (§13) ──
+  // every table that carries `updated_at`: its latest write, compared with the end of the migration run (`--baseline`)
+  const baseline = args.includes("--baseline") ? args[args.indexOf("--baseline") + 1]! : null;
+  if (baseline) {
+    const touched = (await db.execute(sql`
+      SELECT t.table_name AS name,
+             (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from fin.%I where updated_at > %L', t.table_name, ${baseline}::text), false, true, '')))[1]::text::int AS n
+        FROM information_schema.tables t
+       WHERE t.table_schema = 'fin' AND t.table_type = 'BASE TABLE'
+         AND EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema = 'fin' AND c.table_name = t.table_name AND c.column_name = 'updated_at')`)) as unknown as { rows: { name: string; n: number }[] };
+    const written = touched.rows.filter((r) => r.n > 0).map((r) => r.name).sort();
+    check("aucune donnée financière écrite depuis la fin de la migration : seules les préférences d'affichage ont pu changer", written.every((n) => n === "user_preferences"), `tables écrites depuis la référence : ${written.join(", ") || "aucune"}`);
+    const audits = (await db.execute(sql`SELECT origin, entity, count(*)::int AS n FROM fin.audit_log WHERE at > ${baseline}::timestamptz GROUP BY 1, 2 ORDER BY 1, 2`)) as unknown as { rows: { origin: string; entity: string; n: number }[] };
+    check("journal d'audit depuis la référence : uniquement des préférences d'affichage", audits.rows.every((r) => r.entity === "preferences"), audits.rows.map((r) => `${r.origin}/${r.entity} × ${r.n}`).join(", ") || "aucune entrée");
+    const legacy = (await db.execute(sql`SELECT count(*)::int AS n FROM public.categories c WHERE c.owner_id = ${ctx.ownerId}`)) as unknown as { rows: { n: number }[] };
+    check("tables de l'ancienne application : aucune ligne pour le propriétaire de destination (leurs pages ne sont jamais exécutées ici)", legacy.rows[0]!.n === 0, `${legacy.rows[0]!.n} ligne(s) dans public.categories — voir la proposition P-7`);
+  }
 
   const ov = await overview(db, ctx, month(shiftMonth(cur, -1)), today, DEFAULT_DASHBOARD);
   const after = (await db.execute(sql`SELECT (SELECT count(*) FROM fin.audit_log)::int AS audit, (SELECT count(*) FROM fin.transactions)::int AS tx, (SELECT coalesce(max(updated_at), 'epoch') FROM fin.transactions) AS touched, (SELECT count(*) FROM fin.statement_lines)::int AS lines`)) as unknown as { rows: Record<string, unknown>[] };

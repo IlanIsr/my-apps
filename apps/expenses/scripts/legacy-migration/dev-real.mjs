@@ -5,7 +5,8 @@
  * be sent or generated from this environment.
  *
  * Once the server answers, it is checked the way a visitor meets it: the sign-in page renders, a page without a session
- * redirects to it, and no address of this machine other than loopback accepts a connection. A failed check stops the
+ * redirects to it, the previous application's home page leads to the V1 statistics (its pages are never run here: their
+ * first visit writes into the source tables), and no address of this machine other than loopback accepts a connection. A failed check stops the
  * server — a page that only redirects is not proof that the application can be used (REAL-001).
  *
  *   node scripts/legacy-migration/dev-real.mjs [--port 3014]
@@ -60,13 +61,18 @@ async function selfCheck() {
   const html = await page.text();
   lap("page read");
   if (page.status !== 200 || !html.includes("<html")) throw new Error(`the sign-in page answers ${page.status}`);
-  const gate = await fetch(`${base}/`, { redirect: "manual", signal: AbortSignal.timeout(120_000) });
+  // the previous application's home page is never run here: it leads to the V1 statistics…
+  const home = await fetch(`${base}/`, { redirect: "manual", signal: AbortSignal.timeout(120_000) });
+  const v1 = new URL(home.headers.get("location") ?? "/", base);
+  if (home.status !== 307 || v1.origin !== base || v1.pathname !== "/statistics") throw new Error(`the home page answers ${home.status} → ${v1.pathname} instead of leading to the V1 statistics`);
+  // …which, without a session, asks to sign in
+  const gate = await fetch(`${base}/statistics`, { redirect: "manual", signal: AbortSignal.timeout(120_000) });
   lap("redirect");
   const to = new URL(gate.headers.get("location") ?? "/", base);
   if (gate.status !== 307 || to.origin !== base || to.pathname !== "/sign-in") throw new Error(`a page without a session answers ${gate.status} → ${to.origin}${to.pathname} instead of redirecting to ${base}/sign-in`);
   const outside = externalAddresses(os.networkInterfaces());
   for (const address of outside) if (await accepts(address)) throw new Error("the server accepts connections from outside this machine");
-  console.log(`check  sign-in page renders (200) · no session → sign-in (307) · ${outside.length} non-loopback address(es) of this machine refuse the port (${(lap("ports"), laps.join(", "))})`);
+  console.log(`check  sign-in page renders (200) · home → V1 statistics · no session → sign-in (307) · ${outside.length} non-loopback address(es) of this machine refuse the port (${(lap("ports"), laps.join(", "))})`);
 }
 
 selfCheck().catch((e) => {

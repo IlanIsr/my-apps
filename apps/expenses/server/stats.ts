@@ -101,13 +101,13 @@ export interface Frame {
 
 /** The period, its comparison and their facts — the base of every Statistics screen. */
 export async function statsFrame(db: Executor, ctx: Ctx, query: StatsQuery, today: IsoDate): Promise<Frame> {
-  const start = await historyStart(db, ctx);
+  // REAL-002: independent reads are asked together (the page waits for the slowest, not for their sum)
+  const [start, cov] = await Promise.all([historyStart(db, ctx), coverageInputs(db, ctx)]);
   const period = resolvePeriod(query.period, today, start);
   const comparison = comparisonRange(period, query.compare);
   const from = comparison && compareDates(comparison.from, period.from) < 0 ? comparison.from : period.from;
   const ledger = await rangeLedger(db, ctx, from, period.to);
   const facts = factsOfLedger(ledger);
-  const cov = await coverageInputs(db, ctx);
   const current = rangeCoverage(period.from, period.through, cov.requirements, cov.periods, today);
   const reliability = async (from: IsoDate, to: IsoDate, c: ReturnType<typeof rangeCoverage>) => ({
     coverage: c,
@@ -115,7 +115,7 @@ export async function statsFrame(db: Executor, ctx: Ctx, query: StatsQuery, toda
     unreconciled: postingsOfLedger(ledger, from, to).postings.filter((p) => p.measure === "external_cash" && p.unreconciled).reduce((s, p) => s + Math.abs(p.amount), 0),
   });
   const quality = comparison
-    ? comparisonQuality(comparison, await reliability(period.from, period.through, current), await reliability(comparison.from, comparison.to, rangeCoverage(comparison.from, comparison.to, cov.requirements, cov.periods, today)), start)
+    ? comparisonQuality(comparison, ...(await Promise.all([reliability(period.from, period.through, current), reliability(comparison.from, comparison.to, rangeCoverage(comparison.from, comparison.to, cov.requirements, cov.periods, today))])), start)
     : null;
   const tracking = trackingOf(period.from, period.through, start);
   return {
@@ -301,12 +301,19 @@ export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today:
   for (const b of frame.period.complete ? [] : live) {
     if (b.liquid && b.projection.projected !== null && b.projection.projected < 0) alerts.push({ kind: "negative-projection", subject: b.name, amount: b.projection.projected, href: `/statistics/finances/accounts/${b.accountId}` });
   }
+  const visible = new Set(l.order.filter((k) => !l.hidden.includes(k)));
+  // REAL-002: the dashboard's remaining reads, asked together — each only when its widget is shown
+  const [revalidateRows, ev, occ, recent] = await Promise.all([
+    db.select({ month: monthClosings.month }).from(monthClosings).where(and(eq(monthClosings.ownerId, ctx.ownerId), eq(monthClosings.status, "revalidate"))),
+    visible.has("envelopes") ? envelopeMonthView(db, ctx, monthOf(frame.period.through), today) : null,
+    visible.has("upcoming") ? plannedOccurrences(db, ctx, today, addDays(today, 30), today) : null,
+    visible.has("recent") ? recentTransactions(db, ctx, 5) : null,
+  ]);
   // closings changed after confirmation (month closings, and envelope closings that drifted)
-  const revalidate = [...new Set([...(await db.select({ month: monthClosings.month }).from(monthClosings).where(and(eq(monthClosings.ownerId, ctx.ownerId), eq(monthClosings.status, "revalidate")))).map((r) => r.month), ...stale])].sort();
+  const revalidate = [...new Set([...revalidateRows.map((r) => r.month), ...stale])].sort();
   if (revalidate.length) alerts.push({ kind: "stale-closing", subject: revalidate.join(", "), amount: null, href: `/statistics/closings/${revalidate[0]}` });
   if (frame.coverage.missing > 0) alerts.push({ kind: "missing-statements", subject: frame.period.from, amount: null, href: "/transactions/imports" });
 
-  const visible = new Set(l.order.filter((k) => !l.hidden.includes(k)));
   const widgets: OverviewWidgets = {};
   const catBreak = (facts: Frame["current"]) => analyse(facts.facts, { from: frame.period.from, to: frame.period.through, perspective: query.perspective, dimension: "category", measure: "sum", filters: { categories: [], payments: [] } }, tree);
   if (visible.has("categories")) {
@@ -321,23 +328,21 @@ export async function overview(db: Executor, ctx: Ctx, query: StatsQuery, today:
   if (visible.has("trend")) widgets.trend = trendSeries(frame);
   if (visible.has("budgets")) widgets.budgets = { months: budgets.months.map((m) => ({ month: m.month, budgeted: m.budgeted, spent: m.spent, over: m.over, lines: m.lines.filter((x) => !x.parentBudgetId).map((x) => ({ categoryId: x.categoryId, amount: x.amount, spent: x.spent, pace: x.pace })) })) };
   if (visible.has("accounts")) widgets.accounts = live.map((b) => ({ id: b.accountId, name: b.name, type: b.type, liquid: b.liquid, declared: b.declared ? { amount: b.declared.amount, date: b.declared.date } : null, freshness: b.estimate.freshness, projected: b.projection.projected }));
-  if (visible.has("envelopes")) {
-    const ev = await envelopeMonthView(db, ctx, monthOf(frame.period.through), today);
+  if (ev) {
     widgets.envelopes = { month: ev.month, rows: ev.envelopes.filter((e) => !e.archived).map((e) => ({ id: e.id, name: e.name, allocation: e.allocation, carriedIn: e.carriedIn, available: e.available, spent: e.spent, rest: e.rest, toReturn: e.toReturn, carryPending: e.carryPending })) };
   }
   if (visible.has("savings")) {
     const actual = declaredSum(live.filter((b) => b.type === "savings"), asOf);
     widgets.savings = { potential: cur.income - cur.netExpense, provisional: !frame.period.complete, allocated: inputs.savings.allocated, actual: actual.declared, actualFreshness: actual.freshness, actualAge: actual.oldestDays };
   }
-  if (visible.has("upcoming")) {
-    const occ = await plannedOccurrences(db, ctx, today, addDays(today, 30), today);
+  if (occ) {
     widgets.upcoming = occ
       .filter((o) => o.state === "upcoming" || o.state === "awaiting")
       .sort((a, b) => a.date.localeCompare(b.date))
       .slice(0, 8)
       .map((o) => ({ ruleId: o.ruleId, name: o.ruleName, date: o.date, amount: o.amount, amountKnown: o.amountKnown, kind: o.kind, state: o.state }));
   }
-  if (visible.has("recent")) widgets.recent = await recentTransactions(db, ctx, 5);
+  if (recent) widgets.recent = recent;
   if (visible.has("debt")) {
     widgets.debt = {
       outstanding: commitments.outstanding,
