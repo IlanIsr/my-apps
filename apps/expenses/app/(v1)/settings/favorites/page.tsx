@@ -4,6 +4,7 @@ import { listMerchantsWithStores } from "@/server/merchants";
 
 import { FavoritesView } from "../_components/FavoritesView";
 import { categoryOptions, settingsContext } from "../_components/load";
+import { merchantStoreLabel } from "@/domain/format";
 
 export default async function FavoritesSettingsPage() {
   const s = await settingsContext();
@@ -28,7 +29,7 @@ export default async function FavoritesSettingsPage() {
         defaultPayment: s.prefs.transactionDefaults.payment,
         categories,
         merchants: merchants.filter((m) => !m.merchant.archivedAt).map((m) => ({ id: m.merchant.id, name: m.merchant.name })),
-        stores: merchants.flatMap((m) => m.stores.map((x) => ({ id: x.store.id, name: `${m.merchant.name} · ${x.store.name}` }))),
+        stores: merchants.flatMap((m) => m.stores.map((x) => ({ id: x.store.id, name: merchantStoreLabel(m.merchant.name, x.store.name) ?? x.store.name }))),
         accounts: tree.map((a) => ({ id: a.account.id, name: a.account.name })),
         payments,
       }}

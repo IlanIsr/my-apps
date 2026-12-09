@@ -9,6 +9,7 @@ import { listGroups } from "@/server/products";
 
 import { UUID, expenseCategories } from "../../_components/load";
 import { ProductView } from "../../_components/ProductView";
+import { merchantStoreLabel } from "@/domain/format";
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
   const [s, { id }] = await Promise.all([v1Session(), params]);
@@ -25,7 +26,7 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const p = d.product;
   const m = d.metrics;
   const norm = (v: number | null | undefined) => (v == null ? null : normalizedPrice(p, v).price);
-  const storeName = Object.fromEntries([...d.stores.values()].map((x) => [x.id, `${x.merchant} · ${x.name}`]));
+  const storeName = Object.fromEntries([...d.stores.values()].map((x) => [x.id, merchantStoreLabel(x.merchant, x.name) ?? x.name]));
   return (
     <ProductView
       product={{ id: p.id, revision: p.revision, name: p.name, unit: p.unit, aisle: p.aisle as never, defaultCategoryId: p.defaultCategoryId, contentMilli: p.contentMilli, contentUnit: p.contentUnit, barcodes: p.barcodes }}

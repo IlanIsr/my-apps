@@ -195,7 +195,7 @@ test.describe("mobile", () => {
     await page.goto("/commerce/shopping");
     await expect(page.getByRole("link", { name: "Liste de courses" })).toBeVisible();
     await expect(page.getByTestId("shopping-plan")).toBeVisible();
-    await page.getByRole("link", { name: "Magasins" }).click();
+    await page.getByRole("link", { name: "Commerçants" }).click();
     await expect(page.getByText("P6 Marché")).toBeVisible();
   });
 });

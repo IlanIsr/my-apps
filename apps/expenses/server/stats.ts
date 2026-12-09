@@ -18,6 +18,7 @@ import { budgetLines } from "@/domain/budgets";
 import { objectActiveIn, planActiveIn } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, addDays, compareDates, dayOfMonth, daysInMonth, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import { rangeCoverage } from "@/domain/imports/coverage";
+import { merchantStoreLabel } from "@/domain/format";
 import { allocatedAt } from "@/domain/savings";
 import { type AnalysisConfig, type CategoryTree, analyse, dailyNet } from "@/domain/stats/analysis";
 import { type DashboardLayout, normalizeLayout } from "@/domain/stats/dashboard";
@@ -605,7 +606,7 @@ export async function groupKeyLabels(db: Executor, ctx: Ctx, locale: Locale): Pr
   for (const m of l.merchants) out[`merchant:${m.id}`] = m.name;
   for (const st of l.stores) {
     const m = l.merchants.find((x) => x.id === st.merchantId);
-    out[`store:${st.id}`] = m ? `${m.name} · ${st.name}` : st.name;
+    out[`store:${st.id}`] = merchantStoreLabel(m?.name, st.name) ?? st.name;
   }
   for (const a of l.accounts) out[`account:${a.id}`] = a.name;
   for (const c of l.cards) out[`card:${c.id}`] = out[`pay:card:${c.id}`] = c.last4 ? `${c.name} ••${c.last4}` : c.name;

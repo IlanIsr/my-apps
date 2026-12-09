@@ -13,7 +13,7 @@ import { useState } from "react";
 
 import { type IsoDate, monthEnd, monthOf } from "@/domain/dates";
 import { formatDay } from "@/domain/format";
-import { registerHref } from "@/domain/stats/drill";
+import { operationHref, registerHref } from "@/domain/stats/drill";
 import type { expensesView } from "@/server/stats";
 
 import { Select } from "../../_ui/controls";
@@ -147,7 +147,7 @@ export function ExpensesView({ data, labels, figure }: { data: Data; labels: Rec
               {data.refunds.length ? (
                 <div className="ov-list">
                   {data.refunds.map((r) => (
-                    <Link key={r.id} href={`/transactions?tx=${r.id}`} className="ov-li">
+                    <Link key={r.id} href={operationHref(r.id)} className="ov-li">
                       <span className="ov-li__date">{day(r.date)}</span>
                       <span className="ov-li__main">
                         <span className="ov-li__t">{r.kind === "refund" ? t.expenses.refund : t.expenses.reimbursement}</span>

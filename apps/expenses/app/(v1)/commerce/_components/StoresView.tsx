@@ -12,7 +12,7 @@ import Link from "next/link";
 import { SegmentedLinks } from "@repo/ui/segmented";
 import { useMemo, useState } from "react";
 
-import { formatDay } from "@/domain/format";
+import { formatDay, merchantStoreLabel } from "@/domain/format";
 import type { ReceiptKind } from "@/domain/receipts";
 
 import { useCommerceTexts } from "../../_ui/commerce-texts";
@@ -207,7 +207,7 @@ export function ReceiptLine({ r, fig, today }: { r: ReceiptRow; fig: FigureTexts
     <Link href={`/commerce/receipts/${r.id}`} className="ex-txn cm-tx" style={{ color: "inherit", textDecoration: "none" }} data-testid="receipt-row">
       <span className="ex-txn__icon">{r.kind === "external" ? <ScanSearch className="ex-ic" aria-hidden /> : <Receipt className="ex-ic" aria-hidden />}</span>
       <span className="ex-txn__main">
-        <span className="ex-txn__title" dir="auto">{r.store ? `${r.merchant} · ${r.store}` : t.unknownStore}</span>
+        <span className="ex-txn__title" dir="auto">{r.store ? (merchantStoreLabel(r.merchant, r.store) ?? r.store) : t.unknownStore}</span>
         <span className="ex-txn__sub">
           {r.date ? formatDay(r.date, locale, { today }) : "—"}
           <span className="ex-dot-sep" />

@@ -11,6 +11,7 @@ import { listGroups, listProducts, productDuplicateSuggestions } from "@/server/
 
 import { expenseCategories } from "../_components/load";
 import { ProductsView } from "../_components/ProductsView";
+import { merchantStoreLabel } from "@/domain/format";
 
 /** Commerce › Produits: catalogue (`?view=groups|duplicates` for the other views). */
 export default async function ProductsPage({ searchParams }: { searchParams: Promise<{ view?: string; saved?: string }> }) {
@@ -27,7 +28,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
     s.db.select({ n: sql<number>`count(*)::int` }).from(dismissedDuplicates).where(and(eq(dismissedDuplicates.ownerId, s.ctx.ownerId), eq(dismissedDuplicates.entity, "product"))),
     listListViews(s.db, s.ctx, "products"),
   ]);
-  const storeName = new Map(stores.map((x) => [x.id, `${x.merchant} · ${x.name}`]));
+  const storeName = new Map(stores.map((x) => [x.id, merchantStoreLabel(x.merchant, x.name) ?? x.name]));
   const catLabel = new Map(cats.map((x) => [x.id, x.label]));
   const view = sp.view === "groups" ? "groups" : sp.view === "duplicates" ? "duplicates" : "catalog";
   return (

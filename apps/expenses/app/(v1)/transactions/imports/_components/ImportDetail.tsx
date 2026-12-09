@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { formatDay, formatMonth } from "@/domain/format";
+import { operationHref } from "@/domain/stats/drill";
 
 import { Button, Checkbox } from "../../../_ui/controls";
 import { Alert, Badge, ConfirmDialog } from "../../../_ui/feedback";
@@ -114,7 +115,7 @@ export function ImportDetail({ batch, lines, c, fig, today }: { batch: DetailBat
                   </td>
                   <td>
                     {l.transactionId && l.state === "applied" ? (
-                      <Link href={`/transactions?open=${l.transactionId}`} className="ex-btn ex-btn--link ex-btn--sm">
+                      <Link href={operationHref(l.transactionId)} className="ex-btn ex-btn--link ex-btn--sm">
                         {t.detail.openTx}
                       </Link>
                     ) : null}

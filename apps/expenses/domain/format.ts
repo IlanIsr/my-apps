@@ -170,3 +170,20 @@ export function looksLikeAmount(text: string): boolean {
   if (/^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}$/.test(s)) return false; // a date
   return /^[-+−(]?\s*[₪$€£]?\s*[-+−]?\s*\d{1,3}(?:[,.\s\u00a0\u202f']\d{3})*(?:[.,]\d{1,2})?\s*[₪$€£]?\s*[-+−)]?$|^[-+−(]?\s*[₪$€£]?\s*[-+−]?\d+(?:[.,]\d{1,2})?\s*[₪$€£]?\s*[-+−)]?$/.test(s);
 }
+
+const sameName = (a: string, b: string) => {
+  const fold = (x: string) => x.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  return fold(a) === fold(b);
+};
+
+/**
+ * A merchant and one of its stores, shown together (REAL-031): « Merchant · Store », and the name once when the
+ * store bears its merchant's name. Presentation only — the two records and their relationship are untouched.
+ */
+export function merchantStoreLabel(merchant: string | null | undefined, store: string | null | undefined): string | null {
+  const m = merchant?.trim() || null;
+  const s = store?.trim() || null;
+  if (!m) return s;
+  if (!s || sameName(m, s)) return m;
+  return `${m} · ${s}`;
+}

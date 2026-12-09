@@ -21,6 +21,7 @@ import { formatDay, formatMonth, formatPercent } from "@/domain/format";
 import type { Agorot } from "@/domain/money";
 import { SCENARIOS } from "@/domain/projection-settings";
 import type { MonthRow, ProjectionResult } from "@/domain/projection/engine";
+import { operationHref } from "@/domain/stats/drill";
 import type { FlowRef } from "@/server/projections";
 
 import { Segmented } from "../../_ui/controls";
@@ -467,7 +468,7 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                   <Amount value={result.assumptions.variable.oneOffItems.reduce((a, x) => a + x.amount, 0)} t={figure} whole />
                 </Fill>{" "}
                 {result.assumptions.variable.oneOffItems.slice(0, 5).map((x) => (
-                  <Link key={x.txId} href={`/transactions?tx=${x.txId}`} style={{ marginInlineEnd: 6 }}>
+                  <Link key={x.txId} href={operationHref(x.txId)} style={{ marginInlineEnd: 6 }}>
                     {day(x.date)}
                   </Link>
                 ))}

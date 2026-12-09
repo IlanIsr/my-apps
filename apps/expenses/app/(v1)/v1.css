@@ -423,3 +423,46 @@ html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --spa
 html[data-nav-pending] .ex-app .ov-main > * , html.ex-app[data-nav-pending] .ov-main > * { opacity: .55; transition: opacity 120ms 120ms; }
 html[data-nav-pending] .ov-main { cursor: progress; }
 @media (prefers-reduced-motion: reduce) { html[data-nav-pending] .ov-main > * { transition: none; } }
+
+/* REAL-026 / REAL-027 — a review alert on one compact row: severity · what and where · actions at the size of their label */
+.ex-app .rv-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-3); padding: 8px var(--space-4); border-top: 1px solid var(--border); }
+.ex-app .rv-item:first-child { border-top: 0; }
+.ex-app .rv-item--critical { box-shadow: inset 3px 0 0 var(--danger); }
+[dir="rtl"] .ex-app .rv-item--critical, .ex-app[dir="rtl"] .rv-item--critical { box-shadow: inset -3px 0 0 var(--danger); }
+.ex-app .rv-item--acked { opacity: .8; }
+.ex-app .rv-item__main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ex-app .rv-item__title { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.ex-app .rv-item__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.ex-app .rv-item__meta > * + *::before { content: "·"; margin-inline-end: 6px; color: var(--ink-subtle); }
+.ex-app .rv-item__act { display: flex; align-items: center; gap: var(--space-2); flex-wrap: nowrap; }
+.ex-app .rv-item__act .ex-btn { flex: none; width: auto; white-space: nowrap; }
+@media (max-width: 719px) {
+  .ex-app .rv-item { grid-template-columns: auto minmax(0, 1fr); }
+  .ex-app .rv-item__act { grid-column: 1 / -1; flex-wrap: wrap; }
+}
+
+/* REAL-043 — the operation drawer: a readable history and a footer whose actions share one height and one line */
+.ex-app .tx-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); font-size: 13px; }
+.ex-app .tx-history > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-3); padding-block-end: var(--space-2); border-block-end: 1px solid var(--border); }
+.ex-app .tx-history > li:last-child { border-block-end: 0; padding-block-end: 0; }
+.ex-app .tx-history time { font-size: 12px; white-space: nowrap; }
+.ex-app .tx-history__why { grid-column: 1 / -1; color: var(--ink-muted); font-size: 12px; overflow-wrap: anywhere; }
+.ex-app .tx-foot { --toolbar-h: var(--control-sm); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); width: 100%; }
+.ex-app .tx-foot .ex-btn { height: var(--toolbar-h); flex: none; width: auto; white-space: nowrap; }
+.ex-app .tx-foot > span:empty { flex: 1; }
+
+/*
+ * REAL-030 — the direction of a text is not the alignment of its cell. A name written in Hebrew inside the French or
+ * English interface (or a Latin name inside the Hebrew one) keeps its own reading direction (`dir="auto"`, `<bdi>`),
+ * and stays aligned with its column: the alignment follows the interface, never the text. Typed fields keep the
+ * usual behaviour (the text aligns with what is being typed).
+ */
+.ex-app :not(input):not(textarea)[dir="auto"] {
+  /* the box follows the interface: a flex row, a grid or a table cell is laid out like its neighbours… */
+  direction: inherit;
+  /* …the text inside keeps the reading direction of its own first strong character (as `dir="auto"` asks)… */
+  unicode-bidi: plaintext;
+  /* …and sits on the side of its column */
+  text-align: match-parent;
+}
+.ex-app bdi { unicode-bidi: isolate; }

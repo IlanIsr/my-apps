@@ -24,6 +24,7 @@ import { useToast } from "../../_ui/Toast";
 import type { CommonTexts } from "../../settings/_components/common";
 import { type SaveOutcome, matchLinesAction, readReceiptPhotoAction, saveReceiptAction } from "../actions";
 import { useAppRouter } from "../../_ui/navigation";
+import { merchantStoreLabel } from "@/domain/format";
 
 export interface EditorProduct {
   id: string;
@@ -397,7 +398,7 @@ export function ReceiptEditor({ opts, initial, c, fig, linkTo = null, returnTo =
   }
 
   const productOptions = opts.products.map((p) => ({ key: p.id, label: p.barcodes[0] ? `${p.name} · ${p.barcodes[0]}` : p.name }));
-  const storeOptions = opts.stores.map((s) => ({ key: s.id, label: `${s.merchant} · ${s.name}` }));
+  const storeOptions = opts.stores.map((s) => ({ key: s.id, label: merchantStoreLabel(s.merchant, s.name) ?? s.name }));
   const diff = decl === null ? null : decl - totals.total;
 
   return (

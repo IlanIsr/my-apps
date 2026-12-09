@@ -11,8 +11,9 @@ import { Pencil, Receipt, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { formatDay, formatMoney } from "@/domain/format";
+import { formatDay, formatMoney, merchantStoreLabel } from "@/domain/format";
 import type { FinalizeError, ReceiptKind } from "@/domain/receipts";
+import { operationHref } from "@/domain/stats/drill";
 
 import { useCommerceTexts } from "../../_ui/commerce-texts";
 import { Button, Checkbox, Select } from "../../_ui/controls";
@@ -164,7 +165,7 @@ export function ReceiptDetail({ d, c, fig, today, payments }: { d: DetailData; c
       <PageHead
         back={{ href: "/commerce/stores?view=receipts", label: t.crumbs.receipts }}
         crumbs={[t.crumbs.commerce, t.crumbs.receipts]}
-        title={d.store ? `${d.merchant} · ${d.store}` : t.receipts.unknownStore}
+        title={d.store ? (merchantStoreLabel(d.merchant, d.store) ?? d.store) : t.receipts.unknownStore}
         icon={Receipt}
         badges={
           <>
@@ -222,7 +223,7 @@ export function ReceiptDetail({ d, c, fig, today, payments }: { d: DetailData; c
           value={d.transaction ? <Amount value={d.transaction.amount} t={fig} /> : t.receipts.noTransaction}
           meta={
             d.transaction ? (
-              <Link href={`/transactions?open=${d.transaction.id}`} className="ex-btn ex-btn--link ex-btn--sm">
+              <Link href={operationHref(d.transaction.id)} className="ex-btn ex-btn--link ex-btn--sm">
                 {x.openTransaction}
               </Link>
             ) : undefined

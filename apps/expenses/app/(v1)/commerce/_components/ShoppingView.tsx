@@ -11,7 +11,7 @@ import { ListChecks, Package, Settings, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
-import { formatMoney } from "@/domain/format";
+import { formatMoney, merchantStoreLabel } from "@/domain/format";
 import type { PromoExclusion } from "@/domain/prices";
 import type { AISLES } from "@/domain/products";
 import type { ItemQuote, MissingReason, Plan, ShoppingMode } from "@/domain/shopping";
@@ -68,7 +68,7 @@ export function ShoppingView({
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const plan = plans[mode];
-  const storeOf = new Map(stores.map((x) => [x.id, `${x.merchant} · ${x.name}`]));
+  const storeOf = new Map(stores.map((x) => [x.id, merchantStoreLabel(x.merchant, x.name) ?? x.name]));
   // the plan is over the unchecked items, in list order
   const open = items.filter((i) => !i.checked);
   const planIndex = new Map(open.map((i, k) => [i.id, k]));

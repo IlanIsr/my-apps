@@ -17,7 +17,7 @@ import { Drawer } from "@repo/ui/drawer";
 import Link from "next/link";
 
 import { commitmentLabel } from "@/domain/commitments";
-import { formatDay } from "@/domain/format";
+import { formatDay, merchantStoreLabel } from "@/domain/format";
 import { FAVORITE_FIELDS, type FavoriteField, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
 
 import type { CommonTexts } from "../../settings/_components/common";
@@ -72,6 +72,16 @@ export interface DetailTexts {
   uncategorised: string;
   directions: Record<"in" | "out" | "neutral" | "none", string>;
   historyActions: Record<string, string>;
+  /** REAL-042 / REAL-043: the envelope, the recurrence wording, and events or origins without their own wording. */
+  envelope: string;
+  cashToReturn: string;
+  /** `{date}` = the day it was marked (this dictionary crosses to the client: plain strings only). */
+  cashReturned: string;
+  recurrence: string;
+  recurringOf: string;
+  natureUnset: string;
+  historyOther: string;
+  originOther: string;
   origins: Record<string, string>;
   actions: { edit: string; duplicate: string; refund: string; favorite: string; delete: string };
   deleteDialog: { title: string; amount: string; month: string; history: string; historyValue: string; confirm: string; done: string };
@@ -230,7 +240,7 @@ export function DetailPanel({
       <section className="tx-panel-section">
         <div className="title-sm">{t.sections.payment}</div>
         <div className="tx-kv">
-          {merchant ? row(t.sections.merchant, `${merchant}${store ? ` · ${store}` : ""}`) : null}
+          {merchant ? row(t.sections.merchant, <bdi dir="auto">{merchantStoreLabel(merchant, store)}</bdi>) : null}
           {s.counterparty ? row(t.counterparty, s.counterparty) : null}
           {s.cardId ? row(t.card, options.cards.find((x) => x.id === s.cardId)?.label ?? "—") : null}
           {s.paymentMethodId ? row(t.method, options.methods.find((x) => x.id === s.paymentMethodId)?.name ?? "—") : null}
@@ -250,6 +260,15 @@ export function DetailPanel({
             : null}
           {s.counterAccountId ? row("→", account(s.counterAccountId)) : null}
           {data.commitment ? row(t.commitment, commitmentLabel(data.commitment.name, locale)) : null}
+          {data.envelope
+            ? row(
+                t.envelope,
+                <span className="ex-stack" style={{ gap: 2, alignItems: "flex-end" }} data-testid="detail-envelope">
+                  <Link href={`/statistics/budgets?month=${s.date.slice(0, 7)}`}>{data.envelope.name}</Link>
+                  {data.envelope.toReturn ? <Badge tone={data.envelope.toReturn === "pending" ? "info" : "success"}>{data.envelope.toReturn === "pending" ? t.cashToReturn : t.cashReturned.replace("{date}", day(data.envelope.returnedOn))}</Badge> : null}
+                </span>,
+              )
+            : null}
           {/* TX-08 / TX-09: the receipt, or entering it for this operation; the reconciliation entry point */}
           {data.receipt ? row(t.receipt, <Link href={`/commerce/receipts/${data.receipt.id}`}>{t.openReceipt}</Link>) : null}
         </div>
@@ -295,13 +314,16 @@ export function DetailPanel({
       <section className="tx-panel-section">
         <div className="title-sm">{t.sections.more}</div>
         <div className="tx-kv">
-          {row(t.nature, s.fixedVariable === "fixed" ? t.fixed : s.fixedVariable === "variable" ? t.variable : "—")}
+          {row(t.nature, s.fixedVariable === "fixed" ? t.fixed : s.fixedVariable === "variable" ? t.variable : t.natureUnset)}
           {row(
-            t.recurring,
+            t.recurrence,
             data.rule ? (
-              <Link href={`/settings/recurring/${data.rule.ruleId}`} className="ex-btn ex-btn--link" style={{ fontSize: 13 }}>
-                {data.rule.name}
-              </Link>
+              <span>
+                {t.recurringOf}{" "}
+                <Link href={`/settings/recurring/${data.rule.ruleId}`} className="ex-btn ex-btn--link" style={{ fontSize: 13 }}>
+                  {data.rule.name}
+                </Link>
+              </span>
             ) : s.recurring ? (
               t.recurring
             ) : (
@@ -314,23 +336,31 @@ export function DetailPanel({
 
       <section className="tx-panel-section">
         <div className="title-sm">{t.sections.history}</div>
-        <div className="ex-stack" style={{ gap: 4, fontSize: 13 }}>
+        {/* REAL-043: one event per block — what happened and by which way, when, then the reason on its own line */}
+        <ol className="tx-history" data-testid="detail-history">
           {data.history.map((h, i) => (
-            <div key={i} className="ex-row" style={{ gap: 6 }}>
-              <span className="ex-subtle">{new Date(h.at).toLocaleString(locale === "he" ? "he-IL" : locale === "en" ? "en-GB" : "fr-FR", { dateStyle: "short", timeStyle: "short" })}</span>
-              <span>{t.historyActions[h.action] ?? h.action}</span>
-              <span className="ex-subtle">· {t.origins[h.origin] ?? h.origin}</span>
-              {h.reason ? <span className="ex-subtle">· {h.reason}</span> : null}
-            </div>
+            <li key={i}>
+              <span className="tx-history__what">
+                <b>{t.historyActions[h.action] ?? t.historyOther}</b> <span className="ex-subtle">· {t.origins[h.origin] ?? t.originOther}</span>
+              </span>
+              <time className="ex-subtle" dateTime={h.at}>
+                {new Date(h.at).toLocaleString(locale === "he" ? "he-IL" : locale === "en" ? "en-GB" : "fr-FR", { dateStyle: "medium", timeStyle: "short" })}
+              </time>
+              {h.reason ? (
+                <span className="tx-history__why">
+                  <bdi dir="auto">{h.reason}</bdi>
+                </span>
+              ) : null}
+            </li>
           ))}
-        </div>
+        </ol>
       </section>
     </div>
   );
 
   const editable = data && s && kind;
   const foot = editable ? (
-    <div className="ex-row" style={{ gap: 6, flexWrap: "wrap", width: "100%" }}>
+    <div className="tx-foot" data-testid="detail-actions">
       <Button
         disabled={refreshing}
         variant="primary"

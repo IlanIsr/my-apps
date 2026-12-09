@@ -102,10 +102,12 @@ export interface QualityItem {
   /** What exactly the point says; an acknowledgement covers this content only. */
   fingerprint: string;
   ackable: boolean;
+  /** The account, card or statement the point is about, for display (REAL-027) — never part of the fingerprint. */
+  context: string | null;
 }
 
-export type QualityDraft = Omit<QualityItem, "severity" | "category" | "fingerprint" | "ackable" | "subject" | "count" | "amount" | "date" | "months"> &
-  Partial<Pick<QualityItem, "subject" | "count" | "amount" | "date" | "months">>;
+export type QualityDraft = Omit<QualityItem, "severity" | "category" | "fingerprint" | "ackable" | "subject" | "count" | "amount" | "date" | "months" | "context"> &
+  Partial<Pick<QualityItem, "subject" | "count" | "amount" | "date" | "months" | "context">>;
 
 /** Fills severity, category, fingerprint and whether it can be acknowledged. */
 export function qualityItem(d: QualityDraft): QualityItem {
@@ -129,6 +131,7 @@ export function qualityItem(d: QualityDraft): QualityItem {
     href: d.href,
     fingerprint: [d.kind, months.join(","), subject ?? "", count ?? "", amount ?? "", date ?? ""].join("|"),
     ackable: !(severity === "critical" && category === "accounting"),
+    context: d.context ?? null,
   };
 }
 
@@ -154,9 +157,23 @@ export function splitAcknowledged(items: readonly QualityItem[], acks: readonly 
 
 const RANK: Record<ReviewSeverity, number> = { critical: 0, warning: 1, info: 2 };
 
-/** Most severe first, then by category order, then key (deterministic). */
+/** When a point is about: its date, else the last of its months (empty = not tied to a time). */
+const when = (i: QualityItem) => i.date ?? i.months.at(-1) ?? "";
+
+/**
+ * Most severe first, then by category order; inside a group the latest period first, then the source, then the key
+ * (REAL-027: the same order on every load, and neighbours that differ by their period sit together).
+ */
 export function sortItems<T extends QualityItem>(items: readonly T[]): T[] {
-  return [...items].sort((a, b) => RANK[a.severity] - RANK[b.severity] || REVIEW_CATEGORIES.indexOf(a.category) - REVIEW_CATEGORIES.indexOf(b.category) || a.key.localeCompare(b.key));
+  return [...items].sort(
+    (a, b) =>
+      RANK[a.severity] - RANK[b.severity] ||
+      REVIEW_CATEGORIES.indexOf(a.category) - REVIEW_CATEGORIES.indexOf(b.category) ||
+      when(b).slice(0, 7).localeCompare(when(a).slice(0, 7)) ||
+      when(b).localeCompare(when(a)) ||
+      (a.subject ?? a.context ?? "").localeCompare(b.subject ?? b.context ?? "") ||
+      a.key.localeCompare(b.key),
+  );
 }
 
 export function countBySeverity(items: readonly QualityItem[]): Record<ReviewSeverity, number> {

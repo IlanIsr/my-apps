@@ -16,7 +16,7 @@ import { commitmentLabel } from "@/domain/commitments";
 import { type IsoDate, monthOf } from "@/domain/dates";
 import { formatDay, formatMonth } from "@/domain/format";
 import { LATER_WIDGETS, type WidgetId, WIDGETS } from "@/domain/stats/dashboard";
-import { registerHref } from "@/domain/stats/drill";
+import { operationHref, registerHref } from "@/domain/stats/drill";
 import { KPI_KEYS, type Kpi } from "@/domain/stats/kpis";
 import type { AnalysisConfigStored } from "@/server/analyses";
 import type { AnalysisResult } from "@/domain/stats/analysis";
@@ -781,7 +781,7 @@ function WidgetBody({ id, data, labels, figure, projection, upcoming }: { id: Wi
       return (
         <div>
           {r.map((x) => (
-            <Link key={x.id} href={`/transactions?tx=${x.id}`} className="ex-txn" style={{ padding: "8px 16px", minHeight: 52, textDecoration: "none", color: "inherit" }}>
+            <Link key={x.id} href={operationHref(x.id)} className="ex-txn" style={{ padding: "8px 16px", minHeight: 52, textDecoration: "none", color: "inherit" }}>
               <span className="ex-txn__icon">
                 <ReceiptText className="ex-ic" aria-hidden />
               </span>

@@ -57,6 +57,16 @@ export function registerHref(d: RegisterDrill): string {
   return `/transactions?${q.toString()}`;
 }
 
+/**
+ * The link to ONE operation (REAL-029): the register opens its detail (`open`), optionally filtered to its context so
+ * that the list behind the panel shows it — a non-budgetary operation (a card settlement, a transfer) is only listed
+ * when its nature is asked for. Every screen uses this; the register still reads the older `tx` parameter.
+ */
+export function operationHref(id: string, context?: RegisterDrill): string {
+  if (!context) return `/transactions?open=${id}`;
+  return `${registerHref(context)}&open=${id}`;
+}
+
 /** The register filter of an analysis group key (see `groupKey`), or null when it has none (week, weekday, type of a non-register kind). */
 export function drillOfGroup(key: string, base: RegisterDrill): RegisterDrill | null {
   const [prefix, ...rest] = key.split(":");

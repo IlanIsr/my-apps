@@ -6,10 +6,11 @@
  */
 import "server-only";
 
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { categories, monthClosings, receipts, reviewAcks, transactions } from "@/db/fin";
+import { cards, categories, monthClosings, receipts, reviewAcks, transactions } from "@/db/fin";
+import { operationHref } from "@/domain/stats/drill";
 import { type IsoDate, addDays, compareDates, daysBetween, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import { type QualityItem, type ReviewAck, headerCount, qualityItem, sortItems, splitAcknowledged } from "@/domain/quality";
 
@@ -55,6 +56,15 @@ export async function qualityItems(db: Executor, ctx: Ctx, today: IsoDate): Prom
     possibleDuplicates(db, ctx, from),
   ]);
   const catById = new Map(cats.map((c) => [c.id, c]));
+  // the card each unexplained settlement belongs to (shown beside the alert)
+  const billCards = residuals.length
+    ? await db
+        .select({ id: transactions.id, name: cards.name, last4: cards.last4 })
+        .from(transactions)
+        .innerJoin(cards, and(eq(cards.ownerId, transactions.ownerId), eq(cards.id, transactions.cardId)))
+        .where(and(eq(transactions.ownerId, ctx.ownerId), inArray(transactions.id, residuals.map((r) => r.billId))))
+    : [];
+  const cardOf = new Map(billCards.map((c) => [c.id, c.last4 ? `${c.name} ••${c.last4}` : c.name]));
   const name = new Map(sources.map((s) => [s.key, s.name]));
   const items: QualityItem[] = [];
   const add = (d: Parameters<typeof qualityItem>[0]) => items.push(qualityItem(d));
@@ -71,15 +81,25 @@ export async function qualityItems(db: Executor, ctx: Ctx, today: IsoDate): Prom
   // reconciliation: lines left « later », card bills not explained
   const later = new Map<string, number>();
   for (const p of pend) later.set(p.month, (later.get(p.month) ?? 0) + p.n);
-  for (const [m, n] of later) add({ key: `later:${m}`, kind: "deferred-lines", count: n, months: [m], href: "/transactions/imports" });
-  for (const r of residuals) add({ key: `bill:${r.billId}`, kind: "card-bill-residual", amount: r.amount, date: r.date, months: r.date ? [monthOf(r.date)] : [], href: `/transactions?tx=${r.billId}` });
+  // each alert opens what it is about (REAL-029): the month's pending lines, the card settlement itself in its context
+  for (const [m, n] of later) add({ key: `later:${m}`, kind: "deferred-lines", count: n, months: [m], href: `/transactions/imports?from=${monthStart(m)}&to=${monthEnd(m)}#pending` });
+  for (const r of residuals)
+    add({
+      key: `bill:${r.billId}`,
+      kind: "card-bill-residual",
+      context: cardOf.get(r.billId) ?? null,
+      amount: r.amount,
+      date: r.date,
+      months: r.date ? [monthOf(r.date)] : [],
+      href: operationHref(r.billId, r.date ? { from: r.date, to: r.date, perspective: "settlement", kinds: ["card_bill"] } : undefined),
+    });
   // statements: missing / undetermined days of the elapsed months
   for (let k = LOOKBACK_MONTHS; k >= 0; k--) {
     const m = shiftMonth(cur, -k);
     const c = await monthStatementCoverage(db, ctx, m, today, cov);
     for (const s of c.sources) {
-      if (s.missing > 0) add({ key: `coverage:${s.key}:${m}`, kind: "missing-statements", subject: name.get(s.key) ?? null, count: s.missing, months: [m], href: "/transactions/imports" });
-      else if (s.unknown > 0) add({ key: `undetermined:${s.key}:${m}`, kind: "undetermined-statements", subject: name.get(s.key) ?? null, count: s.unknown, months: [m], href: "/transactions/imports" });
+      if (s.missing > 0) add({ key: `coverage:${s.key}:${m}`, kind: "missing-statements", subject: name.get(s.key) ?? null, count: s.missing, months: [m], href: `/transactions/imports?cov=${m}` });
+      else if (s.unknown > 0) add({ key: `undetermined:${s.key}:${m}`, kind: "undetermined-statements", subject: name.get(s.key) ?? null, count: s.unknown, months: [m], href: `/transactions/imports?cov=${m}` });
     }
   }
   if (undated > 0) add({ key: "undated", kind: "undated-settlements", count: undated, href: "/transactions?settlement=unknown" });
@@ -101,9 +121,9 @@ export async function qualityItems(db: Executor, ctx: Ctx, today: IsoDate): Prom
     add({ key: `occ:${o.ruleId}:${o.dueDate}`, kind: "awaiting-occurrence", subject: o.ruleName, amount: o.amount, date: o.dueDate, months: [monthOf(o.dueDate)], href: "/transactions/planned" });
   }
   // duplicates, receipts, refunds, products
-  for (const d of dupes) add({ key: `dup:${d.a}:${d.b}`, kind: "possible-duplicate", subject: d.merchant, amount: d.amount, date: d.date, months: [monthOf(d.date)], href: `/transactions?tx=${d.a}` });
+  for (const d of dupes) add({ key: `dup:${d.a}:${d.b}`, kind: "possible-duplicate", subject: d.merchant, amount: d.amount, date: d.date, months: [monthOf(d.date)], href: operationHref(d.a) });
   if (drafts[0]!.n > 0) add({ key: "receipt-drafts", kind: "receipt-draft", count: drafts[0]!.n, href: "/commerce/stores" });
-  for (const r of pendingRefunds) add({ key: `refund:${r.id}`, kind: "pending-refund", amount: r.amount, date: r.date, href: `/transactions?tx=${r.id}` });
+  for (const r of pendingRefunds) add({ key: `refund:${r.id}`, kind: "pending-refund", amount: r.amount, date: r.date, href: operationHref(r.id) });
   if (productDupes.length) add({ key: "product-duplicates", kind: "product-duplicates", count: productDupes.length, href: "/commerce/products?dupes=1" });
   return sortItems(items);
 }

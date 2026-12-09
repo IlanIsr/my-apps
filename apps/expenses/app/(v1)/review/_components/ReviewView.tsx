@@ -11,7 +11,7 @@ import { Check, CircleCheck, Info, OctagonAlert, TriangleAlert } from "lucide-re
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
-import { formatDay } from "@/domain/format";
+import { formatDay, formatMonth } from "@/domain/format";
 import { type QualityItem, REVIEW_CATEGORIES, type ReviewAck, type ReviewSeverity } from "@/domain/quality";
 
 import { PageHeader } from "../../_ui/PageHeader";
@@ -37,48 +37,53 @@ export function useItemTitle(categoryNames: Record<string, string>) {
   };
 }
 
+/**
+ * One alert on one compact row (REAL-026): severity, what it says, then — on a second, quieter line — the period, the
+ * day, the account / card or statement and the amount it is about (REAL-027), and its actions at the size of their
+ * label. Stacks only on a narrow screen.
+ */
 export function ItemRow({ item, today, title, fig, acked, onAck, onReopen }: { item: QualityItem; today: string; title: string; fig: FigureTexts; acked?: ReviewAck; onAck?: () => void; onReopen?: () => void }) {
   const t = useClosingTexts();
   const { locale } = usePrivacy();
   const Icon = SEV_ICON[item.severity];
+  const meta = [item.months.map((m) => formatMonth(m, locale)).join(", ") || null, item.date ? formatDay(item.date, locale, { today, year: true }) : null, item.context].filter(Boolean);
   return (
-    <div className={`fn-issue fn-issue--${item.severity === "critical" ? "crit" : item.severity === "warning" ? "warn" : "info"} ${acked ? "fn-issue--acked" : ""}`} data-testid="review-item" data-key={item.key}>
-      <span className="fn-issue__sev">
-        <Badge tone={SEV_TONE[item.severity]} icon={<Icon className="ex-ic ex-ic--sm" aria-hidden />}>
-          {t.review.severities[item.severity]}
-        </Badge>
-      </span>
-      <div className="fn-issue__main">
-        <b>{title}</b>
-        {item.amount !== null ? (
-          <span className="ex-subtle">
-            <Amount value={item.amount} t={fig} />
-          </span>
-        ) : null}
-        {acked ? (
-          <span className="ex-subtle" style={{ fontSize: 12 }}>
-            <Check className="ex-ic ex-ic--sm" aria-hidden /> {t.review.ackedOn(formatDay(acked.ackedAt.slice(0, 10), locale, { today }))}
-            {acked.note ? ` · ${acked.note}` : ""}
-          </span>
-        ) : !item.ackable ? (
-          <span className="ex-subtle" style={{ fontSize: 12 }}>
-            {t.review.notAckable}
-          </span>
-        ) : null}
-        <div className="fn-issue__act">
-          <Link className="ex-btn ex-btn--secondary ex-btn--sm" href={item.href}>
-            {t.review.open}
-          </Link>
-          {acked && onReopen ? (
-            <Button variant="ghost" size="sm" onClick={onReopen}>
-              {t.review.reopen}
-            </Button>
-          ) : item.ackable && onAck ? (
-            <Button variant="ghost" size="sm" onClick={onAck}>
-              {t.review.acknowledge}
-            </Button>
+    <div className={`rv-item rv-item--${item.severity} ${acked ? "rv-item--acked" : ""}`} data-testid="review-item" data-key={item.key}>
+      <Badge tone={SEV_TONE[item.severity]} icon={<Icon className="ex-ic ex-ic--sm" aria-hidden />}>
+        {t.review.severities[item.severity]}
+      </Badge>
+      <div className="rv-item__main">
+        <b className="rv-item__title">
+          <bdi dir="auto">{title}</bdi>
+        </b>
+        <span className="rv-item__meta" data-testid="review-meta">
+          {meta.map((m, i) => (
+            <span key={i}>{m}</span>
+          ))}
+          {item.amount !== null ? <Amount value={item.amount} t={fig} /> : null}
+          {acked ? (
+            <span>
+              <Check className="ex-ic ex-ic--sm" aria-hidden /> {t.review.ackedOn(formatDay(acked.ackedAt.slice(0, 10), locale, { today }))}
+              {acked.note ? ` · ${acked.note}` : ""}
+            </span>
+          ) : !item.ackable ? (
+            <span>{t.review.notAckable}</span>
           ) : null}
-        </div>
+        </span>
+      </div>
+      <div className="rv-item__act">
+        <Link className="ex-btn ex-btn--secondary ex-btn--sm" href={item.href}>
+          {t.review.open}
+        </Link>
+        {acked && onReopen ? (
+          <Button variant="ghost" size="sm" onClick={onReopen}>
+            {t.review.reopen}
+          </Button>
+        ) : item.ackable && onAck ? (
+          <Button variant="ghost" size="sm" onClick={onAck}>
+            {t.review.acknowledge}
+          </Button>
+        ) : null}
       </div>
     </div>
   );
@@ -115,7 +120,7 @@ export function ReviewView({ open, acknowledged, today, c, categoryNames }: { op
       </div>
       {groups.length ? (
         groups.map(([k, items]) => (
-          <Section key={k} id={`rv-${k}`} title={t.review.categories[k]} summary={<span className="ex-count">{items.length}</span>}>
+          <Section key={k} id={`rv-${k}`} title={t.review.categories[k]} count={items.length} flush>
             <div className="ex-stack" style={{ gap: 0 }}>
               {items.map((i) => (
                 <ItemRow
@@ -142,7 +147,7 @@ export function ReviewView({ open, acknowledged, today, c, categoryNames }: { op
         </div>
       )}
       {acknowledged.length ? (
-        <Section id="rv-acked" title={t.review.acknowledged} summary={<span className="ex-count">{acknowledged.length}</span>} defaultClosed>
+        <Section id="rv-acked" title={t.review.acknowledged} count={acknowledged.length} flush defaultClosed>
           <div className="ex-stack" style={{ gap: 0 }}>
             {acknowledged.map((i) => (
               <ItemRow key={i.key} item={i} today={today} title={title(i, today)} fig={c.figures} acked={i.ack} onReopen={() => void run(() => reopenItemAction(i.key), t.review.reopen)} />

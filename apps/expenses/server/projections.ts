@@ -24,6 +24,7 @@ import { merchants, transactionSettlements } from "@/db/fin";
 import { budgetLines } from "@/domain/budgets";
 import { effectiveRate, monthlyInterestEstimate } from "@/domain/commitments";
 import { type IsoDate, addDays, compareDates, dayOfMonth, daysInMonth, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
+import { operationHref } from "@/domain/stats/drill";
 import { emptyDraft } from "@/domain/entry";
 import { rangeCoverage } from "@/domain/imports/coverage";
 import { occurrenceMovement, versionAt } from "@/domain/occurrences";
@@ -135,7 +136,7 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
         label: (t.merchantId ? merchantNames.get(t.merchantId) : null) ?? t.counterparty ?? "",
         ...(kind === "card" && absentFromStatement(v) ? { unverified: true } : {}),
       },
-      `/transactions?tx=${t.id}`,
+      operationHref(t.id),
       t.kind === "card_settlement" ? "card_bill" : t.kind,
     );
   }

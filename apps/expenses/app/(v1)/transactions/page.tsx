@@ -97,7 +97,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
       <h1 className="sr-only">{t.register.title}</h1>
       {/* TX-15: filtered from another module → where from, and back */}
       <OriginBanner filtered={["from", "to", "category", "merchant", "store", "payment", "account", "card", "kinds", "nature", "open", "tx"].some((k) => typeof sp[k as keyof typeof sp] === "string")} />
-      <RegisterView initial={initial} initialState={state} options={options} focusSearch={sp.focus === "search"} openId={sp.open && UUID.test(sp.open) ? sp.open : null} t={t.register} q={t.quickAdd} c={t.common} />
+      <RegisterView initial={initial} initialState={state} options={options} focusSearch={sp.focus === "search"} openId={[sp.open, sp.tx].find((v): v is string => !!v && UUID.test(v)) ?? null} t={t.register} q={t.quickAdd} c={t.common} />
     </div>
   );
 }
