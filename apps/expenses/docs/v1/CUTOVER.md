@@ -1,52 +1,96 @@
-# Expenses V1: production cutover (Phase 13) — draft of the safety prerequisites
+# Expenses V1 — production cutover (Phase 13): plan of record
 
-Phase 13 is **not started** and needs its own explicit approval. This file records what must be true before it, learned in Phase 12. Nothing here is implemented or activated yet; nothing in production was changed.
+Phase 12 is accepted (D-052, tag `expenses-v1-phase12-accepted` → `fbd0d84`). Phase 13 is **not started**: every step below that writes to production, migrates a shared database, merges, deploys or deletes needs the user's explicit authorisation. This file is the plan; nothing in it is activated. Figures and private details live in the protected folder only.
 
-## P13-1 Production migrations must not run inside ordinary builds
+## 1. Inventory (read-only, 2026-12-10)
 
-**Current behaviour (fact).** The app's `build` script is `drizzle-kit migrate && next build && node scripts/check-pdf-trace.mjs`. On Vercel every build — Production and Preview alike — therefore applies the pending migrations to the database of its own `DATABASE_URL` before building. The legacy code on `main` has no pending migration, so production is not affected today. The first build of V1 for production would apply `0012`–`0031` to the production database on its own: before the backup and the maintenance window, outside any guarded command, and with no way to keep the application version and the database state together (D-004) if a later build step fails.
+| Resource | State |
+|---|---|
+| Production app | Legacy application, `main` at `358c262`; Vercel project `expenses`, production deployment of 2026-12-09 (same commit, redeployed after the credential rotation); domain `expenses.myappshub.dev` (+ `groceries.myappshub.dev` redirect, `groceries-iota-one.vercel.app`, `expenses-git-main-…` aliases) |
+| Production database | Neon `main` (`ep-mute-waterfall-b9kkr2sz`): 12 legacy migrations, legacy schema only (no `fin` schema), one owner. Restricted runtime role in the production variable; owner role kept for migrations (P13-3). Its legacy data is **identical** to the 2026-12-01 manifest (every count and content digest; read-only check of 2026-12-10). It must be checked again at the cutover: the legacy application stays writable until maintenance |
+| `preprod` (`ep-icy-scene-b92ms1av`) | Journal 33: V1 up to `0032` (applied by a Preview build — D-049); `0033` **not** applied; accepted synthetic data |
+| `e2e`, `test` | Journal 34 (rebuilt by their test runs) |
+| `v1-real` (`ep-green-surf-b97yg8zg`) | Journal 34; the accepted real data (reconstruction + every approved change, audited) — the source of the production V1 data |
+| Recovery chain | `backup-2026-12-01` → `v1-real-rollback-rehearsal` → `v1-real-checkpoint-12-5` → `v1-real`; encrypted dump and manifests in the protected folder. Kept untouched |
+| Vercel Preview | Disabled for `expenses-v1` (`git.deploymentEnabled`, P13-7); Vercel Authentication on every deployment except custom domains |
+| Environment variables (names only) | Production: `DATABASE_URL`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `AI_PHOTO_ENABLED`. Preview: `DATABASE_URL`, Clerk keys, `RESEND_API_KEY`. **Not set anywhere:** `CRON_SECRET`, `EXPENSES_MAIL_FROM`; `RESEND_API_KEY` not set for production |
+| Scheduled jobs | No cron registered today; V1's `vercel.json` declares `/api/cron/jobs` daily — the route refuses (503) until `CRON_SECRET` is set; due jobs also run when the closings screen opens |
+| Clerk | Production instance of myappshub (production keys); development instance `concise-terrapin-5021` for Preview, local and `v1-real`. The real owner has one identity per instance (private owner map) |
 
-**Proposal (not implemented).**
+## 2. Prerequisites in code (V1 branch, before any merge)
 
-1. The build no longer migrates when `VERCEL_ENV` is `production`. It only **checks**, read-only, that the database's journal already holds every migration of the code, and fails otherwise. An accidental merge to `main` before the cutover then fails at build time: nothing is deployed, nothing is migrated.
-2. Production migrations run only through a guarded command (`cli db migrate --env prod --confirm-prod`): endpoint check, dry run by default, all pending migrations in one transaction — the path rehearsed on `v1-real` in Phase 12 (20 migrations, all or nothing, second run a no-op).
-3. Preview builds keep migrating `preprod` as today.
-4. The decision (migrate / check / skip) is one small function with unit tests; the guard is part of the V1 branch before it is ever merged, so no change to the current production is needed for it.
+- **P13-1 — no migration inside an ordinary build.** Today `build` = `drizzle-kit migrate && next build && …`: the first production build of V1 would migrate production by itself. Change: when `VERCEL_ENV=production` the build only *checks*, read-only, that the database journal holds every migration of the code, and fails otherwise; Preview keeps migrating `preprod`; a unit-tested decision function. Production migrations run only through the guarded command (`cli db migrate --env prod --confirm-prod`, owner credential, dry run by default, all-or-nothing).
+- **P13-2 — maintenance mode.** One flag read by the proxy (503 page), the server actions (writes refused), the CLI (refused without `--maintenance-override`) and the job routes (no-op). The legacy production deployment needs the same flag: a small legacy change, deployed to production beforehand with its own approval.
+- **Runtime grants.** After the V1 migration the restricted runtime role is granted the `fin` schema (read / write data, no DDL); the owner role stays for migrations.
+- **Diagnostic route.** `app/api/reports/diagnostic` answers on Preview and locally only (`diagnosticEnabled`); it is deleted with the migration tooling after acceptance (§8). Until then it stays unreachable in production by its own guard.
+- **Email and jobs.** Production needs `RESEND_API_KEY`, `EXPENSES_MAIL_FROM` (a verified sending domain) and `CRON_SECRET`; without them reports are generated but never sent, and the cron sweep refuses. Report emails are off until the recipient is verified in the application.
 
-Cutover order with it: maintenance on → fresh backup → guarded migration → reintegration → verification → build and promote V1 (its build check passes) → smoke tests → maintenance off.
+## P13-3 Credentials (done, 2026-12-09 — D-038, D-039)
 
-## P13-2 Maintenance mode
+Five environments, five independent credentials; production uses a restricted runtime role (data only: no create, alter, drop, truncate or role creation) and keeps an owner role for migrations only; the previous shared credential is revoked everywhere. Rollback of the rotation: point the production variable at the owner credential and redeploy the same commit. A branch created from another inherits its roles and gets its own password at once (`branch-credential.mjs`). The full record of that rotation is in git history (`CUTOVER.md` before 2026-12-10) and the protected folder.
 
-Not implemented yet (PLAN, Phase 13 prerequisites): a flag read by the proxy, the server actions, the CLI and the job routes, and a way to stop writes of the legacy production deployment during the cutover. The legacy part is a small production change with its own approval.
+## 3. Production data
 
-## P13-3 Database credentials — rotation before Phase 13 (user decision, 2026-12-08)
+- **Source of the V1 data:** `v1-real` — the reconstruction of the 2026-12-01 production data plus every approved change (Phase 12.7 decisions, the issuer's December and January statements, the final adjustments). Those changes were made through the services and are not replayable by identifier on another reconstruction: **the V1 data is carried from `v1-real`, not rebuilt.**
+- **Condition:** production's legacy data, frozen under maintenance, must still equal the 2026-12-01 manifest (same check as on 2026-12-10). If it does not, the cutover stops before any write: the new or changed legacy records are listed (privately), and the user decides record by record (re-enter in V1 after the cutover, or extend the reconstruction). Nothing is merged automatically; nothing is lost because the legacy tables stay in place (§6).
+- **Owner identity:** every owner column of the V1 data is rewritten, in the same transaction as the copy, from the development identity of `v1-real` to the production identity of the private owner map; the copy is refused if any other owner appears. The legacy tables already carry the production identity.
+- **Two ways to put it in production** (decision D-1, §9):
+  - **A — copy into the existing production database (recommended).** Guarded migration `0012`–`0033` on `main` (creates the empty `fin` schema; legacy tables untouched), then a one-time copy of the `fin` rows from `v1-real` (owner rewritten, one transaction, row counts and the approved-state digests checked afterwards). Keeps the production endpoint, its rotated credentials and roles, its history; rollback = restore `main` (Neon) to the pre-cutover point.
+  - **B — promote a branch of `v1-real`.** A new branch from `v1-real`, owner rewritten, its own production credentials and restricted role; the production variable points at it. Rollback = point back at `main`, untouched. Simpler copy, but a new production endpoint, roles and recovery settings to rebuild and verify.
+- **No duplicates, no lost update:** the copy runs only into an empty `fin` schema (A) or a fresh branch (B); a second run refuses; the approved-state verification (`verify-real.ts --baseline`) runs against the result with the production owner.
 
-The user decided that the database credentials are rotated **before** Phase 13. A plan is prepared in the protected folder (no value is ever written in this repository, a report, a log or a conversation) and waits for the user's approval; nothing has been executed.
+## 4. Final acceptance before the cutover
 
-- **Scope:** production, preprod, e2e, test and the real-data branch; one independent credential per environment (the real-data branch already has its own).
-- **Least privilege where applicable:** in production the application gets a runtime role limited to reading and writing data; the owner role is kept for migrations only (P13-1). The other environments keep an owner role, because Preview builds apply migrations and the tests rebuild their schemas. The restricted role is rehearsed first on a disposable branch — including today's build, which runs the migration command even with nothing pending.
-- **Overlap:** possible and used in production (a second role is created while the first stays valid, so there is no downtime); not possible when a single role's password is reset, which is acceptable outside production.
-- **Order:** rehearsal → non-production environments → production (new role, variable, redeployment of the same commit, verification) → revocation of the previous credential → cleanup. Each phase has its checks and its rollback.
-- **Progress (2026-12-09):** the rehearsal on a disposable branch and the non-production environments (preprod, e2e, test) are done and verified — four independent credentials, the previous shared one refused by all of them, Preview build and tests green, acceptance data and archived PDFs intact. **Production is not rotated**: its procedure and rollback wait for a separate approval, and its previous credential stays valid until that transition is verified.
-- **Production (phase C, authorised and completed 2026-12-09):** a restricted runtime role was created and verified (reads and writes every table; cannot create, alter, drop or truncate one, nor create a role); the build's migration step passes with it; the production variable uses it; production was redeployed on the same commit and serves it (no downtime; V1 is not deployed, `main` is unchanged); the user checked the application with a real session; the previous credential was then revoked — it is refused as the owner and as the runtime role; no session of the previous role was left open; the data fingerprint is identical before and after; five environments, five independent credentials, none opens another; no credential in force is found in the repository, its history, the tool histories or the temporary folders. The backup branch has no endpoint and was not modified. Rollback now: point the production variable at the owner credential and redeploy the same commit.
-- **Restricted runtime role:** rehearsed against today's production build — it passes once the role may also re-declare the migration journal; it still cannot create, alter, drop or truncate an application table. An owner-level role is only the fallback; separating migration and runtime credentials stays mandatory for Phase 13 (P13-1).
-- **Statement statistics:** Postgres keeps the text of a password-changing statement in memory until the compute restarts; endpoints are restarted (or left to suspend) after a rotation.
-- **Storage:** local connection files move to a directory outside any synchronised folder; the repository keeps links only. Secrets are generated and installed by a local script that never prints them.
-- **After the V1 cutover:** the runtime role is granted the V1 schema; migrations stay with the owner role through the guarded command.
-- A branch created from another inherits its roles: it gets its own password at once (`scripts/legacy-migration/branch-credential.mjs`).
+1. **Production-like rehearsal** on isolated infrastructure: a disposable branch of production `main` (protected procedure, own credential) + a disposable copy of `v1-real`; the full sequence of §5 (migration, copy, owner rewrite, grants, verification, rollback) twice — the second time from scratch, timed.
+2. **Full regression on the final candidate:** unit + integration, real-database tests, lint, types, build (production mode with the build check), complete Playwright suite, GitHub Actions.
+3. **Preview reactivated in a controlled way** (P13-7): accepting that `0033` reaches `preprod`; then the PDF diagnostic on the Preview (generation, download, fonts, Hebrew), the synthetic acceptance data intact.
+4. **Physical devices:** mobile journeys on a phone; camera scanning and receipt photo reading (DEC-25, `AI_PHOTO_ENABLED` only with approval); the remaining accessibility checks (Trello A11Y-001).
+5. **Receipt photo reading in production:** same gateway (OIDC on Vercel), off unless `AI_PHOTO_ENABLED`; verified on the Preview with synthetic receipts, then once in production by the user with a real receipt, never stored.
 
-## P13-4 The cutover dump
+## 5. Ordered execution (after authorisation)
 
-A fresh encrypted dump is taken under maintenance mode; the 2026-12-01 dump is never the cutover dataset. Lessons of Phase 12 for its format: dates as `YYYY-MM-DD` text and timestamps as text at full precision; the manifest written at creation; the dump compared with production's digests; a second copy of the dump and of its key off the machine.
+1. Announce the window; verify the backups (encrypted dump readable, manifest present, a copy off the machine).
+2. Deploy the legacy maintenance flag (P13-2, legacy part) — separate approval; check writes are refused.
+3. Maintenance on (legacy production). Wait until no request writes.
+4. Fresh Neon backup branch of `main`; fresh encrypted dump + manifest (P13-4); compare production with the 2026-12-01 manifest. **Stop** if it differs (§3).
+5. Freeze `v1-real` (no local server, read-only check of its approved-state baseline).
+6. Guarded migration of production (owner credential); journal = code.
+7. Copy of the V1 data with the owner rewrite (A or B); grants for the runtime role.
+8. Verification on production: approved-state baseline (owner mapped), legacy tables = manifest, isolation, no write since the copy except the copy's own.
+9. Merge `expenses-v1` into `main` (V1 build check passes against the migrated database); production deployment, not yet promoted if the platform allows it; set `CRON_SECRET`, mail variables when approved.
+10. Smoke tests with the user's production session: sign-in, statistics of the active month, register, a receipt, the projection, a PDF; no email unless approved.
+11. Maintenance off. Watch errors and jobs for a day.
 
-## P13-5 Receipt photo reading (DEC-25)
+## 6. Rollback
 
-The existing photo reading and its V1 integration must be verified before the cutover. `AI_PHOTO_ENABLED` is not enabled on the Preview without the user's approval.
+- **Application:** promote the previous production deployment (legacy, commit `358c262`) — never alone: the database must match it.
+- **Database:** A — restore `main` to the backup branch / point in time taken at step 4 (legacy tables were never modified; the `fin` schema disappears with the restore); B — point the production variable back at `main`, untouched.
+- **Safe** while no user write happened in V1 after step 11 (or the writes are expendable). **After real use**, V1 writes are exported first (audit log + the operations created since), and re-entered after a corrected cutover; never discarded silently.
+- **Recovery check:** legacy fingerprint = manifest, legacy application usable, the V1 branch / schema state recorded for a later attempt.
 
-## P13-7 Preview deployments of `expenses-v1` (user decision, 2026-12-10)
+## 7. Risks and dependencies
 
-Disabled since migration 0033 (`git.deploymentEnabled` in `apps/expenses/vercel.json`): a Preview build migrates `preprod`, and 0033 must not reach it uncoordinated. Reactivation is postponed to Phase 13: remove the setting deliberately, knowing the next Preview build applies 0033 (and any later migration) to `preprod`, then check the Preview and the synthetic acceptance data.
+- Legacy data changing before maintenance (the legacy application stays in use): handled by the stop-check of §3.
+- The copy tool (A or B) does not exist yet: one-time tooling, rehearsed twice, temporary.
+- The build still migrates (P13-1) and maintenance mode does not exist (P13-2): blockers for any merge.
+- Sending domain and Resend production key: external dependency (DNS at Cloudflare).
+- `0033` on `preprod` when Preview is re-enabled: a known, accepted side effect once approved.
 
-## P13-6 After the validated cutover
+## 8. After a validated cutover — temporary tooling
 
-Delete `scripts/legacy-migration/` (temporary migration tooling) and `app/api/reports/diagnostic/` (PROGRESS, Phase 13 checklist); remove the `real` target and the Neon working branches once the user confirms.
+Delete, once the user confirms production acceptance: `scripts/legacy-migration/` (reconstruction, approved-change, import, figures and verification tooling, its tests and its import in `next.config.js`), `app/api/reports/diagnostic/`, the `real` CLI target, the `v1-real`-only launcher options. **Keep:** the protected folder (encrypted dumps, manifests, owner map, decision registers, reports, approved-state baselines), `RESTORE.md`, this file, the Neon recovery chain until the user decides otherwise. Neon working branches (`v1-real` and its chain) are deleted only on the user's explicit request naming them.
+
+## 9. Decisions requiring the user
+
+- **D-1** Data path: A (copy into production `main`, recommended) or B (promote a branch of `v1-real`).
+- **D-2** Approve the code prerequisites P13-1 and P13-2 (and the legacy maintenance deployment).
+- **D-3** Re-enable Preview (`0033` reaches `preprod`) for the PDF and device checks.
+- **D-4** Production email: sending domain, `RESEND_API_KEY`, `EXPENSES_MAIL_FROM`, `CRON_SECRET`; or launch with email off.
+- **D-5** Receipt photo reading in production (`AI_PHOTO_ENABLED`).
+- **D-6** The cutover window, and the rule for legacy records created after 2026-12-01 if any appear.
+
+## 10. Go / no-go
+
+**Go** only if all hold: production legacy data = manifest (or the user decided each difference) · backups verified (branch, encrypted dump, off-machine copy) · rehearsal passed twice from scratch, rollback included · final-candidate regression green (complete Playwright included) and CI green · P13-1 and P13-2 in place and tested · runtime role granted, owner role only for migrations · approved-state baseline verified on the rehearsal with the production owner · PDF verified on the Preview · physical mobile and camera checks done or explicitly waived · email decision taken · user present for the smoke tests.
+
+**No-go** on any failed check, any unexplained difference, any write to production outside the plan, or the user's absence.

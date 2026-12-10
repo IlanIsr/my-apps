@@ -4,9 +4,9 @@ The continuation point: where the project stands, what is forbidden, what is ope
 
 ## State (2026-12-10)
 
-- **Phase 12.7 — the user's manual acceptance of the real data.** Phases 0–11 approved; 12.1–12.6 done and accepted at the technical level (D-041, D-042). Phase 12 is **not** formally approved; Phase 13 (production cutover) is **not** started.
-- **Final correction campaign done (D-046 … D-049):** loan payments without their split, card cash withdrawals, active tracking from November with history reviewed (never closed), « final » replaced by what coverage really says, mixed payments and purchases paid by another person, household appliances. Applied to `v1-real` through the services (private plan, dry run first, idempotent); the issuer's December and January exports imported after a dry run and an idempotency check on a disposable copy. Verified against the private approved-state baseline (the 12.6 reference kept). The user's final adjustments of 2026-12-10 are applied the same way; November has no blocking statement line left (not closed); the two disposable verification copies are deleted. The final independent QA's four findings are corrected (D-050: expected movements due today or overdue carried in projections, reconciliation offered only for a personal movement, the projection page's heading, French month elision); a targeted independent retest is next.
-- No month is closed or reviewed; nothing was sent. Production runs the legacy application from `main`; nothing of V1 is deployed there. Preview deployments of `expenses-v1` are disabled (migration 0033 must not reach preprod uncoordinated).
+- **Phase 12 accepted** by the user on 2026-12-10 (D-052): candidate `fbd0d84`, tag `expenses-v1-phase12-accepted`. Phases 0–12 approved. **Phase 13 (production cutover) is being prepared, not started**: its plan of record is `CUTOVER.md`; every production write, migration of a shared database, merge, deployment or deletion needs its own explicit authorisation.
+- The accepted real data lives on `v1-real` (reconstruction + every approved change, audited), verified against the private approved-state baseline. Production still runs the legacy application from `main`; its legacy data equals the 2026-12-01 manifest (read-only check, 2026-12-10). Preview deployments of `expenses-v1` stay disabled (P13-7).
+- No month is closed or reviewed; nothing was sent.
 
 ## Hard limits
 
@@ -27,19 +27,18 @@ The continuation point: where the project stands, what is forbidden, what is ope
 | Local real-data application | `node scripts/legacy-migration/dev-real.mjs` → http://localhost:3014 (loopback only; checks its own sign-in page; the previous application's pages are redirected there) |
 | Findings of the acceptance, their status and tests | `ACCEPTANCE-12.7.md` |
 | Reintegration plan, tooling, rollback | `RESTORE.md` (§7 rollback from the checkpoint) |
-| Cutover prerequisites | `CUTOVER.md` (P13-1 … P13-6) |
-| Why something was decided | `DECISIONS.md` — grep the id (`D-035` … `D-050` cover Phase 12) |
+| Production cutover plan (inventory, data path, order, rollback, go / no-go, decisions) | `CUTOVER.md` |
+| Why something was decided | `DECISIONS.md` — grep the id (`D-035` … `D-052` cover Phase 12) |
 | What was done, phase by phase | `PROGRESS.md` |
 | Services from the terminal | `CLI.md` (`pnpm --filter expenses cli … --env real`) |
 
 ## Open items
 
-- **User:** targeted acceptance on the local application; the November lines and operations still needing a decision (list in the protected folder: the remaining card line, the probable duplicate not established, the card attribution of a small purchase, the payment-app transfer); the remaining historical lines and operations are handled progressively through normal use (no campaign).
-- **Provisional:** the financed purchase's representation — accepted for cash-flow projections only; its estimated financing adjustment is a planned estimate, never a confirmed expense.
-- **Later, with the checkpoint:** the rehearsal branch (parent of the checkpoint) can only go when the checkpoint does.
-- **Phase 13:** re-enable Preview deployments of `expenses-v1` (`CUTOVER.md` P13-7).
-- **Before the cutover:** delete the temporary tooling (`scripts/legacy-migration/`, its tests, and its import in `next.config.js`) and `app/api/reports/diagnostic/`; DEC-25 (photo reading) stays the user's decision; re-enable Preview deployments.
-- **Backlog, non-blocking:** Trello cards for the Cibus allowance, several card issuers, accessibility and the automatic synchronisation of the reference rate — links in `PROGRESS.md` § Open items.
+- **User — Phase 13 decisions** (`CUTOVER.md` §9): data path A or B, the code prerequisites P13-1 / P13-2 and the legacy maintenance deployment, Preview reactivation, production email, receipt photo reading, the window.
+- **Before the cutover:** P13-1 (no migration in a production build), P13-2 (maintenance mode), the one-time V1 data copy (rehearsed), runtime grants on `fin`, the final regression, the physical device and PDF checks.
+- **After the cutover:** delete the temporary tooling (`scripts/legacy-migration/`, `app/api/reports/diagnostic/`, the `real` target) — keep the protected evidence (`CUTOVER.md` §8).
+- **Provisional:** the financed purchase's representation (projections only; its adjustment is an estimate).
+- **Backlog, non-blocking (Trello):** historical unresolved operations, historical loan allocation, card cash withdrawals from quick entry, automatic Prime synchronisation, loan fees in category details with non-budget operations hidden, Cibus allowance, several card issuers, the remaining mobile / accessibility checks — links in `PROGRESS.md` § Open items.
 
 ## Checks
 
