@@ -23,6 +23,7 @@ import {
   addPrimeAction,
   archiveCommitmentAction,
   commitmentEntryAction,
+  completeAllocationAction,
   confirmSettlementAction,
   createLoanAction,
   previewPrimeAction,
@@ -145,6 +146,64 @@ export function LoanPayButton({ loan, x }: { loan: { id: string; name: string; a
         {tried && T <= 0 ? <Alert severity="danger">{k.missing}</Alert> : null}
         {mismatch ? <Alert severity="danger">{k.mismatch(fmtInput(T), f.total, fmtInput((debited ?? 0) - T))}</Alert> : null}
         <div className="title-sm">{k.effects}</div>
+      </ConfirmDialog>
+    </>
+  );
+}
+
+// ── the split of a payment recorded without it (D-046) ──────────────────────
+
+/** Completes a confirmed loan payment's split: the same operation, no other cash movement; the sum must equal the payment. */
+export function AllocationButton({ payment, day, x }: { payment: { transactionId: string; revision: number; date: string; amount: number }; day: string; x: Ctx }) {
+  const t = usePlanningTexts().finance;
+  const k = t.dialogs.allocation;
+  const labels = t.dialogs.loanPay;
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ p: "", i: "", fee: "" });
+  const { run, error, setError } = useRun(x.c);
+  const parts = { principal: f.p.trim() ? agorotOf(f.p) : null, interest: f.i.trim() ? agorotOf(f.i) : 0, fees: f.fee.trim() ? agorotOf(f.fee) : 0 };
+  const valid = parts.principal !== null && parts.interest !== null && parts.fees !== null && parts.principal >= 0 && parts.interest >= 0 && parts.fees >= 0;
+  const left = valid ? payment.amount - (parts.principal! + parts.interest! + parts.fees!) : null;
+  const close = () => {
+    setOpen(false);
+    setError(null);
+  };
+  return (
+    <>
+      <Button variant="link" size="sm" onClick={() => setOpen(true)} data-testid="allocation-open">
+        {k.open}
+      </Button>
+      <ConfirmDialog
+        isOpen={open}
+        onClose={close}
+        title={k.title(day)}
+        confirmLabel={k.save}
+        cancelLabel={x.c.cancel}
+        confirmDisabled={left !== 0}
+        error={error}
+        onConfirm={async () => {
+          if (left !== 0) return;
+          if (await run(() => completeAllocationAction(payment.transactionId, payment.revision, { principal: parts.principal!, interest: parts.interest!, fees: parts.fees! }), k.done)) close();
+        }}
+        impact={[{ label: k.noMovement, note: <b><Amount value={payment.amount} t={x.fig} /></b> }]}
+      >
+        <p className="ex-subtle" style={{ margin: 0 }}>
+          {k.text}
+        </p>
+        <div className="cm-form">
+          <Field label={labels.principal}>
+            <MoneyInput value={f.p} onChange={(v) => setF({ ...f, p: v })} label={labels.principal} />
+          </Field>
+          <Field label={labels.interest}>
+            <MoneyInput value={f.i} onChange={(v) => setF({ ...f, i: v })} label={labels.interest} />
+          </Field>
+          <Field label={labels.fees}>
+            <MoneyInput value={f.fee} onChange={(v) => setF({ ...f, fee: v })} label={labels.fees} />
+          </Field>
+        </div>
+        <Alert severity={left === 0 ? "success" : "info"} quiet data-testid="allocation-state">
+          {left === null ? k.text : left === 0 ? k.exact : left > 0 ? <>{k.left} <Amount value={left} t={x.fig} /></> : <>{k.over} <Amount value={-left} t={x.fig} /></>}
+        </Alert>
       </ConfirmDialog>
     </>
   );

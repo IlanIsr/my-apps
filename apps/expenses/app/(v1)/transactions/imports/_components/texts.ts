@@ -76,6 +76,9 @@ export interface ImportTexts {
   };
   preview: { lines: (n: number) => string; skipped: (n: number) => string; reasons: Record<"date" | "amount" | "description", string>; row: (n: number) => string };
   kinds: Record<LineKind, string>;
+  /** D-047: on a card statement, a transfer is cash withdrawn with the card. */
+  cardWithdrawal: string;
+  cardWithdrawalHelp: string;
   statuses: Record<LineStatus, string>;
   filters: { all: string };
   evidence: {
@@ -167,14 +170,9 @@ export interface ImportTexts {
     splitExact: string;
     splitLeft: string;
     splitUnknown: string;
-    /** D-044: a bank debit attached to its loan before its split is known. */
-    assign: string;
-    assignHelp: string;
-    assignedTitle: (loan: string) => string;
-    assignedText: string;
-    detach: string;
-    assignDone: string;
-    detachDone: string;
+    /** D-046: a loan payment recorded as the confirmed payment it is, before its split is known. */
+    withoutSplit: string;
+    withoutSplitHelp: string;
     interestEstimate: string;
     interestEstimateNote: string;
     proceedsHelp: string;

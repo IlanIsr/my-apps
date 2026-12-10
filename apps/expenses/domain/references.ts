@@ -40,6 +40,8 @@ export const DEFAULT_CATEGORIES: readonly DefaultCategory[] = [
   { key: "beauty", icon: "scissors", kind: "expense", fixedVariable: "variable" },
   { key: "clothing", icon: "shirt", kind: "expense", fixedVariable: "variable" },
   { key: "electronics", icon: "plug", kind: "expense", fixedVariable: "variable" },
+  // P-6 (12.7): added after the first users were seeded — `addDefaultCategory` gives it to an existing user
+  { key: "appliances", icon: "washing-machine", kind: "expense", fixedVariable: "variable" },
   { key: "children", icon: "baby", kind: "expense", fixedVariable: "variable" },
   { key: "education", icon: "graduation-cap", kind: "expense", fixedVariable: "fixed" },
   { key: "books", icon: "book-open", kind: "expense", fixedVariable: "variable" },

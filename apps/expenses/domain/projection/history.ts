@@ -32,6 +32,11 @@ export interface HistoryMonth {
 }
 
 export interface VariableBase {
+  /**
+   * P-4: accounts no statement covered during the months the history estimate used (cash, a meal card…): what was
+   * spent through them is known only as far as it was entered — the estimate may be low, never completed.
+   */
+  outsideStatements?: string[];
   /** Monthly variable expense before scenario; null = unknown. */
   monthly: Agorot | null;
   source: "history" | "budget" | "none";

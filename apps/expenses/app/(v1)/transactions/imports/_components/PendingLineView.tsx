@@ -27,7 +27,7 @@ import { PageHeader } from "../../../_ui/PageHeader";
 import { Amount, type FigureTexts, RawText, usePrivacy } from "../../../_ui/privacy";
 import { Section } from "../../../_ui/Section";
 import { useToast } from "../../../_ui/Toast";
-import { assignPendingLineLoanAction, resolvePendingLineAction } from "../actions";
+import { resolvePendingLineAction } from "../actions";
 import { useAppRouter } from "../../../_ui/navigation";
 
 type View = Awaited<ReturnType<typeof pendingLineView>>;
@@ -53,15 +53,13 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const kinds = view.kinds;
-  // D-044: a debit attached to a loan is completed as that loan's repayment — the form opens on it
-  const assigned = view.assigned;
-  const [kind, setKind] = useState<LineKind | "">(assigned && kinds.includes("loan") ? "loan" : (kinds[0] ?? ""));
+  const [kind, setKind] = useState<LineKind | "">(kinds[0] ?? "");
   const wanted = kind === "income" || kind === "reimbursement" ? "income" : "expense";
   const cats = categories.filter((c) => c.kind === wanted);
   const [category, setCategory] = useState("");
   const [counter, setCounter] = useState("");
   const [original, setOriginal] = useState(view.originals.length === 1 ? view.originals[0]!.transactionId : "");
-  const [loan, setLoan] = useState(assigned?.commitmentId ?? (view.loans.length === 1 ? view.loans[0]!.id : ""));
+  const [loan, setLoan] = useState(view.loans.length === 1 ? view.loans[0]!.id : "");
   const [split, setSplit] = useState({ principal: "", interest: "", fees: "" });
   const [ignoring, setIgnoring] = useState(false);
   const day = (d: string) => formatDay(d, locale, { today, year: true });
@@ -91,14 +89,6 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
       toast(p.done[r.data.outcome]);
       // on to the next pending line of the same list — shown, never decided for the user (REAL-037)
       router.push(nav.next ? lineHref(nav.next) : listHref);
-    });
-  const attach = (commitmentId: string | null) =>
-    start(async () => {
-      setError(null);
-      const r = await assignPendingLineLoanAction(l.id, commitmentId);
-      if (!r.ok) return setError(r.error);
-      toast(commitmentId ? p.assignDone : p.detachDone);
-      router.refresh();
     });
   const estimate = kind === "loan" && debit ? (view.loans.find((x) => x.id === loan)?.interestEstimate ?? null) : null;
   const create = () => {
@@ -234,7 +224,7 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
                     </span>
                   </div>
                   <span className="pl-cand__amt">{c.amount !== null ? <Amount value={c.amount} t={fig} /> : null}</span>
-                  <Button variant="primary" size="sm" disabled={pending || !!assigned} onClick={() => resolve({ action: "match", transactionId: c.transactionId, settlementId: c.settlementId })}>
+                  <Button variant="primary" size="sm" disabled={pending} onClick={() => resolve({ action: "match", transactionId: c.transactionId, settlementId: c.settlementId })}>
                     {p.match}
                   </Button>
                 </li>
@@ -249,23 +239,9 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
           <span className="ex-help">{p.createHelp}</span>
           {kinds.length ? (
             <>
-              {assigned ? (
-                <Alert
-                  severity="info"
-                  title={p.assignedTitle(assigned.name)}
-                  data-testid="pending-assigned"
-                  actions={
-                    <Button size="sm" variant="ghost" disabled={pending} onClick={() => attach(null)}>
-                      {p.detach}
-                    </Button>
-                  }
-                >
-                  {p.assignedText}
-                </Alert>
-              ) : null}
               <div className="ex-toolbar ex-toolbar--plain">
                 <Field label={p.kind}>
-                  <Select aria-label={p.kind} value={kind} onChange={(v) => (setKind(v as LineKind), setCategory(""))} options={(assigned ? kinds.filter((k) => k === "loan") : kinds).map((k) => ({ key: k, label: k === "loan" ? (debit ? p.loanRepayment : p.loanProceeds) : t.kinds[k] }))} />
+                  <Select aria-label={p.kind} value={kind} onChange={(v) => (setKind(v as LineKind), setCategory(""))} options={kinds.map((k) => ({ key: k, label: view.source.kind === "card" && k === "transfer" ? t.cardWithdrawal : k === "loan" ? (debit ? p.loanRepayment : p.loanProceeds) : t.kinds[k] }))} />
                 </Field>
                 {needsCategory ? (
                   <Field label={p.categoryPick}>
@@ -284,7 +260,7 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
                 ) : null}
                 {kind === "loan" ? (
                   <Field label={p.loan}>
-                    <Select aria-label={p.loan} value={loan} onChange={setLoan} placeholder={p.loanPick} options={view.loans.filter((x) => !assigned || x.id === assigned.commitmentId).map((x) => ({ key: x.id, label: x.name }))} />
+                    <Select aria-label={p.loan} value={loan} onChange={setLoan} placeholder={p.loanPick} options={view.loans.map((x) => ({ key: x.id, label: x.name }))} />
                   </Field>
                 ) : null}
                 {kind === "loan" && debit ? (
@@ -303,9 +279,14 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
                 <Button variant="primary" disabled={pending || !ready} onClick={create}>
                   {p.createButton}
                 </Button>
-                {kind === "loan" && debit && view.assignable && !assigned ? (
-                  <Button variant="secondary" disabled={pending || !loan} onClick={() => attach(loan)} data-testid="pending-assign">
-                    {p.assign}
+                {kind === "loan" && debit ? (
+                  <Button
+                    variant="secondary"
+                    disabled={pending || !loan || split.principal.trim() !== "" || split.interest.trim() !== "" || split.fees.trim() !== ""}
+                    onClick={() => resolve({ action: "create", kind: "loan", categoryId: null, merchantName: null, merchantId: null, counterAccountId: null, commitmentId: loan, components: null, allocationUnknown: true })}
+                    data-testid="pending-without-split"
+                  >
+                    {p.withoutSplit}
                   </Button>
                 ) : null}
               </div>
@@ -313,7 +294,7 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
                 <Alert severity={left === 0 ? "success" : "info"} quiet data-testid="split-state">
                   {left === null ? p.splitHelp : left === 0 ? p.splitExact : <>{p.splitLeft} <Amount value={left} t={fig} sign="always" /></>}
                   <div className="ex-subtle" style={{ fontSize: 12, marginTop: 4 }}>
-                    {assigned ? null : view.assignable ? p.assignHelp : p.splitUnknown}
+                    {p.withoutSplitHelp}
                   </div>
                   {estimate !== null ? (
                     <div className="ex-subtle" style={{ fontSize: 12, marginTop: 4 }} data-testid="interest-estimate">
@@ -324,6 +305,11 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
               ) : null}
               {kind === "loan" && !debit ? <span className="ex-help">{p.proceedsHelp}</span> : null}
               {kind === "transfer" && view.accounts.length === 0 ? <span className="ex-help">{p.noOtherAccount}</span> : null}
+              {kind === "transfer" && view.source.kind === "card" ? (
+                <span className="ex-help" data-testid="withdrawal-help">
+                  {t.cardWithdrawalHelp}
+                </span>
+              ) : null}
               {kind === "loan" && view.loans.length === 0 ? <span className="ex-help">{p.noLoan}</span> : null}
             </>
           ) : (
@@ -335,7 +321,7 @@ export function PendingLineView({ view, today, fig, cancel, nav, categories }: {
         </div>
       </Section>
       <div className="ex-row" style={{ gap: 8, marginTop: 12, justifyContent: "flex-end" }}>
-        <Button variant="ghost" disabled={pending || !!assigned} onClick={() => setIgnoring(true)}>
+        <Button variant="ghost" disabled={pending} onClick={() => setIgnoring(true)}>
           {p.ignore}
         </Button>
       </div>

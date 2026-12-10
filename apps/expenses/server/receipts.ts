@@ -89,6 +89,8 @@ export const receiptInput = z
     defaultCategoryId: z.uuid().nullable().default(null),
     /** "cash" | "cibus" | "card:<id>" | "bank:<id>" | "pm:<id>" (personal). */
     payment: z.string().max(60).nullable().default(null),
+    /** P-5: part paid otherwise (personal) — in cash or with the meal card, in agorot; the rest by `payment`. */
+    otherPart: z.object({ payment: z.enum(["cash", "cibus"]), amount: z.int().min(1).max(100_000_000) }).strict().nullable().default(null),
     /** Who paid (third_party). */
     payer: z.string().trim().min(1).max(120).nullable().default(null),
     note: z.string().trim().max(500).nullable().default(null),
@@ -220,7 +222,14 @@ async function syncTransaction(tx: FinTx, ctx: Ctx, r: ReceiptRow, items: readon
     counterparty: r.payer ?? "",
     envelopeId: r.kind === "personal" ? (existing && choice.mode !== "convert" ? existing.envelopeId : extra.envelopeId) : null,
   };
-  const built = buildEntry(d, await entryContext(tx, ctx, d, today, existing ? { cardId: existing.cardId, paymentMethodId: existing.paymentMethodId } : undefined));
+  const ectx = await entryContext(tx, ctx, d, today, existing ? { cardId: existing.cardId, paymentMethodId: existing.paymentMethodId } : undefined);
+  // P-5: the part paid otherwise, on the wallet or the meal card (never guessed when that account does not exist)
+  if (r.kind === "personal" && r.otherPayment && r.otherAmount !== null) {
+    const accountId = r.otherPayment === "cash" ? ectx.cashAccountId : ectx.cibusAccountId;
+    if (!accountId) throw new ServiceError("invalid", "other-payment-account");
+    d.otherPart = { accountId, amount: toShekelsString(r.otherAmount) };
+  }
+  const built = buildEntry(d, ectx);
   if (!built.ok) throw new EntryRejected(built.errors);
   const t = built.value.transaction;
   // one computation of the amount: the domain's (cash rounding D-012)
@@ -229,8 +238,11 @@ async function syncTransaction(tx: FinTx, ctx: Ctx, r: ReceiptRow, items: readon
 
   if (existing) {
     const before = await getTransaction(tx, ctx, existing.id);
+    // a settlement paid through a card bill stays linked to it only while the same card pays the same amount — a
+    // purchase now paid otherwise (another source, a part in cash) leaves that bill (P-5)
     const billed = before.settlements.filter((s) => s.viaCardBillId);
-    const settlements = billed.length
+    const keep = billed.length > 0 && existing.cardId !== null && existing.cardId === t.cardId && billed.every((s, i) => input.settlements[i]?.amount === s.amount);
+    const settlements = keep
       ? [...billed.map((s) => ({ date: s.date, amount: s.amount, status: s.status, accountId: s.accountId, viaCardBillId: s.viaCardBillId! })), ...input.settlements.slice(billed.length)]
       : input.settlements;
     await updateTransaction(tx as unknown as FinDb, ctx, existing.id, existing.revision, { ...input, settlements });
@@ -359,6 +371,8 @@ async function saveReceiptOnce(db: FinDb, ctx: Ctx, input: z.output<typeof recei
       globalDiscount: input.globalDiscount,
       defaultCategoryId: input.defaultCategoryId,
       payment: input.kind === "personal" ? input.payment : null,
+      otherPayment: input.kind === "personal" && input.otherPart ? input.otherPart.payment : null,
+      otherAmount: input.kind === "personal" && input.otherPart ? input.otherPart.amount : null,
       payer: input.kind === "third_party" ? input.payer : null,
       note: input.note || null,
       source: input.source,

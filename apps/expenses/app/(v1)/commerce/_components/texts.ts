@@ -73,6 +73,10 @@ export interface CommerceTexts {
     kind: string;
     payment: string;
     paymentPlaceholder: string;
+    /** P-5: part of the receipt paid in cash (the rest by the payment chosen above). */
+    cashPart: string;
+    cashPartHelp: string;
+    cashPartError: string;
     payer: string;
     payerPlaceholder: string;
     defaultCategory: string;

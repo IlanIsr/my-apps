@@ -186,7 +186,7 @@ export const enPlanning = {
         `${n} bank debit${n > 1 ? "s" : ""} of this loan’s account (${from === to ? from : `${from} to ${to}`}) ${n > 1 ? "are" : "is"} still waiting for a decision. A repayment whose principal / interest split is not known stays a pending line: it is neither in this table nor in its totals, and counts neither as an expense nor as principal repaid.`,
       pendingLink: "See these pending lines",
       unallocatedTitle: "Payments made, split unknown",
-      unallocatedNote: (n) => `${n} debit${n > 1 ? "s" : ""} confirmed by the statement ${n > 1 ? "are" : "is"} attached to this loan. The principal and interest parts are not known: nothing counts as an expense, nothing is taken off the outstanding principal.`,
+      unallocatedNote: (n) => `${n} payment${n > 1 ? "s" : ""} made ${n > 1 ? "are" : "is"} recorded without ${n > 1 ? "their" : "its"} split: the debit counts in the cash flow, but neither principal repaid nor interest counts while the split is unknown.`,
       unallocatedComplete: "Complete the split",
       unallocatedSplit: "unknown",
       upperBound: (n) => `upper bound: ${n} payment${n > 1 ? "s" : ""} made since, split unknown`,
@@ -262,6 +262,7 @@ export const enPlanning = {
       open: "See in the register",
     },
     dialogs: {
+      allocation: { open: "Complete the split", title: (d) => `Split of the payment of ${d}`, text: "The debit is already recorded and reconciled: you only give its split. Principal + interest + fees must equal the payment, to the agora.", left: "Left to allocate:", exact: "The split equals the payment.", over: "The split exceeds the payment by", save: "Save the split", done: "Split saved", noMovement: "No new money movement: the same operation, completed" },
       loanPay: {
         title: (n) => `Record a repayment · ${n}`,
         monthly: "Monthly payment",

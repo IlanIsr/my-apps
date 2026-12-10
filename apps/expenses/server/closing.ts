@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { auditLog, closingVersions, emailDeliveries, jobs, monthClosings, reportVersions } from "@/db/fin";
+import { auditLog, closingVersions, emailDeliveries, jobs, monthClosings, monthReviews, reportVersions } from "@/db/fin";
 import type { ClosingAck } from "@/db/fin";
 import {
   type ClosedAs,
@@ -35,6 +35,7 @@ import {
   statementScope,
 } from "@/domain/closing";
 import { type ClosingSnapshot, SNAPSHOT_SCHEMA, snapshotContent, snapshotDiff } from "@/domain/closing-snapshot";
+import { isHistoricalMonth } from "@/domain/month-review";
 import { objectActiveIn } from "@/domain/config-history";
 import { type IsoDate, type IsoMonth, compareDates, daysBetween, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import type { Resolution } from "@/domain/envelopes";
@@ -71,10 +72,13 @@ export async function closingRow(db: Executor, ctx: Ctx, m: IsoMonth): Promise<C
   return r ?? null;
 }
 
-function closableOf(m: IsoMonth, today: IsoDate, start: IsoDate | null): ClosingFacts["closable"] {
+function closableOf(m: IsoMonth, today: IsoDate, start: IsoDate | null, activeFrom: IsoMonth | null): ClosingFacts["closable"] {
   if (compareDates(monthEnd(m), today) >= 0) return { ok: false, reason: "not-over" };
+  // D-048: history before active tracking is reviewed, never closed
+  if (isHistoricalMonth(m, activeFrom)) return { ok: false, reason: "historical" };
   if (!start || compareDates(monthEnd(m), start) < 0) return { ok: false, reason: "before-history" };
-  if (compareDates(start, monthStart(m)) > 0) return { ok: false, reason: "partial-history" };
+  // the first month of active tracking is whole by decision: the history before it is the reviewed one
+  if (compareDates(start, monthStart(m)) > 0 && m !== activeFrom) return { ok: false, reason: "partial-history" };
   return { ok: true };
 }
 
@@ -118,7 +122,7 @@ export async function closingFacts(db: Executor, ctx: Ctx, m: IsoMonth, today: I
   const delivery = report ? await latestDelivery(db, ctx, report.id) : null;
   const facts: ClosingFacts = {
     month: m,
-    closable: closableOf(m, today, start),
+    closable: closableOf(m, today, start, prefs.tracking.activeFrom),
     status: row?.status ?? "open",
     sources: sourceFacts,
     coverage: { ratio: coverage.ratio, missing: coverage.missing, unknown: coverage.unknown },
@@ -132,6 +136,10 @@ export async function closingFacts(db: Executor, ctx: Ctx, m: IsoMonth, today: I
       .filter((b) => b.liquid && b.basis === "estimated" && (b.reliability === "partial" || b.reliability === "unreliable"))
       .map((b) => ({ name: b.name, reliability: b.reliability as "partial" | "unreliable" })),
     unconfirmedLoans: loans.filter((c) => !declaredIn(c)).map((c) => c.name),
+    unallocatedRepayments: (() => {
+      const paid = loans.flatMap((c) => c.unallocated.filter((u) => monthOf(u.date) === m).map((u) => ({ name: c.name, amount: u.amount })));
+      return { names: [...new Set(paid.map((p) => p.name))], count: paid.length, amount: paid.reduce((s, p) => s + p.amount, 0) };
+    })(),
     staleDebts: stale.map((c) => c.name),
     review: { critical: monthItems.filter((i) => i.severity === "critical"), warnings: monthItems.filter((i) => i.severity === "warning") },
     envelopes: {
@@ -491,7 +499,9 @@ async function changesSince(db: Executor, ctx: Ctx, m: IsoMonth, since: Date | n
 export interface ClosingListItem {
   month: IsoMonth;
   kind: ClosingKind | "not-closable";
-  reason: "not-over" | "before-history" | "partial-history" | null;
+  reason: "not-over" | "before-history" | "partial-history" | "historical" | null;
+  /** A month before active tracking began: its latest review, if any (its state is on the month's own page). */
+  review: { revision: number; reviewedAt: string } | null;
   closedAt: string | null;
   confirmedAt: string | null;
   revision: number;
@@ -503,7 +513,7 @@ export interface ClosingListItem {
 
 /** The months of the history (newest first) with their closing state. */
 export async function listClosings(db: Executor, ctx: Ctx, today: IsoDate, count = 13): Promise<ClosingListItem[]> {
-  const [start, rows, versions, reports, cov] = await Promise.all([
+  const [start, rows, versions, reports, cov, prefs, reviews] = await Promise.all([
     historyStart(db, ctx),
     db.select().from(monthClosings).where(eq(monthClosings.ownerId, ctx.ownerId)),
     db
@@ -512,7 +522,10 @@ export async function listClosings(db: Executor, ctx: Ctx, today: IsoDate, count
       .where(eq(closingVersions.ownerId, ctx.ownerId)),
     db.select({ id: reportVersions.id, month: reportVersions.month, revision: reportVersions.revision, status: reportVersions.status }).from(reportVersions).where(eq(reportVersions.ownerId, ctx.ownerId)),
     coverageInputs(db, ctx),
+    getPreferences(db, ctx),
+    db.select({ month: monthReviews.month, revision: monthReviews.revision, reviewedAt: monthReviews.reviewedAt }).from(monthReviews).where(eq(monthReviews.ownerId, ctx.ownerId)),
   ]);
+  const activeFrom = prefs.tracking.activeFrom;
   const cur = monthOf(today);
   const first = start ? monthOf(start) : cur;
   const out: ClosingListItem[] = [];
@@ -520,7 +533,7 @@ export async function listClosings(db: Executor, ctx: Ctx, today: IsoDate, count
     const m = shiftMonth(cur, -k);
     if (m < first && !rows.some((r) => r.month === m)) break;
     const r = rows.find((x) => x.month === m);
-    const c = closableOf(m, today, start);
+    const c = closableOf(m, today, start, activeFrom);
     const v = r && r.revision > 0 ? versions.find((x) => x.month === m && x.revision === r.revision) : undefined;
     const rep = r && r.revision > 0 ? reports.find((x) => x.month === m && x.revision === r.revision) : undefined;
     const covM = await monthStatementCoverage(db, ctx, m, today, cov);
@@ -534,6 +547,10 @@ export async function listClosings(db: Executor, ctx: Ctx, today: IsoDate, count
       coverage: covM.ratio,
       closedAs: v && r?.status === "closed" ? closedAs(v.quality, statementScope(v.coverage)) : null,
       report: rep ? { id: rep.id, status: rep.status } : null,
+      review: (() => {
+        const last = reviews.filter((x) => x.month === m).sort((a, b) => b.revision - a.revision)[0];
+        return last ? { revision: last.revision, reviewedAt: last.reviewedAt.toISOString() } : null;
+      })(),
     });
   }
   return out;
@@ -543,7 +560,7 @@ export async function listClosings(db: Executor, ctx: Ctx, today: IsoDate, count
 
 /** The month's closing row, created (« clôture en cours ») when the month can be closed. */
 async function openRow(tx: FinTx, ctx: Ctx, m: IsoMonth, today: IsoDate): Promise<ClosingRow> {
-  const c = closableOf(m, today, await historyStart(tx, ctx));
+  const c = closableOf(m, today, await historyStart(tx, ctx), (await getPreferences(tx, ctx)).tracking.activeFrom);
   if (!c.ok) throw new ServiceError("forbidden-state", c.reason);
   await tx.insert(monthClosings).values({ ownerId: ctx.ownerId, month: m }).onConflictDoNothing();
   const [row] = await tx.select().from(monthClosings).where(and(eq(monthClosings.ownerId, ctx.ownerId), eq(monthClosings.month, m))).for("update");

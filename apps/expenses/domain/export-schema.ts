@@ -380,6 +380,7 @@ export const EXPORT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     "resolutions",
     "reason",
   ],
+  month_reviews: ["id", "createdAt", "updatedAt", "month", "revision", "reviewedAt", "facts", "fingerprint", "note"],
   payment_methods: [
     "id",
     "createdAt",
@@ -453,6 +454,8 @@ export const EXPORT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     "globalDiscount",
     "defaultCategoryId",
     "payment",
+    "otherPayment",
+    "otherAmount",
     "payer",
     "note",
     "source",
@@ -589,7 +592,6 @@ export const EXPORT_COLUMNS: Readonly<Record<string, readonly string[]>> = {
     "transactionId",
     "settlementId",
     "decidedAt",
-    "commitmentId",
   ],
   statement_requirements: [
     "id",

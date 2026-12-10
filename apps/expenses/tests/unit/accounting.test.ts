@@ -541,3 +541,68 @@ describe("allocations", () => {
     expect(() => postingsOf(op({ kind: "expense", amount: 1.5 }))).toThrow(AccountingError);
   });
 });
+
+/**
+ * D-047 — cash withdrawn with a card is a transfer to the wallet whose out leg is paid through the card's debit.
+ * Never consumption; the wallet receives the cash on the withdrawal's day; the bank account moves once, on the
+ * card debit's day, carried by that debit; a payment without its split (D-046) moves the cash and nothing else.
+ */
+describe("cash withdrawn with a card, and a loan payment without its split", () => {
+  const withdrawal = (out: Partial<Operation["settlements"][number]>): Operation =>
+    op({
+      kind: "transfer",
+      amount: 60_000,
+      date: "2031-05-04",
+      accountId: "bank",
+      counterAccountId: "wallet",
+      cardId: "card",
+      settlements: [
+        { date: "2031-06-10", amount: 60_000, status: "expected", accountId: "bank", ...out },
+        { date: "2031-05-04", amount: 60_000, status: "confirmed", accountId: "wallet" },
+      ],
+    });
+  const bill = (linked: Operation[], amount = 60_000): [Operation, Operation[]] => [
+    { id: "bill", kind: "card_settlement", amount, date: "2031-06-10", funding: "personal", status: "confirmed", allocations: [], accountId: "bank", cardId: "card", settlements: [{ date: "2031-06-10", amount, status: "confirmed", accountId: "bank" }] },
+    linked,
+  ];
+
+  it("before its debit is known: the wallet has the cash, the account expects the debit; no expense, no consolidated cash flow", () => {
+    const ps = postingsOf(withdrawal({}));
+    const t = totals(ps);
+    expect([t.grossExpense, t.netExpense, t.income, t.externalCash]).toEqual([0, 0, 0, 0]);
+    expect(sum(ps, "account_cash", (p) => p.accountId === "wallet" && p.certainty === "confirmed" && p.date === "2031-05-04")).toBe(60_000);
+    expect(sum(ps, "account_cash", (p) => p.accountId === "bank" && p.certainty === "expected" && p.date === "2031-06-10")).toBe(-60_000);
+    expect(ps.some((p) => p.measure === "budget" || p.measure === "consumption")).toBe(false);
+  });
+
+  it("paid through the card's debit: the debit carries the bank movement — once; the withdrawal explains it in full", () => {
+    const w = withdrawal({ accountId: null, status: "confirmed", viaCardBill: "bill" } as never);
+    const ps = postingsOf(w);
+    // the withdrawal itself no longer posts the bank account: only the wallet
+    expect(ps.filter((p) => p.measure === "account_cash").map((p) => [p.accountId, p.amount, p.date])).toEqual([["wallet", 60_000, "2031-05-04"]]);
+    expect(unscheduledAmount(w, "out")).toBe(0);
+    const [b, linked] = bill([w]);
+    expect(cardBillLinkedNet(b, linked)).toBe(60_000);
+    expect(cardBillDifference(b, linked)).toBe(0);
+    // the debit posts the account once, with nothing left unexplained
+    const bp = postingsOf(b, { cardBillOps: linked });
+    expect(sum(bp, "account_cash", (p) => p.accountId === "bank")).toBe(-60_000);
+    expect(bp.some((p) => p.unreconciled)).toBe(false);
+    // a purchase and a withdrawal on the same debit add up; a missing fee stays an unexplained part
+    const purchase = op({ id: "p", kind: "expense", amount: 4_000, settlements: [{ date: "2031-06-10", amount: 4_000, status: "confirmed", accountId: null as never, viaCardBill: "bill" }] });
+    const [b2, linked2] = bill([w, purchase], 64_350);
+    expect(cardBillDifference(b2, linked2)).toBe(350);
+  });
+
+  it("a transfer leg that belongs to neither account is still refused", () => {
+    expect(() => postingsOf(op({ kind: "transfer", amount: 1, accountId: "a", counterAccountId: "b", settlements: [{ date: day, amount: 1, status: "confirmed", accountId: "c" }] }))).toThrow(AccountingError);
+  });
+
+  it("a loan payment without its split: the cash leaves once; no expense, no principal repaid, no budget", () => {
+    const ps = postingsOf(op({ kind: "repayment", amount: 130_000, commitmentId: "loan" }));
+    const t = totals(ps);
+    expect([t.grossExpense, t.netExpense, t.debt, t.externalCash]).toEqual([0, 0, 0, -130_000]);
+    expect(sum(ps, "account_cash")).toBe(-130_000);
+    expect(ps.some((p) => p.measure === "debt" || p.measure === "budget")).toBe(false);
+  });
+});

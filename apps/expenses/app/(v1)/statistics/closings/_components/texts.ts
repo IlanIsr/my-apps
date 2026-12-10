@@ -16,7 +16,33 @@ export interface ClosingTexts {
   states: Record<ClosingKind | "not-closable", string>;
   /** D-027: how a closed month is worded (statements required and reconciled, none required, undetermined, limitations). */
   closedAs: Record<ClosedAs, string>;
-  notClosable: Record<"not-over" | "before-history" | "partial-history", string>;
+  notClosable: Record<"not-over" | "before-history" | "partial-history" | "historical", string>;
+  /** D-048: « Revu — historique incomplet », for a month before active tracking — never a closing. */
+  historyReview: {
+    state: Record<"not-reviewed" | "reviewed" | "outdated", string>;
+    title: string;
+    help: string;
+    notClosing: string;
+    outdated: string;
+    facts: {
+      pending: (n: number) => string;
+      unreconciled: (n: number) => string;
+      residuals: (n: number) => string;
+      unallocated: (n: number) => string;
+      coverage: string;
+      coverageMissing: (days: number) => string;
+      outside: string;
+      unknownBalances: string;
+      estimatedBalances: string;
+      none: string;
+    };
+    note: string;
+    action: string;
+    again: string;
+    done: string;
+    recorded: string;
+    revision: (n: number, d: string) => string;
+  };
   list: {
     title: string;
     sub: string;

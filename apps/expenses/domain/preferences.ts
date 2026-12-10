@@ -118,6 +118,15 @@ export const preferencesSchema = z
       .prefault({}),
     /** Dashboard layout: KPIs, widget order and visibility (SET-04; same on every device). */
     dashboard: dashboardSchema.prefault({}),
+    /**
+     * Active financial tracking (D-048): the first month that is closed like any other. Earlier months are history —
+     * useful, incomplete, never closed; they can only be marked « reviewed ». null = every month since the first
+     * operation is tracked actively.
+     */
+    tracking: z
+      .object({ activeFrom: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).nullable().default(null) })
+      .strict()
+      .prefault({}),
     /** Statistics bar: the last period, comparison and perspective (ST-G-04). */
     statistics: z
       .object({

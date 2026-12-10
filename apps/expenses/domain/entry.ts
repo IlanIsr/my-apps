@@ -85,6 +85,11 @@ export interface EntryDraft {
   /** Credited / debited account (income, transfer source, reimbursement, loans, debts, adjustment). */
   accountId: string | null;
   toAccountId: string | null;
+  /**
+   * A transfer whose money comes out through a card (D-047): cash withdrawn with that card. The source account is
+   * the card's; the out leg follows the card's debit, the in leg is the day the cash was received.
+   */
+  viaCard?: string | null;
   /** Debit date typed by the user instead of the estimate. */
   settlementDate: IsoDate | null;
   liters: { quantity: string; pricePerLiter: string } | null;
@@ -101,9 +106,19 @@ export interface EntryDraft {
   /** Person / payer / income source. */
   counterparty: string;
   components: { principal: string; interest: string; fees: string } | null;
+  /**
+   * A loan repayment whose split is not known yet (D-046): the typed amount is the confirmed payment, `components`
+   * is null. Said explicitly — an empty split is otherwise an error, never read as « unknown ».
+   */
+  allocationUnknown?: boolean;
   installments: { count: string; first: IsoDate; fees: string } | null;
   /** The envelope funding the purchase (expense, refund); null = none. */
   envelopeId: string | null;
+  /**
+   * P-5: part of a purchase paid otherwise — in cash (the wallet) or with the meal card — the rest by `payment`.
+   * One purchase, one receipt, two settlements; nothing else changes. null = paid entirely by `payment`.
+   */
+  otherPart?: { accountId: string; amount: string } | null;
 }
 
 export function emptyDraft(kind: EntryKind, today: IsoDate, payment: string): EntryDraft {
@@ -317,6 +332,11 @@ export function buildEntry(d: EntryDraft, ctx: EntryContext): EntryResult {
     const fuel = fuelAmount(d.liters, false);
     if (!fuel) errs.add("liters");
     else ({ litersMilli, pricePerLiter, gross } = fuel);
+  } else if (k === "loan_pay" && d.allocationUnknown) {
+    // the payment is known, its split is not: nothing is derived from it
+    gross = positive(d.amount);
+    if (gross === null) errs.add("amount");
+    if (d.components) errs.add("components");
   } else if (k === "loan_pay") {
     const c = d.components;
     const p = c ? nonNegative(c.principal) : null;
@@ -346,10 +366,23 @@ export function buildEntry(d: EntryDraft, ctx: EntryContext): EntryResult {
   const usesSource = PAID_WITH_SOURCE.includes(k);
   const paid = usesSource ? paymentOf(d.payment, ctx) : null;
   if (usesSource && !paid) errs.add("payment");
+  // cash withdrawn with a card: the transfer's source is the card (its account, its debit day)
+  const withdrawn = k === "transfer" && d.viaCard ? paymentOf(`card:${d.viaCard}`, ctx) : null;
+  if (k === "transfer" && d.viaCard && !withdrawn?.card) errs.add("payment");
+  const fromAccountId = withdrawn ? withdrawn.accountId : d.accountId;
   if (k === "installment" && paid && !paid.card) errs.add("payment");
+
+  // P-5: a part paid otherwise — with the wallet or the meal card, beside another source; never the whole purchase
+  const otherAmount = d.otherPart ? parseShekels(d.otherPart.amount) : null;
+  if (d.otherPart) {
+    const wallet = d.otherPart.accountId === ctx.cashAccountId || d.otherPart.accountId === ctx.cibusAccountId;
+    if (k !== "expense" || !wallet || !paid || paid.accountId === d.otherPart.accountId || paid.method === "cash" || paid.method === "cibus") errs.add("payment");
+    if (otherAmount === null || otherAmount <= 0) errs.add("amount");
+  }
 
   // cash rounding: what was paid in coins is the expense
   const amount = gross === null ? null : k === "expense" && paid?.method === "cash" ? cashRound(gross) : gross;
+  if (amount !== null && otherAmount !== null && otherAmount >= amount) errs.add("amount");
   const cashRounding = gross !== null && amount !== null ? amount - gross : 0;
   // a cash amount under 5 agorot rounds to nothing paid: not an operation
   if (amount !== null && amount <= 0) errs.add("amount");
@@ -397,8 +430,8 @@ export function buildEntry(d: EntryDraft, ctx: EntryContext): EntryResult {
 
   // ── accounts ──
   const needsAccount = ["income", "transfer", "loan_in", "loan_pay", "debt_in", "debt_pay", "lent", "recv_pay", "adjust"].includes(k) || (k === "reimbursement" && !d.expected);
-  if (needsAccount && !d.accountId) errs.add("accounts");
-  if (k === "transfer" && (!d.toAccountId || d.toAccountId === d.accountId)) errs.add("accounts");
+  if (needsAccount && !fromAccountId) errs.add("accounts");
+  if (k === "transfer" && (!d.toAccountId || d.toAccountId === fromAccountId)) errs.add("accounts");
 
   // ── instalments ──
   let schedule: { date: IsoDate; amount: Agorot }[] = [];
@@ -425,9 +458,11 @@ export function buildEntry(d: EntryDraft, ctx: EntryContext): EntryResult {
   // ── settlements ──
   const onAccount = (accountId: string | null) => ({ date: d.date, amount, status: compareDates(d.date, ctx.today) > 0 ? ("expected" as const) : ("confirmed" as const), accountId });
   let settlements: TransactionDraft["settlements"] = [];
-  if (k === "expense" || k === "refund") settlements = [paid!.settle(amount, d.date, d.settlementDate)];
+  if (k === "expense" && d.otherPart && otherAmount !== null)
+    settlements = [paid!.settle(amount - otherAmount, d.date, d.settlementDate), { date: d.date, amount: otherAmount, status: compareDates(d.date, ctx.today) > 0 ? ("expected" as const) : ("confirmed" as const), accountId: d.otherPart.accountId }];
+  else if (k === "expense" || k === "refund") settlements = [paid!.settle(amount, d.date, d.settlementDate)];
   else if (k === "installment") settlements = schedule.map((s) => ({ date: s.date, amount: s.amount, status: "expected" as const, accountId: paid!.accountId }));
-  else if (k === "transfer") settlements = [onAccount(d.accountId), onAccount(d.toAccountId)];
+  else if (k === "transfer") settlements = [withdrawn ? withdrawn.settle(amount, d.date, d.settlementDate) : onAccount(d.accountId), onAccount(d.toAccountId)];
   else if (k === "reimbursement") settlements = d.expected ? [] : [onAccount(d.accountId)];
   else if (k !== "thirdparty" && k !== "adjust") settlements = [onAccount(d.accountId)];
 
@@ -445,12 +480,12 @@ export function buildEntry(d: EntryDraft, ctx: EntryContext): EntryResult {
     amount,
     funding: k === "thirdparty" ? "third_party" : "personal",
     status: k === "reimbursement" && d.expected ? "pending" : "confirmed",
-    method: sourced ? paid.method : null,
+    method: sourced ? paid.method : withdrawn ? "card" : null,
     merchantId: d.merchantId,
     storeId: d.merchantId ? d.storeId : null,
-    accountId: sourced ? paid.accountId : k === "thirdparty" ? null : d.accountId,
+    accountId: sourced ? paid.accountId : k === "thirdparty" ? null : fromAccountId,
     counterAccountId: k === "transfer" ? d.toAccountId : null,
-    cardId: sourced ? paid.cardId : null,
+    cardId: sourced ? paid.cardId : (withdrawn?.cardId ?? null),
     paymentMethodId: sourced ? paid.paymentMethodId : null,
     commitmentId: d.commitmentId,
     components,
@@ -524,7 +559,7 @@ export interface StoredTransaction {
   pricePerLiter: Agorot | null;
   cashRounding: Agorot;
   allocations: { categoryId: string | null; amount: Agorot; label: string | null }[];
-  settlements: { date: IsoDate | null; amount: Agorot; status: "confirmed" | "expected"; viaCardBill: boolean }[];
+  settlements: { date: IsoDate | null; amount: Agorot; status: "confirmed" | "expected"; viaCardBill: boolean; accountId?: string | null }[];
   linkedTo: string | null;
   envelopeId?: string | null;
 }
@@ -595,6 +630,10 @@ export function draftFromTransaction(t: StoredTransaction, mode: "edit" | "dupli
   d.storeId = t.storeId;
   d.accountId = t.accountId;
   d.toAccountId = t.counterAccountId;
+  if (t.kind === "transfer" && t.cardId) d.viaCard = t.cardId;
+  // P-5: a settlement on another account than the purchase's source is the part paid otherwise
+  const other = t.kind === "expense" ? t.settlements.find((s) => !s.viaCardBill && s.accountId && t.accountId && s.accountId !== t.accountId) : undefined;
+  if (other?.accountId) d.otherPart = { accountId: other.accountId, amount: formatInput(other.amount) };
   d.fixedVariable = t.fixedVariable;
   d.recurring = t.recurring;
   d.note = t.note ?? "";
@@ -604,6 +643,7 @@ export function draftFromTransaction(t: StoredTransaction, mode: "edit" | "dupli
   d.expected = t.status === "pending";
   d.commitmentId = kind === "installment" && mode === "duplicate" ? null : t.commitmentId;
   if (t.components && kind === "loan_pay") d.components = { principal: formatInput(t.components.principal), interest: formatInput(t.components.interest), fees: formatInput(t.components.fees) };
+  if (!t.components && kind === "loan_pay") d.allocationUnknown = true;
   if (kind === "installment") {
     d.installments = { count: String(t.settlements.length), first: mode === "edit" ? (t.settlements[0]?.date ?? t.date) : today, fees: "" };
   }

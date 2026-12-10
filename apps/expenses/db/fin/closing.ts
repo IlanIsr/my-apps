@@ -253,3 +253,30 @@ export const emailDeliveries = fin.table(
     index("email_deliveries_report_idx").on(t.ownerId, t.reportVersionId),
   ],
 );
+
+/**
+ * « Reviewed — incomplete history » (D-048): the user's explicit statement, for a month before active tracking began,
+ * that what is available was looked at — never a closing. Each row is an immutable record of what was acknowledged as
+ * it stood (`facts`: statement lines still waiting, accounts without statements, unknown balances…); reviewing again
+ * adds a revision. A later change of the month's situation (another fingerprint) makes the latest review outdated.
+ * No snapshot, no report, no email, no envelope movement comes from it.
+ */
+export const monthReviews = fin.table(
+  "month_reviews",
+  {
+    ...ownedColumns(),
+    month: text("month").notNull(),
+    revision: integer("revision").notNull(),
+    reviewedAt: ts("reviewed_at").notNull().defaultNow(),
+    facts: jsonb("facts").$type<Record<string, unknown>>().notNull(),
+    fingerprint: text("fingerprint").notNull(),
+    note: text("note"),
+  },
+  (t) => [
+    unique("month_reviews_owner_id_uq").on(t.ownerId, t.id),
+    unique("month_reviews_revision_uq").on(t.ownerId, t.month, t.revision),
+    check("month_reviews_month_ck", sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check("month_reviews_revision_ck", sql`${t.revision} > 0`),
+    check("month_reviews_note_ck", sql`${t.note} IS NULL OR char_length(${t.note}) BETWEEN 1 AND 500`),
+  ],
+);

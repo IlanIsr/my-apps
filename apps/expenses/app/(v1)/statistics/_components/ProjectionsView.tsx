@@ -430,6 +430,11 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
               )}
             </span>
             {result.assumptions.variable.source === "budget" ? <span className="ex-help">{p.budgetNet}</span> : null}
+            {result.assumptions.variable.source === "history" && result.assumptions.variable.outsideStatements?.length ? (
+              <span className="ex-help" data-testid="variable-limits">
+                {p.historyLimits(result.assumptions.variable.outsideStatements.join(", "))}
+              </span>
+            ) : null}
             {result.assumptions.variable.oneOffItems?.length ? (
               <span>
                 <Fill text={(x) => p.oneOffs(result.assumptions.variable.oneOffItems!.length, x)}>

@@ -150,9 +150,12 @@ export const transactions = fin.table(
     ),
     check(
       "transactions_repayment_ck",
+      // a repayment carries its whole split (principal + interest + fees = the payment) or none of it: a confirmed
+      // payment whose allocation is not known yet (D-046) — never a partial or an approximate one
       sql`(${t.kind} = 'repayment' AND ${t.principal} IS NOT NULL AND ${t.interest} IS NOT NULL AND ${t.fees} IS NOT NULL
             AND ${t.principal} >= 0 AND ${t.interest} >= 0 AND ${t.fees} >= 0
             AND ${t.principal} + ${t.interest} + ${t.fees} = ${t.amount})
+          OR (${t.kind} = 'repayment' AND ${t.commitmentType} = 'loan' AND ${t.principal} IS NULL AND ${t.interest} IS NULL AND ${t.fees} IS NULL)
           OR (${t.kind} <> 'repayment' AND ${t.principal} IS NULL AND ${t.interest} IS NULL AND ${t.fees} IS NULL)`,
     ),
     check(

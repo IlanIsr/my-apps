@@ -12,8 +12,14 @@ import * as closing from "@/server/closing";
 import { ServiceError } from "@/server/core";
 import { appUrl, removeRecipient, requestDeliveryAction, resendProvider, setRecipient, verifyRecipient } from "@/server/email";
 import { getPreferences, updatePreferences } from "@/server/preferences";
+import { reviewMonth } from "@/server/month-review";
 import { acknowledgeItem, reopenItem } from "@/server/quality";
 import { requestReportLocale, retryReport } from "@/server/reports";
+
+/** D-048: the explicit review of a month before active tracking — an immutable record, never a closing. */
+export async function reviewMonthAction(raw: { month: string; fingerprint: string; note: string | null }) {
+  return runAction(({ db, ctx, today }) => reviewMonth(db, ctx, raw.month, { fingerprint: raw.fingerprint, note: raw.note }, today));
+}
 
 export async function startClosingAction(month: string) {
   return runAction(({ db, ctx, today }) => closing.startClosing(db, ctx, month, today));

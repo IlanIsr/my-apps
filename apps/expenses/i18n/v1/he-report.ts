@@ -178,6 +178,7 @@ export const heReport = {
     "missing-balance": "חשבונות ללא יתרת סוף חודש",
     "balance-estimated": "יתרות סוף חודש משוערות, לא מלאות",
     "loan-unconfirmed": "יתרת קרן ההלוואה לא אושרה",
+    "repayment-unallocated": "תשלומי הלוואה ששולמו ללא חלוקה ידועה (קרן וריבית אינן ידועות)",
     "debt-stale": "חובות או חובות לקבל שלא אושרו לאחרונה",
     "review-warnings": "אזהרות ״לבדיקה״ של החודש",
   },

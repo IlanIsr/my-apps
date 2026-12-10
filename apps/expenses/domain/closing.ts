@@ -71,6 +71,7 @@ export type WarningKind =
   | "missing-balance"
   | "balance-estimated"
   | "loan-unconfirmed"
+  | "repayment-unallocated"
   | "debt-stale"
   | "review-warnings";
 
@@ -109,7 +110,8 @@ export type ClosingKind = "open" | "progress" | "closed" | "closed_lim" | "reval
 
 export interface ClosingFacts {
   month: string;
-  closable: { ok: true } | { ok: false; reason: "not-over" | "before-history" | "partial-history" };
+  /** `historical`: a month before active tracking began (D-048) — reviewed, never closed. */
+  closable: { ok: true } | { ok: false; reason: "not-over" | "before-history" | "partial-history" | "historical" };
   status: MonthStatus;
   sources: SourceFact[];
   coverage: { ratio: number | null; missing: number; unknown: number };
@@ -122,6 +124,11 @@ export interface ClosingFacts {
   /** Liquid accounts whose month-end balance is an estimate that is not complete (D-025). */
   estimatedBalances: { name: string; reliability: "partial" | "unreliable" }[];
   unconfirmedLoans: string[];
+  /**
+   * Loan payments of the month recorded without their split (D-046): identified, reconciled, in the cash flow — only
+   * their allocation is unknown. A limitation to acknowledge, never a block: nothing remains to be found.
+   */
+  unallocatedRepayments: { names: string[]; count: number; amount: Agorot };
   staleDebts: string[];
   review: { critical: QualityItem[]; warnings: QualityItem[] };
   /**
@@ -221,6 +228,7 @@ export function closingSteps(f: ClosingFacts): Step[] {
     [],
     [
       ...(f.unconfirmedLoans.length ? [warning("commitments", "loan-unconfirmed", { names: f.unconfirmedLoans })] : []),
+      ...(f.unallocatedRepayments.count ? [warning("commitments", "repayment-unallocated", { names: f.unallocatedRepayments.names, count: f.unallocatedRepayments.count, amount: f.unallocatedRepayments.amount })] : []),
       ...(f.staleDebts.length ? [warning("commitments", "debt-stale", { names: f.staleDebts })] : []),
     ],
     "done",

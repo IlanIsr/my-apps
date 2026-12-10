@@ -24,6 +24,7 @@ const base = (over: Partial<ClosingFacts> = {}): ClosingFacts => ({
   missingBalances: [],
   estimatedBalances: [],
   unconfirmedLoans: [],
+  unallocatedRepayments: { names: [], count: 0, amount: 0 },
   staleDebts: [],
   review: { critical: [], warnings: [] },
   envelopes: { count: 0, needsResolution: [], carryPending: false, savingsPending: false },

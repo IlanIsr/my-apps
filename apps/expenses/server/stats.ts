@@ -12,7 +12,7 @@ import type { Locale } from "@/domain/format";
 import { v1Dictionary } from "@/i18n/v1";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
-import { accounts, cards, categories, merchants, monthClosings, paymentMethods, personalReceiptItemsView, products, stores, transactions } from "@/db/fin";
+import { accounts, cards, categories, merchants, monthClosings, monthReviews, paymentMethods, personalReceiptItemsView, products, stores, transactions } from "@/db/fin";
 import { totals } from "@/domain/accounting";
 import { budgetLines } from "@/domain/budgets";
 import { objectActiveIn, planActiveIn } from "@/domain/config-history";
@@ -36,6 +36,7 @@ import { listCommitments, pendingAccountDebits } from "./commitments";
 import type { Ctx, Executor } from "./core";
 import { envelopeMonthView, savingsEntries, staleClosedMonths } from "./envelopes";
 import { coverageInputs, pendingLines, pendingLinesBetween } from "./imports";
+import { getPreferences } from "./preferences";
 import { plannedOccurrences } from "./recurring";
 import { postingsOfLedger, rangeLedger, toOperation } from "./transactions";
 
@@ -93,6 +94,13 @@ export interface Frame {
    * above says nothing about. « Statements covered » is never « everything is known » (D-045).
    */
   outsideStatements: string[];
+  /** P-4: statement lines of the period still waiting for a decision. */
+  pendingLines: number;
+  /**
+   * P-4 / D-048: a calendar month's own status — closed, not closed, or history before active tracking (reviewed or
+   * not). Statement coverage says nothing of it: only a closing makes a month's figures definitive.
+   */
+  month: { status: "closed" | "not-closed" | "historical"; reviewedAt: string | null } | null;
   state: ReturnType<typeof periodState>;
   tracking: Tracking;
   historyStart: IsoDate | null;
@@ -104,11 +112,28 @@ export interface Frame {
   today: IsoDate;
 }
 
+/** A month's closing or review status (never inferred from its coverage). */
+async function monthStatusOf(db: Executor, ctx: Ctx, m: IsoMonth, activeFrom: IsoMonth | null): Promise<NonNullable<Frame["month"]>> {
+  if (activeFrom !== null && m < activeFrom) {
+    const [r] = await db.select({ at: monthReviews.reviewedAt }).from(monthReviews).where(and(eq(monthReviews.ownerId, ctx.ownerId), eq(monthReviews.month, m))).orderBy(desc(monthReviews.revision)).limit(1);
+    return { status: "historical", reviewedAt: r ? r.at.toISOString() : null };
+  }
+  const [c] = await db.select({ status: monthClosings.status }).from(monthClosings).where(and(eq(monthClosings.ownerId, ctx.ownerId), eq(monthClosings.month, m)));
+  return { status: c?.status === "closed" ? "closed" : "not-closed", reviewedAt: null };
+}
+
 /** The period, its comparison and their facts — the base of every Statistics screen. */
 export async function statsFrame(db: Executor, ctx: Ctx, query: StatsQuery, today: IsoDate): Promise<Frame> {
   // REAL-002: independent reads are asked together (the page waits for the slowest, not for their sum)
-  const [start, cov, owned] = await Promise.all([historyStart(db, ctx), coverageInputs(db, ctx), db.select({ id: accounts.id, name: accounts.name, archivedAt: accounts.archivedAt }).from(accounts).where(eq(accounts.ownerId, ctx.ownerId))]);
+  const [start, cov, owned, prefs] = await Promise.all([
+    historyStart(db, ctx),
+    coverageInputs(db, ctx),
+    db.select({ id: accounts.id, name: accounts.name, archivedAt: accounts.archivedAt }).from(accounts).where(eq(accounts.ownerId, ctx.ownerId)),
+    getPreferences(db, ctx),
+  ]);
   const period = resolvePeriod(query.period, today, start);
+  const single = period.from === monthStart(monthOf(period.from)) && period.to === monthEnd(monthOf(period.from)) ? monthOf(period.from) : null;
+  const [pendingInPeriod, monthStatus] = await Promise.all([pendingLinesBetween(db, ctx, period.from, period.through), single ? monthStatusOf(db, ctx, single, prefs.tracking.activeFrom) : Promise.resolve(null)]);
   const comparison = comparisonRange(period, query.compare);
   const from = comparison && compareDates(comparison.from, period.from) < 0 ? comparison.from : period.from;
   const ledger = await rangeLedger(db, ctx, from, period.to);
@@ -133,6 +158,8 @@ export async function statsFrame(db: Executor, ctx: Ctx, query: StatsQuery, toda
       .filter((a) => objectActiveIn(a.archivedAt, monthOf(period.through)) && !cov.requirements.some((q) => q.key === `acc:${a.id}` && compareDates(q.from, period.through) <= 0 && (q.to === null || compareDates(q.to, period.from) >= 0)))
       .map((a) => a.name)
       .sort((a, b) => a.localeCompare(b)),
+    pendingLines: pendingInPeriod,
+    month: monthStatus,
     state: periodState(period.complete, current, tracking),
     tracking,
     historyStart: start,
@@ -222,9 +249,11 @@ async function commitmentFigures(db: Executor, ctx: Ctx, frame: Frame) {
     unknownOutstanding: owed.length - known.length,
     receivable: lent.length ? lent.reduce<number | null>((s, c) => (s === null || c.outstanding.amount === null ? null : s + c.outstanding.amount), 0) : 0,
     monthly: owed.some((c) => c.monthlyPayment !== null) ? owed.reduce((s, c) => s + (c.monthlyPayment ?? 0), 0) : owed.length ? null : 0,
+    // only the repayments whose split is known count in these two figures; the others are paid, their allocation unknown (D-046)
     principalRepaid: pos.reduce((s, v) => s + (v.transaction.principal ?? 0), 0),
     interestPaid: pos.reduce((s, v) => s + (v.transaction.interest ?? 0) + (v.transaction.fees ?? 0), 0),
-    repaymentsRecorded: pos.length,
+    repaymentsRecorded: pos.filter((v) => v.transaction.principal !== null).length,
+    unallocated: { count: pos.filter((v) => v.transaction.principal === null).length, amount: pos.filter((v) => v.transaction.principal === null).reduce((s, v) => s + v.transaction.amount, 0) },
     asOf,
   };
 }
@@ -380,6 +409,8 @@ export function frameSummary(frame: Frame) {
     quality: frame.quality,
     coverage: frame.coverage,
     outsideStatements: frame.outsideStatements,
+    pendingLines: frame.pendingLines,
+    month: frame.month,
     state: frame.state,
     tracking: frame.tracking,
     historyStart: frame.historyStart,
@@ -550,9 +581,8 @@ export async function financesView(db: Executor, ctx: Ctx, query: StatsQuery, to
   // bank debits of the loans' accounts still awaiting a decision in the period: their split is not in the figures below
   const loanAccounts = [...new Set(commitments.owed.flatMap((c) => (c.type === "loan" && c.accountId ? [c.accountId] : [])))];
   const pendingDebits = (await pendingAccountDebits(db, ctx, loanAccounts)).filter((d) => compareDates(d.date, frame.period.from) >= 0 && compareDates(d.date, frame.period.through) <= 0).length;
-  // D-044: confirmed debits of the period attached to a loan whose split is unknown — paid, in neither figure below
-  const attached = commitments.owed.flatMap((c) => c.unallocated).filter((u) => compareDates(u.date, frame.period.from) >= 0 && compareDates(u.date, frame.period.through) <= 0);
-  const unallocated = { count: attached.length, amount: attached.reduce((s, u) => s + u.amount, 0) };
+  // D-046: the period's loan payments recorded without their split — paid, in neither figure below
+  const unallocated = commitments.unallocated;
   // a past period keeps the accounts that existed then, archived since or not (D-025)
   const live = balances.filter((b) => (frame.period.complete ? objectActiveIn(b.archivedAt, monthOf(asOf)) : !b.archived));
   const liquidity = declaredSum(live.filter((b) => b.liquid), asOf);

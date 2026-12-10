@@ -18,6 +18,7 @@ const categoryNames = {
   beauty: "Beauté & coiffeur",
   clothing: "Vêtements",
   electronics: "Électronique",
+  appliances: "Électroménager",
   children: "Enfants",
   education: "Éducation",
   books: "Livres & presse",

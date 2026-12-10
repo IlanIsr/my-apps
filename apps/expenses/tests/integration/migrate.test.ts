@@ -12,7 +12,7 @@ describe("migrations", () => {
       "accounts", "audit_log", "balance_snapshots", "budget_versions", "budgets", "card_config_versions", "cards", "categories", "closing_versions", "commitment_balances",
       "commitment_rate_terms", "commitments", "coverage_periods", "dismissed_duplicates", "email_deliveries", "email_recipients", "envelope_categories", "envelope_closings", "envelope_versions", "envelopes",
       "equivalence_groups", "favorites", "goal_versions", "goals", "import_batches", "import_effects", "import_rejections", "import_rules", "jobs", "merchant_aliases",
-      "merchants", "month_closings", "payment_methods", "product_barcodes", "product_labels",
+      "merchants", "month_closings", "month_reviews", "payment_methods", "product_barcodes", "product_labels",
       "products", "receipt_items", "receipts", "recurring_occurrences", "recurring_rule_versions", "recurring_rules", "reference_rates", "report_versions", "review_acks", "saved_views",
       "savings_allocations", "shopping_items", "statement_lines", "statement_requirements", "stores", "transaction_allocations", "transaction_links", "transaction_settlements", "transactions",
       "user_preferences",

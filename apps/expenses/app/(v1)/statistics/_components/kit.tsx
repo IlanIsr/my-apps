@@ -152,14 +152,28 @@ export function FrameNote({ frame }: { frame: FrameSummary }) {
   const { locale } = usePrivacy();
   const day = (d: IsoDate) => formatDay(d, locale, { today: frame.today, year: true });
   const p = frame.period;
-  const tone = frame.state === "incomplete" ? "warning" : frame.state === "final" ? "success" : "outline";
+  // P-4: covered statements are not completeness — a neutral tone; only a closed month is settled
+  const tone = frame.state === "incomplete" ? "warning" : frame.state === "final" ? "info" : "outline";
+  const m = frame.month;
   const c = frame.comparison;
   return (
     <div className="ex-row" style={{ gap: 8, flexWrap: "wrap", fontSize: 12, alignItems: "center" }}>
       <span className="ex-subtle">{t.bar.range(day(p.from), day(p.through))}</span>
-      <span title={frame.state === "incomplete" ? t.state.incompleteHelp : frame.state === "provisional" ? t.state.provisionalHelp : frame.state === "unverified" ? t.state.unverifiedHelp : undefined}>
+      <span title={frame.state === "incomplete" ? t.state.incompleteHelp : frame.state === "provisional" ? t.state.provisionalHelp : frame.state === "unverified" ? t.state.unverifiedHelp : t.state.finalHelp}>
         <Badge tone={tone}>{t.state[frame.state]}</Badge>
       </span>
+      {m && frame.period.complete ? (
+        <span data-testid="month-status" data-status={m.status} title={m.status === "historical" ? t.state.month.historicalHelp : undefined}>
+          <Badge tone={m.status === "closed" ? "success" : "outline"}>
+            {m.status === "closed" ? t.state.month.closed : m.status === "not-closed" ? t.state.month.notClosed : m.reviewedAt ? t.state.month.reviewed(day(m.reviewedAt.slice(0, 10))) : t.state.month.historical}
+          </Badge>
+        </span>
+      ) : null}
+      {frame.pendingLines ? (
+        <span className="ex-subtle" data-testid="frame-waiting">
+          {t.state.waiting(frame.pendingLines)}
+        </span>
+      ) : null}
       {frame.tracking === "none" ? <span className="ex-subtle">{t.state.untracked}</span> : frame.tracking === "partial" && frame.historyStart ? <span className="ex-subtle">{t.state.partialHistory(day(frame.historyStart))}</span> : null}
       {frame.coverage.ratio !== null ? <span className="ex-subtle">{t.state.coverage(formatPercent(frame.coverage.ratio, locale))}</span> : null}
       {frame.coverage.ratio !== null && frame.outsideStatements.length ? (

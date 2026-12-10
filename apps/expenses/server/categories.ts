@@ -58,6 +58,26 @@ export async function ensureDefaultCategories(db: FinDb, ctx: Ctx): Promise<void
   });
 }
 
+/**
+ * A default category added after the owner was seeded (P-6: household appliances), translated by its key like the
+ * others; idempotent — an owner who already has it (archived or not) keeps it as it is.
+ */
+export async function addDefaultCategory(db: FinDb, ctx: Ctx, key: string): Promise<CategoryRow> {
+  const def = DEFAULT_CATEGORIES.find((c) => c.key === key);
+  if (!def) throw new ServiceError("invalid", "default-key");
+  return inTransaction(db, async (tx) => {
+    const [had] = await tx.select().from(categories).where(and(eq(categories.ownerId, ctx.ownerId), eq(categories.defaultKey, key)));
+    if (had) return had;
+    const [last] = await tx.select({ position: sql<number>`coalesce(max(${categories.position}), -1)::int` }).from(categories).where(and(eq(categories.ownerId, ctx.ownerId), eq(categories.kind, def.kind)));
+    const [row] = await tx
+      .insert(categories)
+      .values({ ownerId: ctx.ownerId, kind: def.kind, defaultKey: def.key, icon: def.icon, position: (last?.position ?? -1) + 1, fixedVariable: def.fixedVariable ?? "variable" })
+      .returning();
+    await audit(tx, ctx, { entity: "category", entityId: row!.id, action: "create", after: row });
+    return row!;
+  });
+}
+
 /** Every category of the owner (archived and merged included — history needs them). */
 export async function listCategories(db: Executor, ctx: Ctx): Promise<CategoryRow[]> {
   return db

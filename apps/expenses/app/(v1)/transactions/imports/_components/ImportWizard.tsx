@@ -632,7 +632,7 @@ function LineCard({
           {decision?.action === "create" ? (
             <div className="cm-form">
               <Field label={t.decide.kind}>
-                <Select aria-label={t.decide.kind} value={decision.kind} onChange={(v) => setDecision(createDefault(v as LineKind))} options={kinds.map((k) => ({ key: k, label: t.kinds[k] }))} />
+                <Select aria-label={t.decide.kind} value={decision.kind} onChange={(v) => setDecision(createDefault(v as LineKind))} options={kinds.map((k) => ({ key: k, label: sourceKind === "card" && k === "transfer" ? t.cardWithdrawal : t.kinds[k] }))} />
               </Field>
               {NEEDS_CATEGORY.has(decision.kind) ? (
                 <Field label={t.decide.category}>

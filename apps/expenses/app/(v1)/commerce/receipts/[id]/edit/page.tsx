@@ -41,6 +41,7 @@ export default async function EditReceiptPage({ params }: { params: Promise<{ id
           defaultCategoryId: g.receipt.defaultCategoryId,
           payment: g.receipt.payment,
           payer: g.receipt.payer,
+          cashPart: g.receipt.otherPayment === "cash" ? g.receipt.otherAmount : null,
           note: g.receipt.note,
           source: g.receipt.source,
           lines: d.lines.map((l) => ({ ...l, productName: l.productId ? (names.get(l.productId) ?? null) : null })),

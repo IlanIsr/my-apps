@@ -79,6 +79,8 @@ export interface EditorInitial {
   globalDiscount: number;
   defaultCategoryId: string | null;
   payment: string | null;
+  /** P-5: part paid in cash (agorot), the rest by `payment`. */
+  cashPart?: number | null;
   payer: string | null;
   note: string | null;
   source: "manual" | "photo" | "text" | "legacy";
@@ -201,6 +203,7 @@ export function ReceiptEditor({ opts, initial, c, fig, linkTo = null, returnTo =
   const [date, setDate] = useState(initial?.date ?? linkTo?.date ?? opts.today);
   const [payment, setPayment] = useState(initial?.payment ?? linkTo?.payment ?? opts.defaultPayment);
   const [payer, setPayer] = useState(initial?.payer ?? "");
+  const [cashPart, setCashPart] = useState(money(initial?.cashPart ?? null));
   const [defaultCategoryId, setDefaultCategoryId] = useState<string | null>(initial?.defaultCategoryId ?? opts.defaultCategoryId);
   const [envelopeId, setEnvelopeId] = useState<string | null>(null);
   const [note, setNote] = useState(initial?.note ?? "");
@@ -262,7 +265,10 @@ export function ReceiptEditor({ opts, initial, c, fig, linkTo = null, returnTo =
   };
   const totals = receiptTotals(draft.lines, draft.globalDiscount);
   const errors: FinalizeError[] = finalizeErrors(draft);
-  const blocked = errors.length > 0 || rowsInvalid || gd === null || (declared.trim() !== "" && decl === null) || (kind === "third_party" && !payer.trim()) || (kind === "personal" && !payment);
+  // P-5: a part paid in cash beside another payment — strictly between nothing and the total
+  const cashPartAmount = kind === "personal" && payment !== "cash" && cashPart.trim() ? parseShekels(cashPart) : null;
+  const cashPartInvalid = kind === "personal" && payment !== "cash" && cashPart.trim() !== "" && (cashPartAmount === null || cashPartAmount <= 0 || cashPartAmount >= totals.total);
+  const blocked = errors.length > 0 || rowsInvalid || gd === null || (declared.trim() !== "" && decl === null) || (kind === "third_party" && !payer.trim()) || (kind === "personal" && !payment) || cashPartInvalid;
   const defaults = new Map(opts.products.map((p) => [p.id, p.defaultCategoryId]));
   const allocations = kind === "external" || !lines.length ? [] : receiptAllocations(draft, defaults, kind === "personal" && payment === "cash" ? cashRound(totals.total) : totals.total);
   const lineDiscounts = draft.lines.reduce((s, l) => s + (l.kind === "item" ? l.discount : 0), 0);
@@ -357,6 +363,7 @@ export function ReceiptEditor({ opts, initial, c, fig, linkTo = null, returnTo =
       globalDiscount: gd,
       defaultCategoryId,
       payment: kind === "personal" ? payment : null,
+      otherPart: kind === "personal" && cashPartAmount !== null ? { payment: "cash" as const, amount: cashPartAmount } : null,
       payer: kind === "third_party" ? payer.trim() || null : null,
       note: note.trim() || null,
       source,
@@ -450,6 +457,11 @@ export function ReceiptEditor({ opts, initial, c, fig, linkTo = null, returnTo =
             {kind === "personal" ? (
               <Field label={e.payment}>
                 <Select aria-label={e.payment} value={payment} onChange={setPayment} options={opts.payments.map((p) => ({ key: p.value, label: p.label }))} />
+              </Field>
+            ) : null}
+            {kind === "personal" && payment && payment !== "cash" ? (
+              <Field label={e.cashPart} optional={c.optional} help={e.cashPartHelp} error={cashPartInvalid ? e.cashPartError : null}>
+                <TextInput value={cashPart} onChange={setCashPart} inputMode="decimal" aria-label={e.cashPart} />
               </Field>
             ) : null}
             {kind === "third_party" ? (

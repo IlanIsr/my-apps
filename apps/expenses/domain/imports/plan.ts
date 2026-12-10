@@ -278,6 +278,11 @@ function natureEvidence(t: LedgerTx, l: StatementLine, dateDays: number): Candid
  * reconciled yet. Bills: an unreconciled bill of the account, any amount
  * (the difference stays visible).
  */
+/** P-5: a part paid otherwise (wallet, meal card) — a settlement on another account than the purchase's source. */
+const paidOtherwise = (t: LedgerTx, s: LedgerSettlement) => !s.viaCardBillId && !!s.accountId && !!t.accountId && s.accountId !== t.accountId;
+/** What the card itself paid of a purchase: its amount less any part paid otherwise. */
+export const cardPart = (t: LedgerTx): Agorot => t.amount - t.settlements.filter((s) => paidOtherwise(t, s)).reduce((a, s) => a + s.amount, 0);
+
 export function manualMatchAllowed(l: StatementLine, kind: LineKind, t: LedgerTx, settlementId: string | null, source: PlanSource): boolean {
   if (t.funding !== "personal") return false;
   const abs = Math.abs(l.amount);
@@ -291,7 +296,7 @@ export function manualMatchAllowed(l: StatementLine, kind: LineKind, t: LedgerTx
     // an instalment purchase is reconciled instalment by instalment: an earlier statement line on another instalment does not close it
     if (kind === "installment") return t.commitmentType === "installment" && t.settlements.some((s) => s.id === settlementId && !s.reconciled && s.amount === abs);
     if (t.reconciled) return false;
-    return t.amount === abs && (l.amount < 0 ? t.kind === "expense" : t.kind === "refund" || t.kind === "reimbursement");
+    return cardPart(t) === abs && (l.amount < 0 ? t.kind === "expense" : t.kind === "refund" || t.kind === "reimbursement");
   }
   const s = t.settlements.find((x) => x.id === settlementId);
   if (!s || s.reconciled || s.viaCardBillId || s.accountId !== source.accountId || s.amount !== abs) return false;
@@ -307,11 +312,11 @@ function txCandidates(l: StatementLine, kind: LineKind, merchantId: string | nul
   for (const t of input.ledger) {
     if (t.funding !== "personal" || t.kind === "card_settlement") continue;
     if (source.kind === "card") {
-      if (t.cardId !== source.cardId || t.reconciled || t.amount !== abs || t.commitmentType === "installment") continue;
+      if (t.cardId !== source.cardId || t.reconciled || cardPart(t) !== abs || t.commitmentType === "installment") continue;
       if (l.amount < 0 ? t.kind !== "expense" : t.kind !== "refund" && t.kind !== "reimbursement") continue;
       const d = days(t.date, l.date);
       if (d > 3) continue;
-      const s = t.settlements.find((x) => !x.reconciled) ?? null;
+      const s = t.settlements.find((x) => !x.reconciled && !paidOtherwise(t, x)) ?? null;
       const m = merchantEv(t);
       out.push({ transactionId: t.id, settlementId: s?.id ?? null, revision: t.revision, score: score(d, m), strong: m === "alias", evidence: { amount: "equal", dateDays: d, merchant: m } });
     } else {

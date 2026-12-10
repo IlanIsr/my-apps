@@ -216,6 +216,8 @@ export interface FinanceTexts {
     open: string;
   };
   dialogs: {
+    /** D-046: completing the split of a payment recorded without it. */
+    allocation: { open: string; title: (day: string) => string; text: string; left: string; exact: string; over: string; save: string; done: string; noMovement: string };
     loanPay: {
       title: (name: string) => string;
       monthly: string;

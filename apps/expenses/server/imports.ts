@@ -416,6 +416,8 @@ const decisionSchema = z.discriminatedUnion("action", [
       linkedToRow: z.int().min(1).nullable().optional(),
       commitmentId: z.uuid().nullable().optional(),
       components: z.object({ principal: z.int().min(0), interest: z.int().min(0), fees: z.int().min(0) }).strict().nullable().optional(),
+      /** A loan repayment recorded as the confirmed payment it is, its split not known yet (D-046). */
+      allocationUnknown: z.boolean().optional(),
       reject: z.array(z.uuid()).max(20).optional(),
     })
     .strict(),
@@ -489,6 +491,8 @@ function draftFor(p: PlannedLine, d: Extract<Decision, { action: "create" }>, so
     case "reimbursement":
       return { ...emptyDraft("reimbursement", p.line.date, "cash"), ...base, accountId: source.accountId, counterparty: p.line.description.slice(0, 120), settlementDate };
     case "transfer": {
+      // on a card statement: cash withdrawn with the card — out through the card's debit, in on the day it was received
+      if (source.kind === "card") return { ...emptyDraft("transfer", p.line.date, "cash"), ...base, categoryId: null, merchantId: null, viaCard: source.cardId!, toAccountId: d.counterAccountId, settlementDate: p.line.chargeDate ?? null };
       const out = p.line.amount < 0;
       return { ...emptyDraft("transfer", p.line.date, "cash"), ...base, categoryId: null, merchantId: null, accountId: out ? source.accountId : d.counterAccountId, toAccountId: out ? d.counterAccountId : source.accountId };
     }
@@ -497,6 +501,7 @@ function draftFor(p: PlannedLine, d: Extract<Decision, { action: "create" }>, so
       const own = { ...base, categoryId: null, merchantId: null, accountId: source.accountId, commitmentId: d.commitmentId ?? null };
       if (p.line.amount >= 0) return { ...emptyDraft("loan_in", p.line.date, "cash"), ...own };
       const c = d.components;
+      if (d.allocationUnknown && !c) return { ...emptyDraft("loan_pay", p.line.date, "cash"), ...own, allocationUnknown: true };
       if (!c) throw new ImportRejected(p.line.row, ["components"]);
       return { ...emptyDraft("loan_pay", p.line.date, "cash"), ...own, components: { principal: toShekelsString(c.principal), interest: toShekelsString(c.interest), fees: toShekelsString(c.fees) } };
     }
@@ -556,16 +561,11 @@ export async function applyImport(db: FinDb, ctx: Ctx, id: string, raw: ApplyInp
     for (const p of ordered) {
       const d = p.status === "already" ? null : decisions.get(p.line.row)!;
       // a pending « later » line of the same identity is replaced by this one (kept as history, never applied twice)
-      let attachedLoan: string | null = null;
       if (p.deferredBefore) {
-        const replaced = await tx
+        await tx
           .update(statementLines)
           .set({ state: "superseded" })
-          .where(and(eq(statementLines.ownerId, ictx.ownerId), eq(statementLines.sourceKey, source.key), eq(statementLines.fingerprint, p.fingerprint), eq(statementLines.occurrence, p.occurrence), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later")))
-          .returning({ commitmentId: statementLines.commitmentId });
-        // D-044: a debit attached to a loan keeps that loan — left « later » again, or completed as its repayment
-        attachedLoan = replaced.find((x) => x.commitmentId)?.commitmentId ?? null;
-        if (attachedLoan && d && d.action !== "later" && !(d.action === "create" && d.kind === "loan" && d.commitmentId === attachedLoan)) throw new ServiceError("forbidden-state", "attached-to-loan");
+          .where(and(eq(statementLines.ownerId, ictx.ownerId), eq(statementLines.sourceKey, source.key), eq(statementLines.fingerprint, p.fingerprint), eq(statementLines.occurrence, p.occurrence), eq(statementLines.state, "applied"), eq(statementLines.outcome, "later")));
       }
       // a possible duplicate the user says is another transaction: the next free rank of its identity
       let occurrence = p.occurrence;
@@ -608,7 +608,6 @@ export async function applyImport(db: FinDb, ctx: Ctx, id: string, raw: ApplyInp
           transactionId: outcome.transactionId,
           settlementId: outcome.settlementId,
           decidedAt: new Date(),
-          commitmentId: attachedLoan,
         })
         .returning({ id: statementLines.id });
       lineIds.set(p.line.row, line!.id);
@@ -669,7 +668,8 @@ export async function manualCandidates(db: Executor, ctx: Ctx, id: string, row: 
   const { ledger } = await snapshot(db, ctx, source, [p.line], today, 400);
   const out: { transactionId: string; settlementId: string | null; date: string; amount: number; kind: string; days: number }[] = [];
   for (const t of ledger) {
-    const options = source.kind === "card" && p.kind !== "installment" && p.kind !== "card_bill" ? [t.settlements.find((s) => !s.reconciled)?.id ?? null] : t.settlements.map((s) => s.id);
+    // a card line pays the card's part only — never a part paid otherwise (P-5: a settlement on the wallet or the meal card)
+    const options = source.kind === "card" && p.kind !== "installment" && p.kind !== "card_bill" ? [t.settlements.find((s) => !s.reconciled && (!t.accountId || s.viaCardBillId || s.accountId === t.accountId))?.id ?? null] : t.settlements.map((s) => s.id);
     for (const sid of options) {
       if (!manualMatchAllowed(p.line, p.kind, t, sid, source)) continue;
       const s = t.settlements.find((x) => x.id === sid);
@@ -807,11 +807,14 @@ async function applyLine(
       if (p.kind === "installment" || p.kind === "card_bill") throw new ImportRejected(row, ["kind"]);
       if (!creatableKinds(p.line, source.kind).includes(d.kind)) throw new ImportRejected(row, ["kind"]);
       if (d.kind === "loan") {
-        // one of the owner's loans; a repayment whose split is not known is not created — the line stays pending
+        // one of the owner's loans; a repayment is its split (principal + interest + fees = the debit) or, said
+        // explicitly, the confirmed payment whose split is not known yet (D-046) — never something in between
         const [loan] = d.commitmentId ? await tx.select({ type: commitments.type }).from(commitments).where(and(eq(commitments.ownerId, ctx.ownerId), eq(commitments.id, d.commitmentId))) : [];
         if (!loan || loan.type !== "loan") throw new ImportRejected(row, ["commitment"]);
-        if (p.line.amount < 0 && (!d.components || d.components.principal + d.components.interest + d.components.fees !== Math.abs(p.line.amount))) throw new ImportRejected(row, ["components"]);
-      } else if (d.commitmentId || d.components) throw new ImportRejected(row, ["kind"]);
+        const unknown = d.allocationUnknown === true;
+        if (unknown && (p.line.amount >= 0 || d.components)) throw new ImportRejected(row, ["components"]);
+        if (p.line.amount < 0 && !unknown && (!d.components || d.components.principal + d.components.interest + d.components.fees !== Math.abs(p.line.amount))) throw new ImportRejected(row, ["components"]);
+      } else if (d.commitmentId || d.components || d.allocationUnknown) throw new ImportRejected(row, ["kind"]);
       if (NEEDS_CATEGORY.has(d.kind) && !d.categoryId) throw new ImportRejected(row, ["category"]);
       if (d.kind === "transfer") {
         if (!d.counterAccountId || d.counterAccountId === source.accountId) throw new ImportRejected(row, ["counter-account"]);
@@ -895,7 +898,7 @@ async function linkCardBills(
       .innerJoin(transactions, and(eq(transactions.ownerId, transactionSettlements.ownerId), eq(transactions.id, transactionSettlements.transactionId)))
       .where(and(eq(transactionSettlements.ownerId, ctx.ownerId), eq(transactionSettlements.viaCardBillId, billId)));
     // purchases (and other debits of the card) add, refunds and credits subtract — as the accounting engine reads a bill
-    return rows.reduce((acc, r) => acc + (r.kind === "expense" || r.kind === "repayment" || r.kind === "lending" ? r.amount : -r.amount), 0);
+    return rows.reduce((acc, r) => acc + (r.kind === "expense" || r.kind === "repayment" || r.kind === "lending" || r.kind === "transfer" ? r.amount : -r.amount), 0);
   };
   const netOf = (group: { line: typeof statementLines.$inferSelect; settlement: typeof transactionSettlements.$inferSelect }[]) => group.reduce((acc, g) => acc + (g.line.amount < 0 ? g.settlement.amount : -g.settlement.amount), 0);
   const ordered = [...groups.entries()].sort(([a], [b2]) => a.localeCompare(b2));
@@ -1180,13 +1183,9 @@ export async function pendingLineView(db: Executor, ctx: Ctx, lineId: string, to
   const originals = p.originals.filter((o): o is typeof o & { transactionId: string } => !!o.transactionId);
   // an indicative interest for a repayment: the outstanding and the rate known the day before — shown as an estimate, never recorded
   const estimates = loans.length && l.amount < 0 ? new Map((await listCommitments(db, ctx, addDays(l.date, -1))).commitments.map((c) => [c.id, c.nextInterestEstimate])) : new Map<string, number | null>();
-  const [attachedTo] = l.commitmentId ? await db.select({ id: commitments.id, name: commitments.name }).from(commitments).where(and(eq(commitments.ownerId, ctx.ownerId), eq(commitments.id, l.commitmentId))) : [];
   return {
     token,
-    /** D-044: the loan this debit was attached to before its split was known (the split is completed here). */
-    assigned: attachedTo ? { commitmentId: attachedTo.id, name: attachedTo.name } : null,
-    /** A bank debit may be attached to a loan without its split. */
-    assignable: source.kind === "bank" && l.amount < 0 && p.kind !== "card_bill",
+
     kinds: kinds.filter((k) => k !== "refund" || originals.length > 0),
     loans: loans.map((x) => ({ ...x, interestEstimate: estimates.get(x.id) ?? null })),
     accounts: others,
@@ -1231,11 +1230,6 @@ export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, ra
     const { source, plan, token } = await planOf(tx, rctx, b, today, l.rowIndex);
     if (token !== parsed.data.token) throw new ServiceError("stale", "plan");
     const p = plan.lines.find((x) => x.line.row === l.rowIndex)!;
-    // D-044: a debit attached to a loan is completed as a repayment of that loan — or detached first
-    if (l.commitmentId) {
-      if (d.action !== "create" || d.kind !== "loan") throw new ServiceError("forbidden-state", "attached-to-loan");
-      if (d.commitmentId !== l.commitmentId) throw new ServiceError("invalid", "commitment");
-    }
     // the pending line becomes history; its resolution takes its place in the same import
     await tx.update(statementLines).set({ state: "superseded" }).where(eq(statementLines.id, l.id));
     const effects: Effect[] = [];
@@ -1267,7 +1261,6 @@ export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, ra
         transactionId: outcome.transactionId,
         settlementId: outcome.settlementId,
         decidedAt: new Date(),
-        commitmentId: l.commitmentId,
       })
       .returning({ id: statementLines.id });
     if ("reject" in d && d.reject?.length) {
@@ -1289,38 +1282,6 @@ export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, ra
     }
     await audit(tx, rctx, { entity: "statement_line", entityId: line!.id, action: "resolve", before: { outcome: "later" }, after: { outcome: outcome.outcome, transactionId: outcome.transactionId }, months: [...months] });
     return { lineId: line!.id, outcome: outcome.outcome, transactionId: outcome.transactionId };
-  });
-}
-
-/**
- * D-044 — says which loan a pending bank debit pays, before its split is known (null detaches it). The line stays
- * the confirmed movement and stays pending: no operation is created, nothing is an expense, nothing leaves the
- * outstanding. One line, one loan; attaching it again to the same loan changes nothing.
- */
-export async function assignPendingLineToLoan(db: FinDb, ctx: Ctx, lineId: string, commitmentId: string | null) {
-  if (commitmentId !== null && !z.uuid().safeParse(commitmentId).success) throw new ServiceError("invalid", "commitment");
-  const rctx: Ctx = { ...ctx, origin: "reconciliation" };
-  return inTransaction(db, async (tx) => {
-    await lockImports(tx, rctx);
-    const l = await pendingLine(tx, rctx, lineId, true);
-    if (l.commitmentId === commitmentId) return { lineId: l.id, commitmentId };
-    if (commitmentId !== null) {
-      if (!l.sourceKey.startsWith("acc:") || l.amount >= 0 || l.kind === "card_bill") throw new ServiceError("invalid", "not-a-bank-debit");
-      const [loan] = await tx.select().from(commitments).where(and(eq(commitments.ownerId, rctx.ownerId), eq(commitments.id, commitmentId)));
-      if (!loan) throw new ServiceError("invalid-reference", "commitment");
-      if (loan.type !== "loan" || loan.archivedAt || loan.closed) throw new ServiceError("invalid", "commitment");
-      if (loan.accountId && `acc:${loan.accountId}` !== l.sourceKey) throw new ServiceError("invalid", "commitment-account");
-    }
-    await tx.update(statementLines).set({ commitmentId }).where(and(eq(statementLines.ownerId, rctx.ownerId), eq(statementLines.id, l.id)));
-    await audit(tx, rctx, {
-      entity: "statement_line",
-      entityId: l.id,
-      action: commitmentId ? "assign-loan" : "unassign-loan",
-      before: { commitmentId: l.commitmentId },
-      after: { commitmentId, date: l.date, amount: l.amount },
-      months: [monthOf(l.date)],
-    });
-    return { lineId: l.id, commitmentId };
   });
 }
 

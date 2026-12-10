@@ -29,6 +29,8 @@ export type Decision =
       /** `loan`: the loan the movement belongs to; a debit is a repayment and needs its confirmed split (REAL-036). */
       commitmentId?: string | null;
       components?: { principal: Agorot; interest: Agorot; fees: Agorot } | null;
+      /** A loan repayment recorded as the confirmed payment it is, its split not known yet (D-046). */
+      allocationUnknown?: boolean;
       reject?: string[];
     }
   | { action: "occurrence"; ruleId: string; dueDate: string; components: { principal: Agorot; interest: Agorot; fees: Agorot } | null; reject?: string[] }
@@ -41,7 +43,8 @@ export type Decision =
 
 /** Kinds a new transaction can be created as, by the line's direction and source. */
 export function creatableKinds(line: Pick<StatementLine, "amount">, source: "bank" | "card"): LineKind[] {
-  if (source === "card") return line.amount < 0 ? ["purchase"] : ["refund"];
+  // a card debit is a purchase or — cash withdrawn with the card (D-047) — a transfer to the wallet
+  if (source === "card") return line.amount < 0 ? ["purchase", "transfer"] : ["refund"];
   // `loan`: a debit is a repayment of one of the user's loans, a credit its proceeds
   return line.amount < 0 ? ["expense", "fee", "transfer", "loan"] : ["income", "refund", "reimbursement", "transfer", "loan"];
 }

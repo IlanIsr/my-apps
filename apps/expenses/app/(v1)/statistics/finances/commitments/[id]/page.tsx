@@ -10,7 +10,7 @@ import { getCommitment } from "@/server/commitments";
 import { Alert, Badge } from "../../../../_ui/feedback";
 import { Amount } from "../../../../_ui/privacy";
 import { Section } from "../../../../_ui/Section";
-import { ArchiveButton, DebtEditButton, DebtPayButton, LoanFormButton, LoanPayButton, MarkDebitedButton, OutstandingButton, PrimeButton, TermsButton } from "../../_components/dialogs";
+import { AllocationButton, ArchiveButton, DebtEditButton, DebtPayButton, LoanFormButton, LoanPayButton, MarkDebitedButton, OutstandingButton, PrimeButton, TermsButton } from "../../_components/dialogs";
 import { Kpi, PageHead } from "../../_components/head";
 import { financeContext } from "../../_components/load";
 
@@ -100,14 +100,12 @@ export default async function CommitmentPage({ params }: { params: Promise<{ id:
                     </thead>
                     <tbody>
                       {c.unallocated.map((u) => (
-                        <tr key={u.lineId}>
+                        <tr key={u.transactionId} data-testid="loan-unallocated-row">
                           <td>{day(u.date, true)}</td>
                           <td className="ex-num"><Amount value={u.amount} t={fig} /></td>
                           <td className="ex-subtle">{L.unallocatedSplit}</td>
                           <td>
-                            <Link className="ex-btn ex-btn--link ex-btn--sm" href={`/transactions/imports/lines/${u.lineId}`}>
-                              {L.unallocatedComplete}
-                            </Link>
+                            <AllocationButton payment={u} day={day(u.date, true)} x={x} />
                           </td>
                         </tr>
                       ))}

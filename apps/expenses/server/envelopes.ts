@@ -20,6 +20,7 @@ import { allocatedSavings } from "@/domain/savings";
 
 import { effectiveFrom } from "./accounts";
 import { type Ctx, type Executor, type FinDb, type FinTx, ServiceError, audit, inTransaction } from "./core";
+import { getPreferences } from "./preferences";
 
 function parse<T>(schema: z.ZodType<T>, raw: unknown): T {
   const r = schema.safeParse(raw);
@@ -147,10 +148,17 @@ export async function setEnvelopeArchived(db: FinDb, ctx: Ctx, id: string, archi
 /** Paid by card or bank transfer from a cash envelope: the cash goes back to the account (cash and Cibus do not). */
 export const RETURN_METHODS = ["card", "bank"] as const;
 
+/**
+ * P-5: what a purchase puts back on the account — its amount less the part paid otherwise (with the wallet or the meal
+ * card: a settlement on another account than its source, never one paid through a card bill).
+ */
+// (columns of the outer row named in full: inside the sub-select an unqualified name would be the settlement's own)
+const returnable = sql<number>`("fin"."transactions"."amount" - coalesce((SELECT sum(s.amount) FROM fin.transaction_settlements s WHERE s.owner_id = "fin"."transactions"."owner_id" AND s.transaction_id = "fin"."transactions"."id" AND s.via_card_bill_id IS NULL AND s.account_id IS NOT NULL AND s.account_id IS DISTINCT FROM "fin"."transactions"."account_id"), 0))::bigint`;
+
 /** Per envelope, for months in [from, to]: spent (purchases − their refunds) and cash still to return. */
 async function envelopeActivity(db: Executor, ctx: Ctx, from: IsoMonth, to: IsoMonth) {
   const rows = await db
-    .select({ envelopeId: transactions.envelopeId, kind: transactions.kind, date: transactions.date, amount: transactions.amount, method: transactions.method, returnedOn: transactions.returnedOn })
+    .select({ envelopeId: transactions.envelopeId, kind: transactions.kind, date: transactions.date, amount: transactions.amount, returnable, method: transactions.method, returnedOn: transactions.returnedOn })
     .from(transactions)
     .where(and(eq(transactions.ownerId, ctx.ownerId), isNotNull(transactions.envelopeId), gte(transactions.date, monthStart(from)), lte(transactions.date, monthEnd(to))));
   const spent = new Map<string, number>();
@@ -159,7 +167,7 @@ async function envelopeActivity(db: Executor, ctx: Ctx, from: IsoMonth, to: IsoM
     const key = `${monthOf(r.date)}|${r.envelopeId}`;
     const sign = r.kind === "refund" ? -1 : 1;
     spent.set(key, (spent.get(key) ?? 0) + sign * r.amount);
-    if (r.kind === "expense" && (RETURN_METHODS as readonly string[]).includes(r.method ?? "") && !r.returnedOn) toReturn.set(key, (toReturn.get(key) ?? 0) + r.amount);
+    if (r.kind === "expense" && (RETURN_METHODS as readonly string[]).includes(r.method ?? "") && !r.returnedOn) toReturn.set(key, (toReturn.get(key) ?? 0) + Number(r.returnable));
   }
   return { spent: (m: IsoMonth, id: string) => spent.get(`${m}|${id}`) ?? 0, toReturn: (m: IsoMonth, id: string) => toReturn.get(`${m}|${id}`) ?? 0 };
 }
@@ -194,7 +202,7 @@ export async function recentReturns(db: Executor, ctx: Ctx, today: IsoDate, days
 /** Every purchase whose cash is still to go back to the account (legacy « À remettre sur le compte »), oldest first. */
 export async function pendingReturns(db: Executor, ctx: Ctx) {
   return db
-    .select({ id: transactions.id, date: transactions.date, amount: transactions.amount, method: transactions.method, envelopeId: transactions.envelopeId, envelope: envelopes.name, merchant: merchants.name, revision: transactions.revision })
+    .select({ id: transactions.id, date: transactions.date, amount: sql<number>`${returnable}`.mapWith(Number), method: transactions.method, envelopeId: transactions.envelopeId, envelope: envelopes.name, merchant: merchants.name, revision: transactions.revision })
     .from(transactions)
     .innerJoin(envelopes, and(eq(envelopes.ownerId, transactions.ownerId), eq(envelopes.id, transactions.envelopeId)))
     .leftJoin(merchants, and(eq(merchants.ownerId, transactions.ownerId), eq(merchants.id, transactions.merchantId)))
@@ -291,8 +299,11 @@ async function closingInput(db: Executor, ctx: Ctx, month: IsoMonth, resolutions
 
 /** A month's envelopes: allocation, carried in, spent, available, cash to return, the closing it would make, and its stored closing. */
 export async function envelopeMonthView(db: Executor, ctx: Ctx, month: IsoMonth, today: IsoDate, resolutions: Record<string, Resolution> = {}) {
-  const closings = await effectiveClosings(db, ctx);
+  const [closings, prefs] = await Promise.all([effectiveClosings(db, ctx), getPreferences(db, ctx)]);
   const { input, previousClosed, all, activity } = await closingInput(db, ctx, month, resolutions, closings);
+  // D-048: active tracking starts with nothing carried in — no closing exists before it, no opening balance is invented
+  const activeFrom = prefs.tracking.activeFrom;
+  const trackingStart = activeFrom !== null && month === activeFrom;
   const preview = closeEnvelopes(input);
   const stored = closings.filter((c) => c.month === month);
   const prevMonth = shiftMonth(month, -1);
@@ -305,7 +316,7 @@ export async function envelopeMonthView(db: Executor, ctx: Ctx, month: IsoMonth,
   const deducts = preview.rows.some((r) => r.deficit === "deduct_from_savings" && r.overspent > 0);
   const firstMonth = all.flatMap((e) => e.versions.map((v) => v.effectiveMonth)).sort()[0] ?? month;
   const unclosedBefore: IsoMonth[] = [];
-  for (let x = firstMonth; x < month; x = shiftMonth(x, 1)) {
+  for (let x = activeFrom !== null && activeFrom > firstMonth ? activeFrom : firstMonth; x < month; x = shiftMonth(x, 1)) {
     const applies = all.some((e) => versionAt(e.versions, x) && planActiveIn(e.envelope.archivedAt, x));
     if (applies && !closings.some((c) => c.month === x)) unclosedBefore.push(x);
   }
@@ -313,7 +324,9 @@ export async function envelopeMonthView(db: Executor, ctx: Ctx, month: IsoMonth,
   return {
     month,
     closable: month < monthOf(today),
-    previousClosed,
+    previousClosed: previousClosed || trackingStart,
+    /** The first month of active tracking: nothing carried in, by definition (D-048). */
+    trackingStart,
     savingsAvailable: input.savingsAvailable,
     envelopes: input.envelopes.map((e) => {
       const meta = all.find((x) => x.envelope.id === e.id)!;
@@ -331,7 +344,7 @@ export async function envelopeMonthView(db: Executor, ctx: Ctx, month: IsoMonth,
         deficit: e.version.deficit,
         toReturn: activity.toReturn(month, e.id),
         // the previous month's closing decides the carry: until then it is pending (applied as 0, never guessed)
-        carryPending: !closings.some((c) => c.month === prevMonth && c.envelopeId === e.id) && carries(meta.versions),
+        carryPending: !trackingStart && !closings.some((c) => c.month === prevMonth && c.envelopeId === e.id) && carries(meta.versions),
         preview: preview.rows.find((r) => r.envelopeId === e.id)!,
         closed: stored.find((c) => c.envelopeId === e.id) ? toRow(stored.find((c) => c.envelopeId === e.id)!) : null,
       };

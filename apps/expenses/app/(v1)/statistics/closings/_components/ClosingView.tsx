@@ -18,6 +18,7 @@ import { type Step, type StepKey, type StepState, closedAs, statementScope } fro
 import type { ClosingSnapshot, Named } from "@/domain/closing-snapshot";
 import { formatDay, formatMonth, formatPercent } from "@/domain/format";
 import type { closingView } from "@/server/closing";
+import type { MonthReviewView } from "@/server/month-review";
 
 import { useClosingTexts } from "../../../_ui/closing-texts";
 import { Button, Field, Select, TextInput } from "../../../_ui/controls";
@@ -41,6 +42,7 @@ import { ScrollRow } from "@repo/ui/scroll-row";
 import { PageHeader } from "../../../_ui/PageHeader";
 import { useShellTexts } from "../../../_ui/Shell";
 import { StateBadge } from "./ClosingsList";
+import { HistoryReview } from "./HistoryReview";
 import { useDueJobs, useJobs } from "./jobs";
 import type { ClosingTexts } from "./texts";
 
@@ -105,7 +107,21 @@ export function SummaryTable({ s, fig, names }: { s: ClosingSnapshot; fig: Figur
   );
 }
 
-export function ClosingView({ v, c, names, recipient, pendingJobs = 0 }: { v: ClosingViewData; c: CommonTexts; names: Record<string, string>; recipient: { address: string; verified: boolean } | null; pendingJobs?: number }) {
+export function ClosingView({
+  v,
+  c,
+  names,
+  recipient,
+  pendingJobs = 0,
+  review = null,
+}: {
+  v: ClosingViewData;
+  c: CommonTexts;
+  names: Record<string, string>;
+  recipient: { address: string; verified: boolean } | null;
+  pendingJobs?: number;
+  review?: MonthReviewView | null;
+}) {
   const t = useClosingTexts();
   const { locale } = usePrivacy();
   const jobs = useJobs();
@@ -134,6 +150,14 @@ export function ClosingView({ v, c, names, recipient, pendingJobs = 0 }: { v: Cl
     />
   );
 
+  if (review) {
+    return (
+      <div className="ex-stack">
+        {head}
+        <HistoryReview r={review} c={c} today={v.today} />
+      </div>
+    );
+  }
   if (!v.facts.closable.ok) {
     return (
       <div className="ex-stack">

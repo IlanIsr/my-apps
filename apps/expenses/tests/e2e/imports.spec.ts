@@ -187,6 +187,60 @@ test.describe("pending lines (Phase 11, FW-09)", () => {
   });
 });
 
+test.describe("cash withdrawn with a card (D-047)", () => {
+  test.skip(({ isMobile }) => !!isMobile, "desktop journey");
+
+  test("a withdrawal left « later » becomes a transfer to the wallet — no expense, the card's debit carries it", async ({ page }) => {
+    // its own card and wallet: nothing shared with the journeys above
+    let [card] = await sql`select c.id, c.account_id from fin.cards c where c.owner_id = ${owner()} and c.name = 'P12 Visa'`;
+    if (!card) {
+      const [bank] = await sql`insert into fin.accounts (owner_id, name, type) values (${owner()}, 'P12 Banque', 'bank') returning id`;
+      card = (await sql`insert into fin.cards (owner_id, account_id, name, last4) values (${owner()}, ${bank!.id}, 'P12 Visa', '1212') returning id, account_id`)[0];
+      await sql`insert into fin.card_config_versions (owner_id, card_id, effective_month, debit_type, debit_day) values (${owner()}, ${card!.id}, '2020-01', 'deferred', 10)`;
+    }
+    let [wallet] = await sql`select id from fin.accounts where owner_id = ${owner()} and name = 'P12 Portefeuille'`;
+    if (!wallet) wallet = (await sql`insert into fin.accounts (owner_id, name, type) values (${owner()}, 'P12 Portefeuille', 'cash') returning id`)[0];
+    const csv = "תאריך עסקה,שם בית העסק,קטגוריה,סכום חיוב,תאריך חיוב\n02/11/2026,P12 GUICHET AUTOMATIQUE,משיכת מזומן,300.00,04/11/2026\n";
+    await page.goto("/transactions/imports/new");
+    await page.waitForLoadState("networkidle");
+    await pick(page, page, "Compte ou carte du relevé", /P12 Visa/);
+    await expect(async () => {
+      await page.locator('input[type="file"]').setInputFiles({ name: "p12-visa.csv", mimeType: "text/csv", buffer: Buffer.from(csv, "utf8") });
+      await expect(page.getByRole("button", { name: "Lire le fichier" })).toBeEnabled({ timeout: 2000 });
+    }).toPass({ timeout: 20000 });
+    await page.getByRole("button", { name: "Lire le fichier" }).click();
+    for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "Continuer" }).click();
+    await expect(page.getByText("7. Classement")).toBeVisible();
+    for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Continuer" }).click();
+    const line = page.getByTestId("import-line").filter({ hasText: "P12 GUICHET AUTOMATIQUE" });
+    await line.getByRole("button", { name: /P12 GUICHET AUTOMATIQUE/ }).click();
+    await line.getByTestId("decide-later").click();
+    await page.getByRole("button", { name: "Continuer" }).click();
+    await page.getByRole("button", { name: "Continuer" }).click();
+    await page.getByText("J’ai vérifié les lignes et leur impact ; appliquer cet import.").click();
+    await page.getByRole("button", { name: "Appliquer l’import" }).click();
+    await expect(page.getByTestId("detail-line").first()).toBeVisible();
+    // the pending line: a cash withdrawal, to the wallet
+    await page.goto("/transactions/imports");
+    await page.getByTestId("pending-line-row").filter({ hasText: "P12 GUICHET AUTOMATIQUE" }).click();
+    await expect(page.getByTestId("pending-line")).toContainText("P12 GUICHET AUTOMATIQUE");
+    await page.waitForLoadState("networkidle");
+    await pick(page, page, "Nature", /Retrait d’espèces/);
+    await expect(page.getByTestId("withdrawal-help")).toContainText("n’est pas une dépense");
+    await pick(page, page, "Vers le compte", /P12 Portefeuille/);
+    await page.getByRole("button", { name: "Créer et rapprocher" }).click();
+    await expect(page).toHaveURL(/\/transactions\/imports(#pending)?$/, { timeout: 30_000 });
+    const [t] = await sql`select kind, amount, card_id, counter_account_id, method from fin.transactions where owner_id = ${owner()} and card_id = ${card!.id} and kind <> 'card_settlement'`;
+    expect([t!.kind, num(t!.amount), t!.counter_account_id, t!.method]).toEqual(["transfer", 30000, wallet!.id, "card"]);
+    // the wallet received the cash on the withdrawal's day; the account waits for the card's debit
+    const legs = await sql`select s.account_id, s.status, s.date::text as date from fin.transaction_settlements s join fin.transactions t on t.id = s.transaction_id where t.owner_id = ${owner()} and t.card_id = ${card!.id} and t.kind = 'transfer' order by s.status`;
+    expect(legs.map((l) => [l.account_id === wallet!.id ? "wallet" : "card", l.status])).toEqual([
+      ["wallet", "confirmed"],
+      ["card", "expected"],
+    ]);
+  });
+});
+
 test.describe("statement requirements", () => {
   test.skip(({ isMobile }) => !!isMobile, "desktop journey");
 

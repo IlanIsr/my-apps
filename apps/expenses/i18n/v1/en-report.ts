@@ -180,6 +180,7 @@ export const enReport = {
     "missing-balance": "Accounts without a month-end balance",
     "balance-estimated": "Estimated month-end balances, not complete",
     "loan-unconfirmed": "Loan outstanding not confirmed",
+    "repayment-unallocated": "Loan payments made, split unknown (principal and interest unknown)",
     "debt-stale": "Debts or receivables not confirmed recently",
     "review-warnings": "Review warnings of the month",
   },

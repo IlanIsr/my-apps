@@ -82,11 +82,6 @@ export async function resolvePendingLineAction(lineId: string, input: { token: s
   );
 }
 
-/** D-044: attaches a pending bank debit to its loan before its split is known (null detaches it). */
-export async function assignPendingLineLoanAction(lineId: string, commitmentId: string | null) {
-  return runAction(async ({ db, ctx }) => imports.assignPendingLineToLoan(db, ctx, lineId, commitmentId), { revalidate: "/" });
-}
-
 export type ApplyOutcome = { kind: "applied"; batchId: string } | { kind: "stale" } | { kind: "rejected"; row: number; fields: string[] };
 
 export async function applyImportAction(id: string, input: imports.ApplyInput) {

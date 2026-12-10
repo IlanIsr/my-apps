@@ -36,6 +36,12 @@ export function StateBadge({ kind, as }: { kind: ClosingKind | "not-closable"; a
   );
 }
 
+/** D-048: a month before active tracking — reviewed or not (whether a review is still current shows on its page). */
+function HistoryBadge({ reviewed }: { reviewed: boolean }) {
+  const t = useClosingTexts().historyReview;
+  return <Badge tone={reviewed ? "success" : "outline"}>{t.state[reviewed ? "reviewed" : "not-reviewed"]}</Badge>;
+}
+
 export function ClosingsList({ months, today, pendingJobs = 0 }: { months: ClosingListItem[]; today: string; pendingJobs?: number }) {
   const t = useClosingTexts();
   // (no cron on preview deployments: due reports, emails and the closing check run when this screen opens)
@@ -70,7 +76,7 @@ export function ClosingsList({ months, today, pendingJobs = 0 }: { months: Closi
               {months.map((m) => (
                 <tr key={m.month} className="cm-tr" data-month={m.month}>
                   <td>
-                    {m.kind === "not-closable" && m.reason !== "not-over" ? (
+                    {m.kind === "not-closable" && m.reason !== "not-over" && m.reason !== "historical" ? (
                       <b>{formatMonth(m.month, locale)}</b>
                     ) : (
                       <Link href={`/statistics/closings/${m.month}`}>
@@ -79,7 +85,7 @@ export function ClosingsList({ months, today, pendingJobs = 0 }: { months: Closi
                     )}
                   </td>
                   <td>
-                    <StateBadge kind={m.kind} as={m.closedAs} />
+                    {m.reason === "historical" ? <HistoryBadge reviewed={!!m.review} /> : <StateBadge kind={m.kind} as={m.closedAs} />}
                   </td>
                   <td className="ex-subtle" style={{ fontSize: 13 }}>
                     {m.closedAt ? t.list.closedOn(day(m.closedAt)) : m.reason ? t.notClosable[m.reason] : t.list.open}

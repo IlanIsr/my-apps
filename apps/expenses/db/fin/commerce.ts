@@ -139,6 +139,12 @@ export const receipts = fin.table(
     defaultCategoryId: uuid("default_category_id"),
     /** How it was paid, as the quick entry writes it ("cash", "card:<id>", "bank:<id>", "pm:<id>"). */
     payment: text("payment"),
+    /**
+     * P-5: part of a personal receipt paid otherwise — "cash" or "cibus" — and its amount; the rest by `payment`.
+     * Both null when paid by one source.
+     */
+    otherPayment: text("other_payment"),
+    otherAmount: money("other_amount"),
     /** Third-party receipt: who paid. */
     payer: text("payer"),
     note: text("note"),
@@ -165,6 +171,10 @@ export const receipts = fin.table(
     check("receipts_amounts_ck", sql`(${t.declaredTotal} IS NULL OR ${t.declaredTotal} BETWEEN -100000000 AND 100000000) AND ${t.globalDiscount} BETWEEN 0 AND 100000000`),
     check("receipts_note_ck", sql`${t.note} IS NULL OR char_length(${t.note}) <= 500`),
     check("receipts_payer_ck", sql`${t.payer} IS NULL OR char_length(${t.payer}) BETWEEN 1 AND 120`),
+    check(
+      "receipts_other_payment_ck",
+      sql`(${t.otherPayment} IS NULL AND ${t.otherAmount} IS NULL) OR (${t.kind} = 'personal' AND ${t.otherPayment} IN ('cash','cibus') AND ${t.otherAmount} > 0 AND ${t.otherAmount} <= 100000000)`,
+    ),
     index("receipts_owner_date_idx").on(t.ownerId, t.date),
     index("receipts_owner_store_idx").on(t.ownerId, t.storeId),
   ],

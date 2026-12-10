@@ -106,8 +106,9 @@ export function factsOf(op: Operation, attrs: FactAttrs): Fact[] {
       out.push(...split(-op.amount, ps, { ...common, measure: "expense", categoryId: null, reimbursement: true }));
       break;
     case "repayment": {
-      const c = op.components!;
-      const expense = c.interest + c.fees;
+      // a payment whose split is not known yet (D-046) recognises no expense: nothing is derived from an unknown
+      const c = op.components;
+      const expense = c ? c.interest + c.fees : 0;
       if (expense > 0) {
         // the payment's settlements carry principal too: the expense share follows them in proportion
         for (const a of lines(expense)) out.push(...split(a.amount, ps, { ...common, measure: "expense", categoryId: a.categoryId }));

@@ -18,6 +18,7 @@ const categoryNames = {
   beauty: "קוסמטיקה וטיפוח",
   clothing: "ביגוד",
   electronics: "חשמל ומחשבים",
+  appliances: "מוצרי חשמל לבית",
   children: "ילדים",
   education: "חינוך",
   books: "ספרים ועיתונים",

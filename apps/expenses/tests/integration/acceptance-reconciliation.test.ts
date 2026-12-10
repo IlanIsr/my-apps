@@ -1,8 +1,8 @@
 /**
  * Phase 12.7 — REAL-036: a statement line left « later » is resolved through the normal reconciliation, whatever it
  * is — a loan repayment (with its confirmed split), loan proceeds, a transfer between the user's accounts — by the
- * same entry rules as a typed operation; the bank movement is counted once. A repayment whose split is not known
- * stays pending: nothing is fabricated. Invented data, dated outside any real period.
+ * same entry rules as a typed operation; the bank movement is counted once. A repayment is recorded with its split or, said explicitly, without it (D-046):
+ * nothing is fabricated in between. Invented data, dated outside any real period.
  */
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -62,7 +62,6 @@ describe("REAL-036 — a pending bank debit resolved as a loan repayment", () =>
     expect(view.kinds).toEqual(["expense", "fee", "transfer", "loan"]);
     // …each with an indicative interest for the payment: the outstanding and the rate known the day before (never recorded)
     expect(view.loans).toEqual([{ id: s.loan.id, name: "Prêt travaux", accountId: s.bank.id, interestEstimate: 16_125 }]);
-    expect(view).toMatchObject({ assigned: null, assignable: true });
     expect(view.accounts.map((a) => a.id)).toEqual([s.savings.id]);
     // a refund is offered only when a purchase it may refund exists
     expect((await pendingLineView(db, s.ctx, s.line(200_000), today)).kinds).toEqual(["income", "reimbursement", "transfer", "loan"]);

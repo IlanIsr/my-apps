@@ -180,6 +180,7 @@ export const frReport = {
     "missing-balance": "Comptes sans solde de fin de mois",
     "balance-estimated": "Soldes de fin de mois estimés, non complets",
     "loan-unconfirmed": "Capital restant du prêt non confirmé",
+    "repayment-unallocated": "Échéances de prêt payées sans répartition connue (capital et intérêts inconnus)",
     "debt-stale": "Dettes ou créances non confirmées récemment",
     "review-warnings": "Avertissements « À vérifier » du mois",
   },

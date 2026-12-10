@@ -27,7 +27,12 @@ export interface StatsTexts {
     through: (day: string) => string;
   };
   state: {
+    /** P-4: the required statements cover the period — never « final », never « everything is known ». */
     final: string;
+    finalHelp: string;
+    /** A calendar month's own status (only a closing settles its figures; D-048 for history). */
+    month: { closed: string; notClosed: string; historical: string; reviewed: (date: string) => string; historicalHelp: string };
+    waiting: (n: number) => string;
     provisional: string;
     incomplete: string;
     unverified: string;
@@ -377,6 +382,8 @@ export interface StatsTexts {
     limitations: Record<"uniform-daily" | "immediate-settlement" | "irregular-income" | "envelope-allocations", string>;
     oneOffs: (n: number, x: string) => string;
     budgetNet: string;
+    /** P-4: the history estimate's limits — accounts no statement covered in the months used. */
+    historyLimits: (names: string) => string;
     reliability: Record<"reliable" | "reduced" | "unreliable", string>;
     reliabilityHelp: Record<"reliable" | "reduced" | "unreliable", string>;
     rows: {

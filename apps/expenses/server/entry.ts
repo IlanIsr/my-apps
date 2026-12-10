@@ -14,7 +14,8 @@ import { z } from "zod";
 import { accounts, auditLog, cardConfigVersions, cards, categories, commitments, envelopes, merchants, paymentMethods, transactionAllocations, transactions } from "@/db/fin";
 import { versionAt } from "@/domain/config-history";
 import { type IsoDate, isIsoDate, monthOf } from "@/domain/dates";
-import { ENTRY_KINDS, type EntryContext, type EntryDraft, type StoredTransaction, type TransactionDraft, buildEntry } from "@/domain/entry";
+import { ENTRY_KINDS, type EntryContext, type EntryDraft, type StoredTransaction, type TransactionDraft, buildEntry, draftFromTransaction } from "@/domain/entry";
+import { toShekelsString } from "@/domain/money";
 import { PAYMENT_PATTERN } from "@/domain/preferences";
 import { nameKey } from "@/domain/references";
 
@@ -38,6 +39,8 @@ export const entryDraftSchema = z
     payment: z.string().regex(PAYMENT_PATTERN),
     accountId: id.nullable(),
     toAccountId: id.nullable(),
+    viaCard: id.nullable().optional(),
+    otherPart: z.object({ accountId: id, amount: z.string().max(20) }).strict().nullable().optional(),
     settlementDate: date.nullable(),
     liters: z.object({ quantity: str(12), pricePerLiter: str(12) }).strict().nullable(),
     lines: z.array(z.object({ label: str(120), amount: str(20) }).strict()).max(100).nullable(),
@@ -50,6 +53,7 @@ export const entryDraftSchema = z
     commitmentId: id.nullable(),
     counterparty: str(120),
     components: z.object({ principal: str(20), interest: str(20), fees: str(20) }).strict().nullable(),
+    allocationUnknown: z.boolean().optional(),
     installments: z.object({ count: str(4), first: date, fees: str(20) }).strict().nullable(),
     envelopeId: id.nullable().default(null),
   })
@@ -161,7 +165,7 @@ export function storedOf(v: TransactionView): StoredTransaction {
     pricePerLiter: t.pricePerLiter,
     cashRounding: t.cashRounding,
     allocations: v.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount, label: a.label })),
-    settlements: v.settlements.map((s) => ({ date: s.date, amount: s.amount, status: s.status, viaCardBill: !!s.viaCardBillId })),
+    settlements: v.settlements.map((s) => ({ date: s.date, amount: s.amount, status: s.status, viaCardBill: !!s.viaCardBillId, accountId: s.accountId })),
     linkedTo: original?.toId ?? null,
     envelopeId: t.envelopeId,
   };
@@ -299,6 +303,24 @@ export async function updateEntry(db: FinDb, ctx: Ctx, id: string, expectedRevis
       : asInput(transaction);
     return updateTransaction(tx as unknown as FinDb, ctx, id, expectedRevision, input);
   });
+}
+
+export const allocationInput = z.object({ principal: z.int().min(0), interest: z.int().min(0), fees: z.int().min(0) }).strict();
+
+/**
+ * D-046 — completes the split of a confirmed loan payment recorded without it: the same operation, the same
+ * settlement (reconciled or not), no other cash movement. Principal + interest + fees must equal the payment.
+ */
+export async function completeRepaymentAllocation(db: FinDb, ctx: Ctx, id: string, expectedRevision: number, raw: z.input<typeof allocationInput>, today: IsoDate): Promise<TransactionView> {
+  const parsed = allocationInput.safeParse(raw);
+  if (!parsed.success) throw new ServiceError("invalid", "components");
+  const c = parsed.data;
+  const before = await getTransaction(db, ctx, id);
+  if (before.transaction.kind !== "repayment" || before.transaction.principal !== null) throw new ServiceError("forbidden-state", "allocation-known");
+  if (c.principal + c.interest + c.fees !== before.transaction.amount) throw new EntryRejected(["components"]);
+  const draft = draftFromTransaction(storedOf(before), "edit", today);
+  if (!draft) throw new ServiceError("invalid", "transaction");
+  return updateEntry(db, ctx, id, expectedRevision, { draft: { ...draft, allocationUnknown: false, components: { principal: toShekelsString(c.principal), interest: toShekelsString(c.interest), fees: toShekelsString(c.fees) } }, merchantName: null }, today);
 }
 
 /** The latest audit entries of a transaction (the detail panel's history). */

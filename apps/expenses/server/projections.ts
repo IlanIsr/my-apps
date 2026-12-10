@@ -273,7 +273,9 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
           }),
         )
       : null;
-  const variable = { ...base, byMonth, oneOffItems, monthly: byMonth ? (byMonth[shiftMonth(cur, 1)] ?? base.monthly) : base.monthly };
+  const covered = (accountId: string, m: string) => cov.requirements.some((q) => q.key === `acc:${accountId}` && compareDates(q.from, monthEnd(m)) <= 0 && (q.to === null || compareDates(q.to, monthStart(m)) >= 0));
+  const outsideStatements = base.source === "history" ? allBalances.filter((b) => !b.archived && base.months.some((m) => !covered(b.accountId, m))).map((b) => b.name).sort((a, b) => a.localeCompare(b)) : [];
+  const variable = { ...base, byMonth, oneOffItems, outsideStatements, monthly: byMonth ? (byMonth[shiftMonth(cur, 1)] ?? base.monthly) : base.monthly };
 
   // the current month's recognised income and expenses so far (accounting view)
   const allCur = factsOfLedger(histLedger).filter((f) => monthOf(f.purchaseDate) === cur && compareDates(f.purchaseDate, today) <= 0);

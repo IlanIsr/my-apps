@@ -23,10 +23,16 @@
  * - `reimbursement`: expense reimbursement (professional, shared); reduces
  *   net expense only.
  * - `transfer`: between two of the user's accounts; each leg is dated by its
- *   own settlement.
+ *   own settlement. Cash withdrawn with a card (D-047) is a transfer to the
+ *   wallet whose out leg is paid through the card's debit (`viaCardBill`):
+ *   the wallet receives the cash on the withdrawal's day, the bank account
+ *   moves once, on the debit's day, carried by that debit — never an expense.
  * - `borrowing`: loan disbursement or personal debt received (debt up).
  * - `repayment`: loan / personal debt payment, split principal + interest +
- *   fees; only interest and fees are expenses.
+ *   fees; only interest and fees are expenses. A confirmed payment whose
+ *   split is not known yet has no `components` (D-046): it moves the cash —
+ *   once — and nothing else: no expense, no principal repaid. The unknown is
+ *   never read as zero: callers flag such payments (`allocationUnknown`).
  * - `lending`: money lent to someone (receivable up).
  * - `collection`: a receivable being paid back (receivable down).
  * - `card_settlement`: the bank debit paying a deferred card's bill. It moves
@@ -176,8 +182,8 @@ function categorisable(op: Operation): Agorot {
 /** Settlements of one transfer leg (or all settlements for other kinds). */
 function legSettlements(op: Operation, leg?: "out" | "in"): Settlement[] {
   if (op.kind !== "transfer" || !leg) return op.settlements;
-  const account = leg === "out" ? op.accountId : op.counterAccountId;
-  return op.settlements.filter((s) => s.accountId === account);
+  // the out leg: on the source account, or paid through its card's debit (D-047); the in leg: on the other account
+  return op.settlements.filter((s) => (leg === "out" ? s.accountId === op.accountId || !!s.viaCardBill : s.accountId === op.counterAccountId && !s.viaCardBill));
 }
 
 /**
@@ -199,15 +205,17 @@ function checkSchedule(op: Operation, leg?: "out" | "in") {
   }
 }
 
+/** A confirmed loan payment whose principal / interest / fees split is not known yet (D-046). */
+export const allocationUnknown = (op: Pick<Operation, "kind" | "components">): boolean => op.kind === "repayment" && !op.components;
+
 /** Throws `AccountingError` when an operation breaks an accounting rule. */
 export function validateOperation(op: Operation): void {
   positive(op.amount, "amount");
   if (op.funding === "third_party" && op.kind !== "expense") {
     throw new AccountingError("only a purchase can be paid by a third party");
   }
-  if (op.kind === "repayment") {
+  if (op.kind === "repayment" && op.components) {
     const c = op.components;
-    if (!c) throw new AccountingError("a repayment needs principal, interest and fees");
     nonNegative(c.principal, "principal");
     nonNegative(c.interest, "interest");
     nonNegative(c.fees, "fees");
@@ -219,7 +227,7 @@ export function validateOperation(op: Operation): void {
     if (!op.accountId || !op.counterAccountId || op.accountId === op.counterAccountId) {
       throw new AccountingError("a transfer needs two different accounts");
     }
-    const foreign = op.settlements.some((s) => s.accountId !== op.accountId && s.accountId !== op.counterAccountId);
+    const foreign = op.settlements.some((s) => !s.viaCardBill && s.accountId !== op.accountId && s.accountId !== op.counterAccountId);
     if (foreign) throw new AccountingError("a transfer settlement must belong to one of its two accounts");
   }
   if (op.kind === "adjustment" && (!op.accountId || !op.direction)) {
@@ -397,9 +405,10 @@ export function postingsOf(op: Operation, ctx: PostingContext = {}): Posting[] {
       break;
 
     case "repayment": {
-      const c = op.components!;
-      if (c.principal > 0) ps.push(at("debt", -c.principal, commitment));
-      const expense = sumOf([c.interest, c.fees]);
+      // without its split (D-046): the cash below, and nothing recognised from an allocation nobody knows
+      const c = op.components;
+      if (c && c.principal > 0) ps.push(at("debt", -c.principal, commitment));
+      const expense = c ? sumOf([c.interest, c.fees]) : 0;
       if (expense > 0) {
         ps.push(at("gross_expense", expense));
         for (const a of allocationsOrUncategorised(op)) ps.push(at("budget", a.amount, { categoryId: a.categoryId }));
@@ -540,6 +549,7 @@ function billSign(op: Operation): 1 | -1 {
     case "expense":
     case "repayment":
     case "lending":
+    case "transfer": // cash withdrawn with the card (D-047): its out leg is part of the debit
       return 1;
     case "adjustment":
       return op.direction === "in" ? -1 : 1;

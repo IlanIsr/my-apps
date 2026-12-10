@@ -9,7 +9,7 @@ import type { EntryDraft } from "@/domain/entry";
 import { runAction } from "@/lib/v1/action";
 import { correctBalance, declareBalance } from "@/server/balances";
 import * as cm from "@/server/commitments";
-import { createEntry } from "@/server/entry";
+import { completeRepaymentAllocation, createEntry } from "@/server/entry";
 
 export async function declareBalanceAction(accountId: string, date: string, amount: number, note: string) {
   return runAction(async ({ db, ctx, today }) => ({ id: (await declareBalance(db, ctx, { accountId, date, amount, note }, today)).id }));
@@ -56,6 +56,11 @@ export async function recordOutstandingAction(id: string, input: Parameters<type
 
 export async function confirmSettlementAction(settlementId: string) {
   return runAction(async ({ db, ctx, today }) => ({ id: (await cm.confirmSettlement(db, ctx, settlementId, today)).id }));
+}
+
+/** D-046: completes the split of a loan payment recorded without it — the same operation, no other cash movement. */
+export async function completeAllocationAction(transactionId: string, revision: number, parts: { principal: number; interest: number; fees: number }) {
+  return runAction(async ({ db, ctx, today }) => ({ id: (await completeRepaymentAllocation(db, ctx, transactionId, revision, parts, today)).transaction.id }), { revalidate: "/" });
 }
 
 /** A repayment, a payment received, or a new personal debt / receivable: the quick-add service, with its checks. */
