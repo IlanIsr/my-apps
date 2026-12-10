@@ -31,7 +31,8 @@
     "VERCEL_BRANCH_URL",
     "VERCEL_REGION",
     "EXPENSES_UI_HARNESS",
-    "EXPENSES_REAL_DATA"
+    "EXPENSES_REAL_DATA",
+    "EXPENSES_MAINTENANCE"
   ],
   "tasks": {
     "build": {

@@ -21,6 +21,7 @@ import type { Ctx, FinDb } from "./core";
 import { type DeliverDeps, giveUpDelivery, sendDelivery } from "./email";
 import { PdfError, type PdfRenderer } from "./pdf";
 import { failReport, generateReport } from "./reports";
+import { maintenanceMode } from "@/lib/v1/maintenance";
 
 export interface JobDeps extends DeliverDeps {
   renderer: PdfRenderer;
@@ -76,6 +77,8 @@ export interface RunSummary {
   retried: number;
   /** Error codes only (never content). */
   errors: string[];
+  /** P13-2: set when maintenance stopped the run before it reached the database. */
+  maintenance?: true;
 }
 
 /**
@@ -84,6 +87,8 @@ export interface RunSummary {
  * owners for the cron sweep and the CLI.
  */
 export async function runJobs(db: FinDb, deps: JobDeps, opts: { ownerId?: string | null; limit?: number; kinds?: JobKind[]; deadlineMs?: number } = {}): Promise<RunSummary> {
+  // P13-2: during maintenance no job runs — no report generated, no email sent (the routes are refused by the proxy too)
+  if (maintenanceMode() !== "off") return { done: 0, retried: 0, errors: [], maintenance: true };
   const out: RunSummary = { done: 0, retried: 0, errors: [] };
   const deadline = Date.now() + (opts.deadlineMs ?? 240_000);
   for (let i = 0; i < (opts.limit ?? 20) && Date.now() < deadline; i++) {

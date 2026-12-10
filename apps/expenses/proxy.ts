@@ -7,8 +7,22 @@
  */
 
 import { createClerkProxy } from "@repo/auth/proxy";
+import { type NextFetchEvent, type NextRequest, NextResponse } from "next/server";
 
-export default createClerkProxy(["/api/cron/jobs"]);
+import { maintenanceBody, maintenanceGate, maintenanceMode } from "./lib/v1/maintenance";
+
+const clerk = createClerkProxy(["/api/cron/jobs"]);
+
+/** P13-2: the maintenance gate comes first — a refused request never reaches the application. */
+export default function proxy(req: NextRequest, event: NextFetchEvent) {
+  const mode = maintenanceMode();
+  const refused = maintenanceGate(req.method, req.nextUrl.pathname, mode);
+  if (refused) {
+    const { body, type } = maintenanceBody(refused.kind, mode);
+    return new NextResponse(body, { status: 503, headers: { "content-type": type, "retry-after": "300", "cache-control": "no-store" } });
+  }
+  return clerk(req, event);
+}
 
 export const config = {
   matcher: [

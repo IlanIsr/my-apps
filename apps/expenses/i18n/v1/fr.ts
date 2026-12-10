@@ -99,6 +99,7 @@ export const fr = {
       "not-signed-in": "Vous n’êtes plus connecté. Rechargez la page.",
       "db-not-configured": "La base de données n’est pas configurée.",
       unknown: "Une erreur est survenue. Aucune donnée n’a été modifiée.",
+      maintenance: "Maintenance en cours : aucune modification n’est possible pour le moment.",
     },
     figures: { masked: "Montant masqué", unknown: "Inconnu" },
     payments: { cash: "Espèces", cibus: "Cibus" },

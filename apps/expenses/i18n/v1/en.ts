@@ -99,6 +99,7 @@ export const en = {
       "not-signed-in": "You’re no longer signed in. Reload the page.",
       "db-not-configured": "The database isn’t configured.",
       unknown: "Something went wrong. No data was changed.",
+      maintenance: "Maintenance in progress: no change can be made for now.",
     },
     figures: { masked: "Amount hidden", unknown: "Unknown" },
     payments: { cash: "Cash", cibus: "Cibus" },

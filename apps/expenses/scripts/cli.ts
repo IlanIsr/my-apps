@@ -43,6 +43,7 @@ import type { PdfRenderer } from "@/server/pdf";
 import { getPreferences } from "@/server/preferences";
 import { reviewState } from "@/server/quality";
 import { listReports, reportPdf } from "@/server/reports";
+import { maintenanceMode } from "@/lib/v1/maintenance";
 
 export interface CliDeps {
   db: FinDb;
@@ -68,7 +69,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     if (a.startsWith("--")) {
       const key = a.slice(2);
       const next = argv[i + 1];
-      if (next !== undefined && !next.startsWith("--") && !["apply", "json", "confirm-prod", "unmasked", "claude", "amounts"].includes(key)) {
+      if (next !== undefined && !next.startsWith("--") && !["apply", "json", "confirm-prod", "unmasked", "claude", "amounts", "maintenance-override"].includes(key)) {
         flags[key] = next;
         i++;
       } else flags[key] = true;
@@ -110,6 +111,8 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<nu
   const { cmd, flags } = parseArgs(argv);
   const json = flags.json === true;
   const apply = flags.apply === true;
+  // P13-2: during maintenance the CLI writes nothing, except for the cutover itself (explicit override)
+  if (apply && maintenanceMode() !== "off" && flags["maintenance-override"] !== true) throw new CliError("refused: maintenance is on (--maintenance-override only for the cutover)");
   const owner = need(flags, "owner");
   if (!/^[A-Za-z0-9_]{3,100}$/.test(owner)) throw new CliError("invalid --owner");
   // `--claude`: the run is a Claude-assisted correction (spec FW-17) — recorded as such in the history

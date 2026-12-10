@@ -5,7 +5,7 @@
 - **Current state, limits and open items: `docs/v1/NOW.md` — read it first.** History: `docs/v1/PROGRESS.md`; decisions: `docs/v1/DECISIONS.md` (grep the `D-0xx` id, never read whole).
 - The repository is public and this machine holds the real financial data: a commit guard (`scripts/privacy/`, wired by `.githooks/`) refuses real values; fixtures use invented figures and dates.
 - Dev server log: `.next/dev/logs/next-development.log` (written by `next dev` itself) — read it before guessing at a 500.
-- Local `next build` for validation: `npx next build` here (the package `build` script also migrates the database named in `.env`).
+- Migrations never run in a build (P13-1): the package `build` only checks, read-only, that the database journal equals the code's. Schema changes go through `pnpm --filter expenses db:migrate --env <env>` (dry run unless `--apply`; guards in `scripts/db/migrate.mjs`). Maintenance mode: `EXPENSES_MAINTENANCE` (`lib/v1/maintenance.ts`).
 
 ## expenses V1 — CLI (branch `expenses-v1`, not in production yet)
 

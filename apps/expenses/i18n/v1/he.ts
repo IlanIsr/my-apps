@@ -99,6 +99,7 @@ export const he = {
       "not-signed-in": "אינכם מחוברים עוד. טענו את הדף מחדש.",
       "db-not-configured": "מסד הנתונים אינו מוגדר.",
       unknown: "אירעה שגיאה. שום נתון לא שונה.",
+      maintenance: "תחזוקה מתבצעת: לא ניתן לבצע שינויים כרגע.",
     },
     figures: { masked: "סכום מוסתר", unknown: "לא ידוע" },
     payments: { cash: "מזומן", cibus: "סיבוס" },
