@@ -101,9 +101,12 @@ test.describe("desktop", () => {
     await expect(page).toHaveURL(/\/statistics\/expenses/);
   });
 
-  test("outside production a legacy page leads to its V1 equivalent (UI-004)", async ({ page }) => {
+  test("a page of the previous application redirects to its V1 equivalent (UI-004, the UI switch T-008)", async ({ page }) => {
     await page.goto("/stats");
-    await page.getByTestId("v1-banner").getByRole("link").click();
+    await expect(page).toHaveURL(/\/statistics$/);
+    await page.goto("/receipts");
+    await expect(page).toHaveURL(/\/commerce\/stores$/);
+    await page.goto("/");
     await expect(page).toHaveURL(/\/statistics$/);
   });
 });

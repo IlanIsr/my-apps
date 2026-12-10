@@ -8,6 +8,9 @@
  * The environment and its endpoint are named explicitly and checked against the connection; production is
  * refused without `--production` (only with the user's approval of that phase).
  *
+ * `--legacy-frozen` (V1 in production, Phase 13): the previous application's tables in `public` become read-only for
+ * the role — V1 never writes them — except `public.ai_calls`, the receipt-photo guard rail V1 still uses.
+ *
  * `--journal` adds what today's build needs: its migration command re-declares the migration journal
  * (CREATE … IF NOT EXISTS) even when nothing is pending, which Postgres only allows to a role that may
  * create in that schema and in the database.
@@ -51,6 +54,11 @@ run(async () => {
     }
     await sql.query(`GRANT USAGE ON SCHEMA drizzle TO "${role}"`);
     await sql.query(`GRANT SELECT ON ALL TABLES IN SCHEMA drizzle TO "${role}"`);
+    if (process.argv.includes("--legacy-frozen")) {
+      for (const t of (await sql.query(`select tablename t from pg_tables where schemaname = 'public' and tablename <> 'ai_calls'`)).map((r) => r.t)) {
+        await sql.query(`REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON "public"."${t}" FROM "${role}"`);
+      }
+    }
     if (process.argv.includes("--journal")) {
       await sql.query(`GRANT CREATE ON DATABASE "${database}" TO "${role}"`);
       await sql.query(`GRANT CREATE ON SCHEMA drizzle TO "${role}"`);
@@ -85,9 +93,15 @@ run(async () => {
       for (const x of tables) readable += (await db.query(`select 1 from "${x.s}"."${x.t}" limit 1`).then(() => 1, () => 0));
       say(readable === tables.length && tables.length > 0, `reads every application table (${readable} / ${tables.length})`);
       const privileges = (await db.query(`select count(*) filter (where has_table_privilege(current_user, c.oid, 'INSERT') and has_table_privilege(current_user, c.oid, 'UPDATE') and has_table_privilege(current_user, c.oid, 'DELETE'))::int w, count(*)::int n from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname in ('public', 'fin') and c.relkind = 'r'`)).rows[0];
-      say(privileges.w === privileges.n, `may insert, update and delete in every application table (${privileges.w} / ${privileges.n})`);
+      if (process.argv.includes("--legacy-frozen")) {
+        const split = (await db.query(`select count(*) filter (where s.nspname = 'fin' or c.relname = 'ai_calls')::int v1, count(*) filter (where (s.nspname = 'fin' or c.relname = 'ai_calls') and has_table_privilege(current_user, c.oid, 'INSERT') and has_table_privilege(current_user, c.oid, 'UPDATE') and has_table_privilege(current_user, c.oid, 'DELETE'))::int v1w, count(*) filter (where s.nspname = 'public' and c.relname <> 'ai_calls')::int legacy, count(*) filter (where s.nspname = 'public' and c.relname <> 'ai_calls' and (has_table_privilege(current_user, c.oid, 'INSERT') or has_table_privilege(current_user, c.oid, 'UPDATE') or has_table_privilege(current_user, c.oid, 'DELETE')))::int legacyw from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname in ('public', 'fin') and c.relkind = 'r'`)).rows[0];
+        say(split.v1w === split.v1 && split.v1 > 0, `may insert, update and delete in every V1 table (${split.v1w} / ${split.v1})`);
+        say(split.legacyw === 0 && split.legacy > 0, `reads but cannot write the previous application's tables (${split.legacy} read-only)`);
+        const legacyWrite = (await db.query(`select tablename t from pg_tables where schemaname = 'public' and tablename <> 'ai_calls' order by 1 limit 1`)).rows[0].t;
+        say(await refused(`update "public"."${legacyWrite}" set owner_id = owner_id where false`), "a write to a table of the previous application is refused");
+      } else say(privileges.w === privileges.n, `may insert, update and delete in every application table (${privileges.w} / ${privileges.n})`);
       await db.query("begin");
-      const written = await db.query(`update public.categories set position = position where false`).then(() => true, () => false);
+      const written = await db.query(`update ${process.argv.includes("--legacy-frozen") ? "fin" : "public"}.categories set position = position where false`).then(() => true, () => false);
       await db.query("rollback");
       say(written, "a write statement is accepted (transaction rolled back, nothing changed)");
       const first = tables.find((x) => x.s === "public");

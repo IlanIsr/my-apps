@@ -30,15 +30,3 @@ export function externalAddresses(interfaces) {
     .filter((a) => a && !a.internal && a.family === "IPv4")
     .map((a) => a.address);
 }
-
-/**
- * This branch still serves the previous application's pages (its home page is `/`), and the first visit of each
- * signed-in user writes that application's default categories. Against the real-data branch that is a write into the
- * tables the migration was read from — so there (and only there: `EXPENSES_REAL_DATA`, set by `devServerEnv`) every
- * one of those pages leads to the V1 statistics. Read by `next.config.js`; removed with this folder at the cutover.
- */
-const LEGACY_SOURCES = ["/", "/categories", "/export", "/goals", "/import", "/products/:path*", "/receipts/:path*", "/shopping", "/stats", "/stores"];
-
-export function realDataRedirects(env) {
-  return env.EXPENSES_REAL_DATA === "1" ? LEGACY_SOURCES.map((source) => ({ source, destination: "/statistics", permanent: false })) : [];
-}

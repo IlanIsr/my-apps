@@ -6,7 +6,11 @@
  * (`--copy <credential name> <endpoint id>`), never on the branch itself.
  *
  *   node --conditions=react-server --import tsx scripts/legacy-migration/verify-real.ts --out <final folder> [--copy <name> <endpoint>]
- *     [--write-baseline <private json> | --baseline <private json>]
+ *     [--write-baseline <private json> | --baseline <private json>] [--target <credential name> <endpoint> --production-owner]
+ *
+ * Phase 13 (D-1 option B): `--target` reads a production candidate (a branch of the real-data branch, never an
+ * environment's endpoint) instead of the real-data branch; `--production-owner` reads it as the production identity
+ * of the owner map — the identity its data was rewritten to.
  *
  * Phase 12.7: after the changes the user approved, the 12.6 reference (recomputed in memory) stays as it is; a second,
  * private baseline holds the approved state (`--write-baseline`, never overwritten: earlier ones are kept). With
@@ -46,7 +50,11 @@ interface Baseline {
 const baseline = baselinePath ? (JSON.parse(readFileSync(baselinePath, "utf8")) as Baseline) : null;
 const targets = JSON.parse(readFileSync(new URL("../cli-targets.json", import.meta.url), "utf8")) as { real: { endpointId: string } };
 const src = loadSource();
-const ctx = destinationCtx(src);
+const target = args.includes("--target") ? { name: args[args.indexOf("--target") + 1]!, endpoint: args[args.indexOf("--target") + 2]! } : { name: "v1-real", endpoint: targets.real.endpointId };
+const productionOwner = args.includes("--production-owner")
+  ? (JSON.parse(readFileSync(`${process.env.HOME}/expenses-backups/phase12/owner-map.json`, "utf8")) as { destinations: { production: { ownerId: string } } }).destinations.production.ownerId
+  : null;
+const ctx = productionOwner ? { ...destinationCtx(src), ownerId: productionOwner } : destinationCtx(src);
 const checks: { name: string; ok: boolean; detail: string }[] = [];
 const check = (name: string, ok: boolean, detail = "") => {
   checks.push({ name, ok, detail });
@@ -56,7 +64,7 @@ const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 console.log("reference: recomputing the approved result in memory…");
 const reference = await simulateReference(src, ctx);
-const { db, close } = openTarget("v1-real", targets.real.endpointId);
+const { db, close } = openTarget(target.name, target.endpoint);
 try {
   const q = async <T extends Record<string, unknown>>(text: string): Promise<T[]> => ((await db.execute(sql.raw(text))) as unknown as { rows: T[] }).rows;
   const real = await persistedSummary(db, ctx, today);
