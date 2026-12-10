@@ -24,12 +24,12 @@ Classes: **defect**, **investigation**, **approved limit**, **UI**, **extension*
 | REAL-006 | defect (blocking) | C1 | done | `domain/commitments.ts` `outstandingAt` — one rule for every screen, report and projection | `tests/unit/commitments.test.ts`, `tests/integration/acceptance-finances.test.ts` | test, real | — |
 | REAL-007 | UI | Forward-looking widgets do not follow the period, without saying so | done | Overview: « today · not the period » tag | — | real | — |
 | REAL-008 | defect | C1 + a fixed « today » wording on a screen that shows the period's last day | done | `financesView.asOf`, Finance screen note, basis of each outstanding | `acceptance-finances.test.ts` | test, real | — |
-| REAL-009 | defect + model limit | C2, C3 | done (D-044, P-2) | A confirmed debit is attached to its loan before its split is known; loan page (payments with unknown split, upper-bound outstanding), Finance tiles, completion on the same line | `tests/integration/acceptance-loan-payments.test.ts`, `acceptance-finances.test.ts`, `tests/unit/commitments.test.ts` | test, real (screens load; attaching is the user's action) | An attached payment enters the ledger's cash postings only once completed, and blocks its month's closing like any pending line (D-045) |
+| REAL-009 | defect + model limit | C2, C3 | done (D-046, reassessed 2026-12-10) | A confirmed debit identified as the loan's payment is a real repayment with its split unknown: its cash moves once, nothing is an expense or leaves the outstanding (upper bound shown), the split is completed on the same operation; loan page, Finance tiles; closing: an acknowledged limitation | `tests/integration/acceptance-loan-payments.test.ts`, `acceptance-finances.test.ts`, `tests/unit/commitments.test.ts` | test, real (screens load; attaching is the user's action) | An attached payment enters the ledger's cash postings only once completed, and blocks its month's closing like any pending line (D-045) |
 | REAL-010 | defect | C2: null on some screens, 0 on others | done | `domain/savings.ts` `allocatedAt`, every screen | `tests/unit/savings.test.ts`, `acceptance-budgets.test.ts` | test, real | Closing snapshot and reports keep their frozen figure |
 | REAL-011 | data gap + wording | No reference-rate row was recorded by the migration; duplicated wording fixed | done (D-044, P-1) | Shared reference-rate history recorded from the earliest loan's start, each change on its official date with its source | — (data; `effectiveRate` already tested) | real (private cross-check with the lender's documented rates) | One documented date differs from the official one by two days: reported, not adjusted. Automatic synchronisation: backlog |
 | REAL-012 | defect (presentation) | The plan's count was the number of recorded instalments | done | `installmentEvidence`, list / detail / settings | `tests/unit/commitments.test.ts` | test, real | — |
 | REAL-013 | UI | C5: per-row inline paddings; rows of an edge-to-edge section touched its border | done | `v1.css` `.cm-flush` (rows, sentences, first / last table cells take the card's token spacing), `Section` | — | real, journey (visual) | Plain cards not converted to `Section` keep their own spacing |
-| REAL-014 | extension of REAL-009 | Same cause | done (D-044, P-2) | as REAL-009 | as REAL-009 | test, real | as REAL-009 |
+| REAL-014 | extension of REAL-009 | Same cause | done (D-046) | as REAL-009 | as REAL-009 | test, real | as REAL-009 |
 | REAL-015 | approved decision + UI | No income rule was created by the migration (approved); the screen showed zeros | done | `no-planned-income` notice, « not planned » rows | `tests/unit/projection.test.ts` | test, real | No rule is created automatically |
 | REAL-016 | defect | C2: unknown rate treated as no interest | done | `domain/projection/engine.ts` | `tests/unit/projection.test.ts` | test, real | — |
 | REAL-017 | investigation | Not a date, recurrence or time-zone defect: the estimate was a planned operation paid by a deferred card on its debit day, so its debit fell one cycle later | done (D-044, P-3) | The rule's payment means (data); projection unchanged in code | — (data) | real: the projected schedule month by month and its total, checked by the read-only verification | Provisional representation unchanged: still an estimate, never an operation |
@@ -51,7 +51,7 @@ Classes: **defect**, **investigation**, **approved limit**, **UI**, **extension*
 | REAL-033 | defect (wording) | The pending list reused the history's « import date » heading | done | Imports › pending lines | — | real | — |
 | REAL-034 | UI | No filter on pending lines | done | `domain/imports/pending.ts`, filters in the URL | `tests/unit/import-pending.test.ts` | test, real | — |
 | REAL-035 | UI | Coverage limited to the last six months | done | Imports › coverage `?cov=` | — | real | — |
-| REAL-036 | defect (blocking) | The pending-line screen offered only the natures that need a category | done | `server/imports.ts` (`loan`, transfer, refund; attach / detach a loan), `PendingLineView` | `tests/integration/acceptance-reconciliation.test.ts`, `acceptance-loan-payments.test.ts` | test, real | Card bills of other issuers: backlog |
+| REAL-036 | defect (blocking) | The pending-line screen offered only the natures that need a category | done | `server/imports.ts` (`loan` with or without its split, transfer — on a card line a cash withdrawal, D-047 — refund), `PendingLineView` | `tests/integration/acceptance-reconciliation.test.ts`, `acceptance-loan-payments.test.ts` | test, real | Card bills of other issuers: backlog |
 | REAL-037 | UI | No way back to the list, no next line | done | Pending line: back, rank, previous / next | `import-pending.test.ts` | test, real | — |
 | REAL-038 | UI | C5: sections written as plain cards (incl. the observation first numbered UI-046) | done | `_ui/Section.tsx` (whole head toggles, count, tools); 38 plain cards of the statistics, commerce and import-detail screens converted | — | real, journey | A few plain cards without a head stay as they are |
 | REAL-039 | UI | The import detail was a bare list | done | `domain/imports/detail.ts`, `ImportDetail` (search, status, nature read, dates, count, link to a waiting line or to its operation) | `tests/unit/import-detail.test.ts` | test, real | — |
@@ -71,13 +71,13 @@ Details, values and evidence are in the protected folder (`phase-12.7/`).
 | | Subject | Decision | State |
 |---|---|---|---|
 | P-1 | Reference-rate history | approved, extended to the whole history since the earliest loan | applied (D-044) |
-| P-2 | A payment attached to its loan before its split is known | approved (additive schema change) | implemented and migrated (D-044) |
+| P-2 | A payment attached to its loan before its split is known | approved (additive schema change); reworked 2026-12-10 | a real repayment with its split unknown (D-046); the November payment recorded after its identity was checked against the statement |
 | P-3 | Estimated financing adjustment in its month | approved | applied, schedule verified (D-044) |
-| P-4 | Statements required for the past year | approved for the bank account and its card | applied; wording added (D-045) |
-| P-5 | Card purchases absent from their card's statement | **no change approved** | private review table prepared |
-| P-6 | Issuer-category map | map correction approved; **reclassification not approved** | private map corrected; private review table by merchant prepared |
+| P-4 | Statements required for the past year | approved for the bank account and its card; « final » rejected 2026-12-10 | applied; « Relevés exigés couverts », the month's own status and lines waiting shown, projection limits stated (D-045, D-049) |
+| P-5 | Card purchases absent from their card's statement | corrections approved 2026-12-10 | applied through services: two paid by another person, two in cash, one mixed (its card part confirmed by the statement and merged); the probable duplicate not established — kept, reported (D-049) |
+| P-6 | Issuer-category map | reclassification approved 2026-12-10 | the reviewed operations only, audited bulk edit, no rule learned; household appliances created in three languages (D-049) |
 | P-7 | Traces of the local runs | approved | applied (D-044) |
-| P-8 | Marking a past month « reviewed as incomplete history » | new, from the P-4 investigation | **proposal** — see D-045 |
+| P-8 | Marking a past month « reviewed as incomplete history » | option B approved 2026-12-10 | implemented (D-048); active tracking starts in November; no month marked reviewed automatically |
 
 ## Found by the read-only verification
 
@@ -93,3 +93,16 @@ Details, values and evidence are in the protected folder (`phase-12.7/`).
 ## After the user's decisions (2026-12-09)
 
 The approved changes were applied to the real-data branch through the application's own services by a temporary script reading a private plan (`scripts/legacy-migration/apply-acceptance.ts`), after a dry run; a second run changes nothing. The read-only verification then distinguishes the authorised writes (preferences, reference rates, statement requirements, the estimate's rule, a line's loan) from any other: none other was found, and no financial table of the migration was written. Regression results of the final candidate are in the campaign's final report.
+
+## Final campaign (2026-12-10)
+
+| Item | Decision | Status | Evidence |
+|---|---|---|---|
+| D-046 loan payment without its split | approved | done; November's payment recorded on the real data after its identity was checked; other historical payments left as candidates | `acceptance-loan-payments.test.ts`, `acceptance-reconciliation.test.ts`, `closing.test.ts` |
+| D-047 cash withdrawn with a card | approved (Trello fYn7OR8m) | done; November's withdrawal recorded; wizard, pending line and journey | `acceptance-withdrawals.test.ts`, `accounting.test.ts`, `e2e/imports.spec.ts` |
+| D-048 active tracking, history reviewed | approved (option B) | done; active tracking from November | `acceptance-history-review.test.ts`, `e2e/history-review.spec.ts` |
+| D-049 P-4 wording, mixed payment, third party, appliances | approved | done | `acceptance-mixed-payments.test.ts`, `acceptance-history-review.test.ts` (P-4) |
+| Issuer's December and January exports | import approved | imported through the standard services after a dry run and an idempotency check on a disposable copy; ambiguous lines left waiting; pending authorisations not imported | private import report |
+| Reference baseline | approved state recorded beside the 12.6 one | `verify-real.ts --baseline`: 23 / 23; `verify-acceptance.ts --expected`: 19 / 19 | private reports |
+
+Figures, private labels and the before/after reconciliation are in the protected folder only.
