@@ -38,6 +38,13 @@ describe("P13-2 — the maintenance mode", () => {
     expect(maintenanceGate("GET", "/api/jobs/run", "read-only")).toEqual({ status: 503, kind: "json" });
   });
 
+  it("read-only: signing in still works — the authentication flow's own requests on the sign-in page (no application data)", () => {
+    expect(maintenanceGate("POST", "/sign-in", "read-only")).toBeNull();
+    expect(maintenanceGate("POST", "/sign-in/factor-one", "read-only")).toBeNull();
+    expect(maintenanceGate("POST", "/sign-inx", "read-only")).toEqual({ status: 503, kind: "page" });
+    expect(maintenanceGate("POST", "/sign-in", "closed")).toEqual({ status: 503, kind: "page" });
+  });
+
   it("off: nothing is refused", () => {
     expect(maintenanceGate("POST", "/transactions", "off")).toBeNull();
     expect(maintenanceGate("GET", "/api/cron/jobs", "off")).toBeNull();
