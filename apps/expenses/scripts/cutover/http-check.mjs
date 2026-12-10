@@ -4,7 +4,6 @@
  *
  *   node scripts/cutover/http-check.mjs --base <url> --expect closed|read-only|off [--v1]
  */
-import process from "node:process";
 
 import { arg, flag, run, say, stop } from "./lib.mjs";
 

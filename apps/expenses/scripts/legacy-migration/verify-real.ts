@@ -18,6 +18,7 @@
  * reference must be one the baseline recorded as intentional — any other is reported as unexpected.
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import process from "node:process";
 
 import { sql } from "drizzle-orm";
@@ -52,7 +53,7 @@ const targets = JSON.parse(readFileSync(new URL("../cli-targets.json", import.me
 const src = loadSource();
 const target = args.includes("--target") ? { name: args[args.indexOf("--target") + 1]!, endpoint: args[args.indexOf("--target") + 2]! } : { name: "v1-real", endpoint: targets.real.endpointId };
 const productionOwner = args.includes("--production-owner")
-  ? (JSON.parse(readFileSync(`${process.env.HOME}/expenses-backups/phase12/owner-map.json`, "utf8")) as { destinations: { production: { ownerId: string } } }).destinations.production.ownerId
+  ? (JSON.parse(readFileSync(`${homedir()}/expenses-backups/phase12/owner-map.json`, "utf8")) as { destinations: { production: { ownerId: string } } }).destinations.production.ownerId
   : null;
 const ctx = productionOwner ? { ...destinationCtx(src), ownerId: productionOwner } : destinationCtx(src);
 const checks: { name: string; ok: boolean; detail: string }[] = [];
