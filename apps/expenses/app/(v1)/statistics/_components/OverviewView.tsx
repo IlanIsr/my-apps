@@ -512,7 +512,7 @@ export interface UpcomingWidget {
   date: string;
   amount: number | null;
   certainty: "known" | "estimated";
-  state: "upcoming" | "awaiting";
+  state: "upcoming" | "awaiting" | "due" | "overdue";
   href: string;
 }
 
@@ -754,14 +754,14 @@ function WidgetBody({ id, data, labels, figure, projection, upcoming }: { id: Wi
         <div className="ex-stack" style={{ gap: 6 }}>
           <div className="ov-list" data-testid="upcoming-list">
             {shown.map((x) => (
-              <Link key={x.id} href={x.href} className={`ov-li ${x.state === "awaiting" ? "ov-li--warn" : ""}`}>
+              <Link key={x.id} href={x.href} className={`ov-li ${x.state === "awaiting" || x.state === "overdue" ? "ov-li--warn" : ""}`}>
                 <span className="ov-li__date">{day(x.date)}</span>
                 <span className="ov-li__main">
                   <span className="ov-li__t" dir="auto">
                     {x.label || t.projections.rows[rowOf(x.kind)]}
                   </span>
                   <span className="ex-subtle" style={{ fontSize: 12 }}>
-                    {x.state === "awaiting" ? t.widgets.awaiting : t.projections.rows[rowOf(x.kind)]}
+                    {x.state === "awaiting" ? t.widgets.awaiting : x.state === "due" ? `${t.projections.rows[rowOf(x.kind)]} · ${t.widgets.due}` : x.state === "overdue" ? `${t.projections.rows[rowOf(x.kind)]} · ${t.widgets.overdue}` : t.projections.rows[rowOf(x.kind)]}
                   </span>
                 </span>
                 <Amount value={x.amount === null ? null : Math.abs(x.amount)} t={figure} whole estimated={x.certainty === "estimated"} direction={x.amount !== null && x.amount > 0 ? "in" : undefined} />

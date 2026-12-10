@@ -280,7 +280,7 @@ export function DetailPanel({
               {t.attachReceipt}
             </Link>
           ) : null}
-          {!data.statements?.length && s.method !== "cash" && s.method !== "other" ? (
+          {data.canReconcile ? (
             <Link className="ex-btn ex-btn--ghost ex-btn--sm" href="/transactions/imports#pending">
               {t.reconcile}
             </Link>

@@ -139,8 +139,12 @@ export async function accountBalances(db: Executor, ctx: Ctx, today: IsoDate, un
   // an occurrence already entered as a transaction (not yet matched) is counted once, through that transaction
   const entered = await likelyEnteredOccurrences(db, ctx, upcoming);
   const occ = upcoming.filter((o) => !entered.has(`${o.ruleId}:${o.dueDate}`));
-  const awaiting = planned(rules, today, today, today).filter((o) => o.state === "awaiting");
-  const occMoves = occ.flatMap((o) => {
+  const awaitingAll = planned(rules, today, today, today).filter((o) => o.state === "awaiting");
+  // QA-FINAL-01: a planned operation due today is still to come — projected (unless probably entered); earlier ones stay excluded
+  const dueToday = awaitingAll.filter((o) => o.date === today);
+  const enteredToday = await likelyEnteredOccurrences(db, ctx, dueToday);
+  const awaiting = awaitingAll.filter((o) => o.date !== today);
+  const occMoves = [...occ, ...dueToday.filter((o) => !enteredToday.has(`${o.ruleId}:${o.dueDate}`))].flatMap((o) => {
     const rule = rules.find((r) => r.row.id === o.ruleId)!;
     const m = occurrenceMovement(rule.rule.versions[o.version]!, o.date, o.amount, payCtx);
     return m ? [{ ...m, sourceId: `${o.ruleId}:${o.dueDate}` }] : [];
@@ -162,8 +166,10 @@ export async function accountBalances(db: Executor, ctx: Ctx, today: IsoDate, un
       unassigned: { count: unassigned.length, amount: unassigned.reduce((x, p) => x + p.amount, 0) },
       coverageEnd: null,
     });
+    // the movements still to come: future ones, and unconfirmed ones whose date has come (carried or listed by
+    // projectBalance against the declaration — QA-FINAL-01); confirmed ones up to today are in the estimate
     const future: BalanceMovement[] = [
-      ...mine.filter((m) => m.date !== null && compareDates(m.date, today) > 0),
+      ...mine.filter((m) => m.date !== null && (compareDates(m.date, today) > 0 || m.certainty !== "confirmed")),
       ...occMoves.filter((m) => m.accountId === a.id).map((m) => ({ date: m.date, amount: m.amount, certainty: "expected" as const, sourceId: m.sourceId })),
     ];
     const projection = projectBalance(estimate, future, today, until);

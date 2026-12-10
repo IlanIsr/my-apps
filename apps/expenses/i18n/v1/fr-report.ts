@@ -252,6 +252,10 @@ export const frReport = {
           return `Taux de « ${m.name} » inconnu : intérêts et capital restant dû non estimés.`;
         case "assumed-payment-day":
           return `Jour de paiement de « ${m.name} » supposé (date anniversaire).`;
+        case "overdue-movements":
+          return `${m.count} mouvement${s(m.count)} attendu${s(m.count)} en retard non confirmé${s(m.count)} (${money(m.amount)}) : compté${s(m.count)} dès le premier jour projeté.`;
+        case "possibly-included":
+          return `${m.count} mouvement${s(m.count)} attendu${s(m.count)} (${money(m.amount)}) peut-être déjà inclus dans le solde déclaré : non ajouté${s(m.count)}.`;
         case "unverified-card-debits":
           return `${m.count} débit${s(m.count)} de carte attendu${s(m.count)} (${money(m.amount)}) absent${s(m.count)} du relevé importé de la carte.`;
         case "no-planned-income":

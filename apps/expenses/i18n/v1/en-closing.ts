@@ -24,6 +24,7 @@ export const enClosing = {
     historical: "History before active tracking: this month is reviewed, not closed.",
   },
   historyReview: {
+    pageTitle: (m) => `History review of ${m}`,
     state: { "not-reviewed": "Not reviewed", "reviewed": "Reviewed — incomplete history", "outdated": "Reviewed — to review again" },
     title: "History review",
     help: "This month precedes the start of active tracking. Its history is useful but incomplete: nothing can fully complete it (cash, a meal card, missing statements). Marking it reviewed records what you saw — as it stands.",

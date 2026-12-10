@@ -13,7 +13,11 @@
  *   Never declared → no estimate (null), not zero.
  * - **Projected**: estimated + future expected movements (debits, planned
  *   recurring occurrences) up to a date; unknown-dated ones are excluded and
- *   counted.
+ *   counted. An unconfirmed movement already due — today, or overdue since
+ *   the declaration — is in neither the estimate nor the future: it is
+ *   **carried** (once, keeping its own date); one dated on or before the
+ *   declaration may or may not be in the declared balance — left out and
+ *   counted, never assumed either way (QA-FINAL-01).
  * - **Historical**: snapshot at or before the date + confirmed movements
  *   after it; no snapshot → unknown (never today's balance).
  */
@@ -133,23 +137,58 @@ export function estimateBalance(s: Snapshot | null, movements: readonly BalanceM
 export interface Projection {
   start: number | null;
   projected: number | null;
+  /** Movements counted after the start: the future ones and the carried ones. */
   futureIn: number;
   futureOut: number;
   /** Future movements left out because their date is unknown. */
   unknownExcluded: number;
+  /** Unconfirmed movements due today or overdue since the declaration: carried, once, keeping their dates. */
+  carried: { count: number; amount: number };
+  /** Unconfirmed movements dated on or before the declaration: the declared balance may hold them — left out, listed. */
+  possiblyIncluded: { count: number; amount: number };
 }
 
-/** Estimated balance + movements dated after today up to `until` (expected or confirmed). */
+/**
+ * Where an unconfirmed movement stands against its account's latest declaration and today (QA-FINAL-01):
+ * `future` after today; `due` today; `overdue` after the declaration (or with none) and before today;
+ * `maybe-included` on or before the declaration — the declared balance may or may not hold it; `undated`.
+ */
+export type PendingPosition = "future" | "due" | "overdue" | "maybe-included" | "undated";
+
+export function pendingPosition(date: IsoDate | null, declaredOn: IsoDate | null, today: IsoDate): PendingPosition {
+  if (date === null) return "undated";
+  if (compareDates(date, today) > 0) return "future";
+  if (declaredOn !== null && compareDates(date, declaredOn) <= 0) return "maybe-included";
+  return date === today ? "due" : "overdue";
+}
+
+/**
+ * Estimated balance + the movements still to come up to `until`: future ones (expected or confirmed) and unconfirmed
+ * ones already due (carried). Confirmed movements up to today are in the estimate already — never counted again.
+ */
 export function projectBalance(e: Estimate, movements: readonly BalanceMovement[], today: IsoDate, until: IsoDate): Projection {
   const inn = new MoneySum();
   const out = new MoneySum();
+  const carried = { count: 0, sum: new MoneySum() };
+  const maybe = { count: 0, sum: new MoneySum() };
   let unknownExcluded = 0;
   for (const m of movements) {
     if (m.date === null) {
       unknownExcluded++;
       continue;
     }
-    if (compareDates(m.date, today) <= 0 || compareDates(m.date, until) > 0) continue;
+    if (compareDates(m.date, until) > 0) continue;
+    if (compareDates(m.date, today) <= 0) {
+      if (m.certainty === "confirmed") continue;
+      const at = pendingPosition(m.date, e.declared?.date ?? null, today);
+      if (at === "maybe-included") {
+        maybe.count++;
+        maybe.sum.add(m.amount);
+        continue;
+      }
+      carried.count++;
+      carried.sum.add(m.amount);
+    }
     if (m.amount >= 0) inn.add(m.amount);
     else out.add(m.amount);
   }
@@ -161,6 +200,8 @@ export function projectBalance(e: Estimate, movements: readonly BalanceMovement[
     futureIn,
     futureOut,
     unknownExcluded,
+    carried: { count: carried.count, amount: carried.sum.value() },
+    possiblyIncluded: { count: maybe.count, amount: maybe.sum.value() },
   };
 }
 

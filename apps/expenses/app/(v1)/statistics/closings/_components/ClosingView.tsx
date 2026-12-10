@@ -42,7 +42,7 @@ import { ScrollRow } from "@repo/ui/scroll-row";
 import { PageHeader } from "../../../_ui/PageHeader";
 import { useShellTexts } from "../../../_ui/Shell";
 import { StateBadge } from "./ClosingsList";
-import { HistoryReview } from "./HistoryReview";
+import { HistoryReview, ReviewBadge } from "./HistoryReview";
 import { useDueJobs, useJobs } from "./jobs";
 import type { ClosingTexts } from "./texts";
 
@@ -144,8 +144,8 @@ export function ClosingView({
   const head = (
     <PageHeader
       crumbs={<Link href="/statistics/closings">{t.page.crumb}</Link>}
-      title={t.page.title(monthLabel)}
-      badges={<StateBadge kind={v.facts.closable.ok || v.row ? v.kind : "not-closable"} as={v.closedAs} />}
+      title={review ? t.historyReview.pageTitle(monthLabel) : t.page.title(monthLabel)}
+      badges={review ? <ReviewBadge state={review.state} /> : <StateBadge kind={v.facts.closable.ok || v.row ? v.kind : "not-closable"} as={v.closedAs} />}
       description={!v.facts.closable.ok ? t.notClosable[v.facts.closable.reason] : v.row?.closedAt && v.kind !== "progress" ? t.page.subClosed(day(v.row.closedAt)) : v.row ? t.page.subProgress(day(v.row.startedAt)) : t.page.startHelp}
     />
   );

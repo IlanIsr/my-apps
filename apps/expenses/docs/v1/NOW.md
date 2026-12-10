@@ -5,7 +5,7 @@ The continuation point: where the project stands, what is forbidden, what is ope
 ## State (2026-12-10)
 
 - **Phase 12.7 — the user's manual acceptance of the real data.** Phases 0–11 approved; 12.1–12.6 done and accepted at the technical level (D-041, D-042). Phase 12 is **not** formally approved; Phase 13 (production cutover) is **not** started.
-- **Final correction campaign done (D-046 … D-049):** loan payments without their split, card cash withdrawals, active tracking from November with history reviewed (never closed), « final » replaced by what coverage really says, mixed payments and purchases paid by another person, household appliances. Applied to `v1-real` through the services (private plan, dry run first, idempotent); the issuer's December and January exports imported after a dry run and an idempotency check on a disposable copy. Verified against the private approved-state baseline (the 12.6 reference kept). The user's final adjustments of 2026-12-10 are applied the same way; November has no blocking statement line left (not closed); the two disposable verification copies are deleted.
+- **Final correction campaign done (D-046 … D-049):** loan payments without their split, card cash withdrawals, active tracking from November with history reviewed (never closed), « final » replaced by what coverage really says, mixed payments and purchases paid by another person, household appliances. Applied to `v1-real` through the services (private plan, dry run first, idempotent); the issuer's December and January exports imported after a dry run and an idempotency check on a disposable copy. Verified against the private approved-state baseline (the 12.6 reference kept). The user's final adjustments of 2026-12-10 are applied the same way; November has no blocking statement line left (not closed); the two disposable verification copies are deleted. The final independent QA's four findings are corrected (D-050: expected movements due today or overdue carried in projections, reconciliation offered only for a personal movement, the projection page's heading, French month elision); a targeted independent retest is next.
 - No month is closed or reviewed; nothing was sent. Production runs the legacy application from `main`; nothing of V1 is deployed there. Preview deployments of `expenses-v1` are disabled (migration 0033 must not reach preprod uncoordinated).
 
 ## Hard limits
@@ -28,7 +28,7 @@ The continuation point: where the project stands, what is forbidden, what is ope
 | Findings of the acceptance, their status and tests | `ACCEPTANCE-12.7.md` |
 | Reintegration plan, tooling, rollback | `RESTORE.md` (§7 rollback from the checkpoint) |
 | Cutover prerequisites | `CUTOVER.md` (P13-1 … P13-6) |
-| Why something was decided | `DECISIONS.md` — grep the id (`D-035` … `D-049` cover Phase 12) |
+| Why something was decided | `DECISIONS.md` — grep the id (`D-035` … `D-050` cover Phase 12) |
 | What was done, phase by phase | `PROGRESS.md` |
 | Services from the terminal | `CLI.md` (`pnpm --filter expenses cli … --env real`) |
 

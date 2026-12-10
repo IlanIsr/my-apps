@@ -142,6 +142,9 @@ export interface StatsTexts {
     noAllocation: string;
     upcomingMore: (n: number) => string;
     awaiting: string;
+    /** QA-FINAL-01: an expected movement whose date has come, not confirmed yet. */
+    due: string;
+    overdue: string;
     amountEstimated: string;
     recentEmpty: string;
     recentAll: string;
@@ -425,6 +428,9 @@ export interface StatsTexts {
     planIncome: string;
     /** REAL-018: an expected card debit absent from its card's imported statement. */
     unverified: string;
+    /** QA-FINAL-01: an expected movement carried into the projection, with its own date. */
+    due: string;
+    overdue: string;
     missing: {
       title: string;
       "undeclared-account": (name: string) => string;
@@ -439,6 +445,8 @@ export interface StatsTexts {
       "loan-rate-unknown": (name: string) => string;
       "no-planned-income": (recentIncome: boolean) => string;
       "unverified-card-debits": (count: number) => string;
+      "overdue-movements": (count: number) => string;
+      "possibly-included": (count: number) => string;
       "irregular-income": string;
     };
     assumptions: {

@@ -46,7 +46,7 @@ import { type EntryDraft, emptyDraft } from "@/domain/entry";
 import { type Decision, NEEDS_CATEGORY, creatableKinds, importImpact } from "@/domain/imports/impact";
 import { type Mapping, type SourceKind, type StatementLine, decodeStatement, findHeaderRow, guessMapping, mergeSheets, normalizeRows, parseCsv } from "@/domain/imports/parse";
 import { ZipRejected, checkZip } from "@/domain/imports/zip";
-import { type ImportRule, LINE_KINDS, type LedgerTx, type OpenOccurrence, type PlanSource, type PlannedLine, manualMatchAllowed, planImport } from "@/domain/imports/plan";
+import { type ImportRule, LINE_KINDS, type LedgerTx, type OpenOccurrence, type PlanSource, type PlannedLine, manualMatchAllowed, planImport, statementReconcilable } from "@/domain/imports/plan";
 import { toShekelsString } from "@/domain/money";
 import { nameKey } from "@/domain/references";
 
@@ -1289,6 +1289,22 @@ export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, ra
  * Every pending line (« later »), newest first, with its import — the entry list of the side-by-side screen. The
  * whole list (a year of statements leaves hundreds): its filters and its order are `domain/imports/pending`.
  */
+/**
+ * QA-FINAL-02: whether the operation can still be reconciled with a statement line (the one rule, `statementReconcilable`):
+ * statements are imported for bank-like accounts — never the wallet or the meal card.
+ */
+export async function canReconcileWithStatement(db: Executor, ctx: Ctx, view: Awaited<ReturnType<typeof getTransaction>>): Promise<boolean> {
+  const [own, lines] = await Promise.all([
+    db.select({ id: accounts.id, type: accounts.type }).from(accounts).where(eq(accounts.ownerId, ctx.ownerId)),
+    db.select({ id: statementLines.id }).from(statementLines).where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.transactionId, view.transaction.id), eq(statementLines.state, "applied"))).limit(1),
+  ]);
+  const statementAccounts = new Set(own.filter((a) => a.type !== "cash" && a.type !== "cibus").map((a) => a.id));
+  return statementReconcilable(
+    { kind: view.transaction.kind, funding: view.transaction.funding, reconciled: lines.length > 0, settlements: view.settlements.map((s) => ({ accountId: s.accountId, viaCardBill: !!s.viaCardBillId })) },
+    statementAccounts,
+  );
+}
+
 export const mergeInput = z.object({ lineId: z.uuid(), into: z.uuid(), expectedRevision: z.int().min(1) }).strict();
 
 /**

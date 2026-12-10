@@ -1,5 +1,7 @@
 import type { BudgetingTexts } from "@/app/(v1)/statistics/budgets/_components/texts";
 
+import { deMonth } from "./fr-grammar";
+
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
 
 export const frBudgeting: BudgetingTexts = {
@@ -62,7 +64,7 @@ export const frBudgeting: BudgetingTexts = {
     setAllocation: "Définir la dotation",
     historyTitle: (m) => `Enveloppes utilisées en ${m}, avant leur création`,
     historyNote: "Des opérations de ce mois sont rattachées à ces enveloppes, qui n’avaient pas encore de dotation : leur consommation et les espèces à remettre sont conservées ; aucune dotation ni aucun solde n’est reconstitué pour ce mois, et il n’y a rien à clôturer.",
-    historyFrom: (m) => `dotation à partir de ${m}`,
+    historyFrom: (m) => `dotation à partir ${deMonth(m)}`,
     title: "Enveloppes",
     summary: (n) => plural(n, "enveloppe", "enveloppes"),
     empty: "Aucune enveloppe",
@@ -84,13 +86,13 @@ export const frBudgeting: BudgetingTexts = {
     deficit: { record_only: "Déficit enregistré seulement", carry_deficit: "Déficit reporté", deduct_from_savings: "Déficit déduit de l’épargne" },
     defaultTag: "défaut",
     virtual: "Affectations virtuelles : la clôture ne crée ni dépense, ni revenu, ni virement, ni épargne réelle. Un virement réel vers un compte d’épargne se saisit comme une transaction.",
-    close: (m) => `Clôturer les enveloppes de ${m}`,
+    close: (m) => `Clôturer les enveloppes ${deMonth(m)}`,
     reclose: (m) => `Clôturer à nouveau ${m}`,
     closed: (rev, at) => `Clôturé (révision ${rev}, ${at})`,
     stale: "Les données ont changé depuis la clôture — à revalider :",
     staleFields: { carriedIn: "report du mois précédent", allocation: "allocation", spent: "consommation", surplus: "politique d’excédent", deficit: "politique de déficit", added: "enveloppe ajoutée", removed: "enveloppe retirée" },
     closeDialog: {
-      title: (m) => `Clôturer les enveloppes de ${m}`,
+      title: (m) => `Clôturer les enveloppes ${deMonth(m)}`,
       text: "Chaque reste suit sa politique. Une nouvelle clôture remplace la précédente (jamais d’affectation en double) ; les révisions précédentes restent dans l’historique.",
       savingsBefore: "Épargne affectée avant",
       savingsAfter: "Épargne affectée après",
@@ -184,7 +186,7 @@ export const frBudgeting: BudgetingTexts = {
   settings: {
     budgets: {
       sub: "Un changement s’applique à partir du mois choisi (mois en cours par défaut) ; les mois précédents gardent leur budget et leur historique.",
-      list: (m) => `Budgets de ${m}`,
+      list: (m) => `Budgets ${deMonth(m)}`,
       cols: { category: "Catégorie", amount: "Budget", pace: "Rythme", since: "En vigueur depuis", spent: (m) => `Dépensé en ${m}` },
       none: "Aucun budget.",
       next: (a, m) => `${a} dès ${m}`,
@@ -204,7 +206,7 @@ export const frBudgeting: BudgetingTexts = {
         reason: "Motif",
         reasonPlaceholder: "ex. rentrée scolaire",
         preview: "Aperçu",
-        from: (m) => `À partir de ${m}`,
+        from: (m) => `À partir ${deMonth(m)}`,
         previous: (a) => `remplace ${a} ₪`,
         noPrevious: "aucun budget avant",
         pastRewritten: (ms) => `Mois passés modifiés : ${ms}`,

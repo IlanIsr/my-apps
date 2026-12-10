@@ -22,6 +22,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 
 import { merchants, transactionSettlements } from "@/db/fin";
 import { budgetLines } from "@/domain/budgets";
+import { pendingPosition } from "@/domain/balances";
 import { effectiveRate, monthlyInterestEstimate } from "@/domain/commitments";
 import { type IsoDate, addDays, compareDates, dayOfMonth, daysInMonth, monthEnd, monthOf, monthStart, shiftMonth } from "@/domain/dates";
 import { operationHref } from "@/domain/stats/drill";
@@ -62,6 +63,8 @@ export interface FlowRef {
   href: string;
   /** An expected card debit no imported statement of its card confirms (REAL-018). */
   unverified?: boolean;
+  /** QA-FINAL-01: due today or overdue, not confirmed — carried, with its own date. */
+  due?: "today" | "overdue";
 }
 
 const HISTORY_MONTHS = 6;
@@ -102,12 +105,16 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
     .filter((b) => b.declared)
     .map((b) => ({ accountId: b.accountId, name: b.name, declared: { date: b.declared!.date, amount: b.declared!.amount }, estimated: b.estimate.estimated, freshness: b.estimate.freshness, reliability: b.estimate.reliability }));
   const undeclared = balances.filter((b) => !b.declared).map((b) => ({ accountId: b.accountId, name: b.name }));
+  // QA-FINAL-01: where an unconfirmed movement of a liquid account stands against that account's declaration and today
+  const declaredOn = new Map(balances.map((b) => [b.accountId, b.declared?.date ?? null]));
+  const positionOf = (accountId: string, date: IsoDate) => pendingPosition(date, declaredOn.get(accountId) ?? null, today);
+  const possiblyIncluded = { count: 0, amount: 0 };
 
   const refs: Record<string, FlowRef> = {};
   const flows: Flow[] = [];
   const add = (f: Flow, href: string, txKind: string | null = null) => {
     flows.push(f);
-    refs[f.id] = { label: f.label, txKind, kind: f.kind, date: f.date, amount: f.amount, certainty: f.certainty, href, unverified: f.unverified };
+    refs[f.id] = { label: f.label, txKind, kind: f.kind, date: f.date, amount: f.amount, certainty: f.certainty, href, unverified: f.unverified, due: f.due };
   };
   const merchantNames = new Map(merchantRows.map((m) => [m.id, m.name]));
 
@@ -119,9 +126,25 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
   const { commitments, references } = listed;
   const commitmentType = new Map(commitments.map((c) => [c.id, c.type]));
   const posts = postingsOfLedger(ledger, from, end).postings.filter((p) => p.measure === "account_cash" && p.accountId && liquid.has(p.accountId) && p.date && compareDates(p.date, today) > 0);
-  for (const [i, p] of posts.entries()) {
+  // QA-FINAL-01: expected settlements whose date has come but that are not confirmed — in neither the start (confirmed
+  // movements only) nor the future: carried, marked, with their own date; on or before the declaration, only listed
+  const histViews = new Map(histLedger.views.map((v) => [v.transaction.id, v]));
+  const pastDue = postingsOfLedger(histLedger, histFrom, today).postings.filter((p) => p.measure === "account_cash" && p.accountId && liquid.has(p.accountId) && p.date && p.certainty !== "confirmed" && compareDates(p.date, today) <= 0);
+  const recorded: { p: (typeof posts)[number]; v: (typeof ledger.views)[number]; due?: "today" | "overdue" }[] = [];
+  for (const p of posts) {
     const v = views.get(p.sourceId);
+    if (v) recorded.push({ p, v });
+  }
+  for (const p of pastDue) {
+    const v = histViews.get(p.sourceId);
     if (!v) continue;
+    const at = positionOf(p.accountId!, p.date!);
+    if (at === "maybe-included") {
+      possiblyIncluded.count++;
+      possiblyIncluded.amount += p.amount;
+    } else if (at === "due" || at === "overdue") recorded.push({ p, v, due: at === "due" ? "today" : "overdue" });
+  }
+  for (const [i, { p, v, due }] of recorded.entries()) {
     const t = v.transaction;
     const kind: FlowKind =
       t.kind === "card_settlement" || (t.kind === "expense" && t.cardId && !t.commitmentId)
@@ -154,6 +177,7 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
         categories: future && t.kind === "expense" && t.funding === "personal" ? v.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount })) : undefined,
         label: (t.merchantId ? merchantNames.get(t.merchantId) : null) ?? t.counterparty ?? "",
         ...(kind === "card" && absentFromStatement(v) ? { unverified: true } : {}),
+        ...(due ? { due } : {}),
       },
       operationHref(t.id),
       t.kind === "card_settlement" ? "card_bill" : t.kind,
@@ -166,10 +190,15 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
   const upcoming = planned(rules, from, end, today).filter((o) => o.state === "upcoming");
   const entered = await likelyEnteredOccurrences(db, ctx, upcoming);
   const probable = upcoming.filter((o) => entered.has(`${o.ruleId}:${o.dueDate}`));
-  const awaiting = planned(rules, today, today, today).filter((o) => o.state === "awaiting");
+  const awaitingAll = planned(rules, today, today, today).filter((o) => o.state === "awaiting");
+  // QA-FINAL-01: a planned operation due today is still to come today — in the projection (carried, marked), unless
+  // probably entered already; earlier ones stay the approved unresolved exposure (D-023)
+  const dueToday = awaitingAll.filter((o) => o.date === today);
+  const enteredToday = await likelyEnteredOccurrences(db, ctx, dueToday);
+  const awaiting = awaitingAll.filter((o) => o.date !== today);
   let unassigned = 0;
   let unassignedAmount = 0;
-  for (const o of upcoming) {
+  for (const o of [...dueToday.filter((x) => !enteredToday.has(`${x.ruleId}:${x.dueDate}`)), ...upcoming]) {
     if (entered.has(`${o.ruleId}:${o.dueDate}`)) continue;
     const r = rules.find((x) => x.row.id === o.ruleId)!;
     const v = r.rule.versions[o.version]!;
@@ -181,6 +210,13 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
     }
     if (!liquid.has(m.accountId)) continue;
     const kind: FlowKind = o.kind === "income" ? "income" : o.kind === "loan_pay" ? "loan" : o.kind === "debt_pay" ? "debt" : o.kind === "recv_pay" ? "receivable" : "fixed";
+    // (its cash may come later than its date — a deferred card: then it is simply a future flow)
+    const at = compareDates(m.date, today) <= 0 ? positionOf(m.accountId, m.date) : "future";
+    if (at === "maybe-included") {
+      possiblyIncluded.count++;
+      possiblyIncluded.amount += m.amount;
+      continue;
+    }
     add(
       {
         id: `occ:${o.ruleId}:${o.dueDate}`,
@@ -194,6 +230,7 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
         commitmentId: o.commitmentId,
         categories: o.kind === "expense" ? [{ categoryId: o.categoryId, amount: o.amount }] : undefined,
         label: o.ruleName,
+        ...(at === "due" ? { due: "today" as const } : at === "overdue" ? { due: "overdue" as const } : {}),
       },
       `/settings/recurring/${o.ruleId}`,
     );
@@ -203,16 +240,34 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
   //    anniversary as an explicitly identified assumption; until the expected end
   const paidByRule = new Set(rules.filter((r) => !r.rule.archived && !r.rule.disabled).map((r) => r.rule.versions[versionAt(r.rule.versions, today)]?.commitmentId).filter(Boolean));
   const assumedPaymentDays: { id: string; name: string }[] = [];
+  // months in which a payment of a commitment is recorded (any status): its contractual payment is not added again
+  const recordedPayment = new Set(
+    [...histLedger.views, ...ledger.views]
+      .filter((v) => (v.transaction.kind === "repayment" || v.transaction.kind === "collection") && v.transaction.commitmentId)
+      .flatMap((v) => [v.transaction.date, ...v.settlements.map((x) => x.date)].filter((d): d is IsoDate => !!d).map((d) => `${v.transaction.commitmentId}|${monthOf(d)}`)),
+  );
   for (const c of commitments) {
     if (c.archived || c.closed || (c.type !== "loan" && c.type !== "debt") || !c.monthlyPayment || paidByRule.has(c.id) || !c.accountId || !liquid.has(c.accountId)) continue;
     const day = c.paymentDay ?? (c.startDate ? dayOfMonth(c.startDate) : null);
     if (c.paymentDay === null) assumedPaymentDays.push({ id: c.id, name: c.name });
     if (day === null) continue;
-    for (let k = 0; ; k++) {
+    // from the previous month: a payment day since the declaration that no recorded payment answers is overdue
+    for (let k = -1; ; k++) {
       const m = shiftMonth(cur, k);
       const d = `${m}-${String(Math.min(day, daysInMonth(m))).padStart(2, "0")}`;
       if (compareDates(d, end) > 0 || (c.expectedEndDate && compareDates(d, c.expectedEndDate) > 0)) break;
-      if (compareDates(d, today) <= 0) continue;
+      if (c.startDate && compareDates(d, c.startDate) <= 0) continue;
+      if (recordedPayment.has(`${c.id}|${m}`)) continue;
+      const at = compareDates(d, today) <= 0 ? positionOf(c.accountId, d) : "future";
+      // on or before the declaration: the declared balance may hold it (listed); with no declaration, only today's counts
+      if (at === "maybe-included") {
+        if (k === 0) {
+          possiblyIncluded.count++;
+          possiblyIncluded.amount -= c.monthlyPayment;
+        }
+        continue;
+      }
+      if (at === "overdue" && declaredOn.get(c.accountId) == null) continue;
       add(
         {
           id: `cm:${c.id}:${d}`,
@@ -224,6 +279,7 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
           accounting: { income: 0, expense: 0 },
           commitmentId: c.id,
           label: c.name,
+          ...(at === "due" ? { due: "today" as const } : at === "overdue" ? { due: "overdue" as const } : {}),
         },
         `/statistics/finances/commitments/${c.id}`,
       );
@@ -319,6 +375,7 @@ export async function projectionInput(db: Executor, ctx: Ctx, today: IsoDate, op
       undated: { count: (und?.n ?? 0) + unassigned, amount: Number(und?.s ?? 0) + unassignedAmount },
       probable: { count: probable.length, amount: sumAmount(probable) },
       awaiting: { count: awaiting.length, amount: sumAmount(awaiting), items: exposureItems },
+      possiblyIncluded,
       assumedPaymentDays,
       commitments: commitmentInfo,
       thresholds,
@@ -337,8 +394,11 @@ export interface UpcomingItem {
   /** Signed cash on a liquid account; null when not calculable (an overdue planned operation with no known account). */
   amount: number | null;
   certainty: "known" | "estimated";
-  /** `awaiting`: a planned operation past its date, not confirmed yet. */
-  state: "upcoming" | "awaiting";
+  /**
+   * `awaiting`: a planned operation past its date, not confirmed yet (exposure, D-023); `due` / `overdue`: an expected
+   * movement whose date has come, not confirmed, carried in the projection with its own date (QA-FINAL-01).
+   */
+  state: "upcoming" | "awaiting" | "due" | "overdue";
   href: string;
 }
 
@@ -353,10 +413,12 @@ export function upcomingFlows(input: ProjectionInput, refs: Record<string, FlowR
   const overdue: UpcomingItem[] = (input.awaiting?.items ?? []).map((o) => ({ id: o.id, label: o.name, kind: o.cash !== null && o.cash > 0 ? "income" : "fixed", txKind: null, date: o.dueDate, amount: o.cash, certainty: "known", state: "awaiting", href: o.href }));
   const coming: UpcomingItem[] = input.flows
     .filter((f) => compareDates(f.date, until) <= 0)
-    .map((f) => ({ id: f.id, label: f.label, kind: f.kind, txKind: refs[f.id]?.txKind ?? null, date: f.date, amount: f.amount, certainty: f.certainty, state: "upcoming", href: refs[f.id]?.href ?? "/statistics/projections" }));
+    .map((f) => ({ id: f.id, label: f.label, kind: f.kind, txKind: refs[f.id]?.txKind ?? null, date: f.date, amount: f.amount, certainty: f.certainty, state: f.due === "today" ? "due" : f.due === "overdue" ? "overdue" : "upcoming", href: refs[f.id]?.href ?? "/statistics/projections" }));
   // a day reads the same on every load: money in first, then the largest movement first
   const order = (a: UpcomingItem, b: UpcomingItem) => a.date.localeCompare(b.date) || Math.sign(b.amount ?? 0) - Math.sign(a.amount ?? 0) || Math.abs(b.amount ?? 0) - Math.abs(a.amount ?? 0) || a.id.localeCompare(b.id);
-  return [...overdue.sort(order), ...coming.sort(order)];
+  // what is past its date first (overdue planned exposure, then carried movements), then what is to come
+  const late = coming.filter((x) => x.state !== "upcoming");
+  return [...overdue.sort(order), ...late.sort(order), ...coming.filter((x) => x.state === "upcoming").sort(order)];
 }
 
 /** The projection of the owner's data for a reference date (pure engine over the assembled input). */

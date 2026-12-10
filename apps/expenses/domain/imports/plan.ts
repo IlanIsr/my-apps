@@ -278,6 +278,20 @@ function natureEvidence(t: LedgerTx, l: StatementLine, dateDays: number): Candid
  * reconciled yet. Bills: an unreconciled bill of the account, any amount
  * (the difference stays visible).
  */
+/**
+ * QA-FINAL-02: whether an operation can be reconciled with a statement line — only when a personal movement a statement
+ * can show exists (a settlement on an account statements are imported for, or paid through a card bill) and no line
+ * reconciles it yet. A purchase paid by another person has no personal movement: never. A mixed payment: its card part.
+ * The matching itself refuses the same cases (`txCandidates`, `manualMatchAllowed`).
+ */
+export function statementReconcilable(
+  op: { kind: string; funding: "personal" | "third_party"; reconciled: boolean; settlements: readonly { accountId: string | null; viaCardBill: boolean }[] },
+  statementAccounts: ReadonlySet<string>,
+): boolean {
+  if (op.funding !== "personal" || op.reconciled || op.kind === "card_settlement") return false;
+  return op.settlements.some((s) => s.viaCardBill || (s.accountId !== null && statementAccounts.has(s.accountId)));
+}
+
 /** P-5: a part paid otherwise (wallet, meal card) — a settlement on another account than the purchase's source. */
 const paidOtherwise = (t: LedgerTx, s: LedgerSettlement) => !s.viaCardBillId && !!s.accountId && !!t.accountId && s.accountId !== t.accountId;
 /** What the card itself paid of a purchase: its amount less any part paid otherwise. */

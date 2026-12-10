@@ -11,6 +11,8 @@ import { clerk, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { neon } from "@neondatabase/serverless";
 import { type Page, expect, test } from "@playwright/test";
 
+import { deMonth } from "@/i18n/v1/fr-grammar";
+
 import { e2eEnv, target } from "./env";
 
 const sql = neon(e2eEnv().databaseUrl);
@@ -90,7 +92,7 @@ test.describe("desktop", () => {
     await page.goto("/statistics/closings");
     await expect(page.getByTestId("closings-table")).toContainText(prevLabel);
     await page.getByTestId("closings-table").getByRole("link", { name: prevLabel }).click();
-    await expect(page.getByRole("heading", { name: `Clôture de ${prevLabel}` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `Clôture ${deMonth(prevLabel)}` })).toBeVisible();
     const start = page.getByRole("button", { name: "Commencer la clôture" });
     if (await start.count()) {
       await start.first().click();

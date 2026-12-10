@@ -19,6 +19,8 @@ export interface ClosingTexts {
   notClosable: Record<"not-over" | "before-history" | "partial-history" | "historical", string>;
   /** D-048: « Revu — historique incomplet », for a month before active tracking — never a closing. */
   historyReview: {
+    /** QA-FINAL-04: a historical month's page is its review, never a closing. */
+    pageTitle: (month: string) => string;
     state: Record<"not-reviewed" | "reviewed" | "outdated", string>;
     title: string;
     help: string;

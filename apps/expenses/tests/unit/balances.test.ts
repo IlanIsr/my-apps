@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type BalanceMovement, type Snapshot, MONTH_END_FRESH_DAYS, balanceAt, coveredThrough, estimateBalance, freshness, monthEndBalance, projectBalance, snapshotAt } from "@/domain/balances";
+import { type BalanceMovement, type Snapshot, MONTH_END_FRESH_DAYS, balanceAt, coveredThrough, estimateBalance, freshness, monthEndBalance, pendingPosition, projectBalance, snapshotAt } from "@/domain/balances";
 
 const thresholds = { attentionDays: 7, unreliableDays: 30 };
 const snap = (id: string, date: string, amount: number, supersededBy: string | null = null): Snapshot => ({ id, date, amount, supersededBy });
@@ -161,5 +161,57 @@ describe("statement coverage reached without a gap", () => {
     expect(coveredThrough(periods, "2026-11-28", "2026-11-30")).toBeNull();
     expect(coveredThrough([], "2026-11-01", "2026-11-30")).toBeNull();
     expect(coveredThrough([], "2026-12-01", "2026-11-30")).toBe("2026-11-30");
+  });
+});
+
+describe("QA-FINAL-01 — an unconfirmed movement due today or overdue is never dropped", () => {
+  // declared on the 10th; today is the 20th
+  const s = snap("a", "2031-05-10", 100000);
+  const today = "2031-05-20";
+  it("its position against the account's latest declaration and today", () => {
+    expect(pendingPosition("2031-05-21", "2031-05-10", today)).toBe("future");
+    expect(pendingPosition("2031-05-20", "2031-05-10", today)).toBe("due");
+    expect(pendingPosition("2031-05-19", "2031-05-10", today)).toBe("overdue");
+    // across a month boundary, still overdue — never a new date
+    expect(pendingPosition("2031-04-30", "2031-04-20", today)).toBe("overdue");
+    // on or before the declaration: the declared balance may or may not hold it — unknown, never assumed either way
+    expect(pendingPosition("2031-05-10", "2031-05-10", today)).toBe("maybe-included");
+    expect(pendingPosition("2031-05-08", "2031-05-10", today)).toBe("maybe-included");
+    expect(pendingPosition(null, "2031-05-10", today)).toBe("undated");
+    // never declared: nothing can hold it
+    expect(pendingPosition("2031-05-19", null, today)).toBe("overdue");
+  });
+
+  it("the projected balance carries what is due and overdue once, lists what the declaration may hold, never counts a confirmed movement twice", () => {
+    const moves = [
+      mv("2031-05-15", -5000), // confirmed after the declaration: in the estimate, once
+      mv("2031-05-09", -7000), // confirmed before it: in the declared balance
+      mv("2031-05-19", -1000, "expected"), // overdue
+      mv("2031-05-20", -2000, "expected"), // due today
+      mv("2031-05-25", -3000, "expected"), // future
+      mv("2031-05-08", -4000, "expected"), // on or before the declaration: maybe included
+      mv(null, -6000, "unknown"), // undated
+    ];
+    const e = estimateBalance(s, moves, today, thresholds);
+    expect(e.estimated).toBe(100000 - 5000);
+    const p = projectBalance(e, moves, today, "2031-05-31");
+    expect(p.carried).toEqual({ count: 2, amount: -3000 });
+    expect(p.possiblyIncluded).toEqual({ count: 1, amount: -4000 });
+    expect(p.futureOut).toBe(-3000 - 3000);
+    expect(p.projected).toBe(100000 - 5000 - 1000 - 2000 - 3000);
+    expect(p.unknownExcluded).toBe(1);
+  });
+
+  it("once confirmed, the same movement is in the estimate and no longer carried", () => {
+    const e = estimateBalance(s, [mv("2031-05-20", -2000)], today, thresholds);
+    const p = projectBalance(e, [mv("2031-05-20", -2000)], today, "2031-05-31");
+    expect(e.estimated).toBe(98000);
+    expect(p.carried).toEqual({ count: 0, amount: 0 });
+    expect(p.projected).toBe(98000);
+  });
+
+  it("never declared: unknown, whatever is due", () => {
+    const e = estimateBalance(null, [mv("2031-05-20", -2000, "expected")], today, thresholds);
+    expect(projectBalance(e, [mv("2031-05-20", -2000, "expected")], today, "2031-05-31").projected).toBeNull();
   });
 });

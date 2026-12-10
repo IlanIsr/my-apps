@@ -28,6 +28,7 @@ import { Segmented } from "../../_ui/controls";
 import { Badge, EmptyState } from "../../_ui/feedback";
 import { Amount, usePrivacy } from "../../_ui/privacy";
 import { useStatsTexts } from "../../_ui/stats-texts";
+import { PageHeader } from "../../_ui/PageHeader";
 import { Fill, shortMonth } from "./kit";
 import { useAppRouter } from "../../_ui/navigation";
 import { Section } from "../../_ui/Section";
@@ -72,6 +73,8 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
   };
   return (
     <div className="ex-stack" style={{ gap: 14 }}>
+      {/* QA-FINAL-03: the page's one main heading, through the shared page head */}
+      <PageHeader title={p.title} description={p.text} />
       <div className="ov-controls st-bar">
         <Segmented aria-label={p.horizon} value={String(result.horizon) as "3" | "6" | "12"} onChange={(v) => go("h", v)} options={(["3", "6", "12"] as const).map((h) => ({ value: h, label: p.months(Number(h)) }))} />
         <Segmented aria-label={p.scenario} value={result.scenario} onChange={(v) => go("scenario", v)} options={SCENARIOS.map((s) => ({ value: s, label: p.scenarios[s] }))} />
@@ -231,6 +234,7 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                             {p.rows[f.kind === "fixed" ? "fixed" : f.kind === "loan" || f.kind === "debt" ? "loans" : f.kind === "installment" ? "installments" : f.kind === "card" ? "cards" : f.kind === "receivable" ? "receivables" : f.kind === "income" ? "income" : "other"]}
                             {f.certainty === "estimated" ? ` · ${t.quality.estimated}` : ""}
                             {f.unverified ? ` · ${p.unverified}` : ""}
+                            {f.due === "today" ? ` · ${p.due}` : f.due === "overdue" ? ` · ${p.overdue}` : ""}
                           </span>
                         </span>
                         <Amount value={f.amount} t={figure} estimated={f.certainty === "estimated"} direction={f.amount > 0 ? "in" : undefined} />
@@ -474,8 +478,8 @@ export function ProjectionsView({ result, refs, allocated, figure }: { result: P
                           ? p.missing["estimated-amounts"](m.count)
                           : m.kind === "undated" || m.kind === "probable" || m.kind === "awaiting"
                             ? p.missing[m.kind](m.count)
-                            : m.kind === "unverified-card-debits"
-                              ? p.missing["unverified-card-debits"](m.count)
+                            : m.kind === "unverified-card-debits" || m.kind === "overdue-movements" || m.kind === "possibly-included"
+                              ? p.missing[m.kind](m.count)
                               : m.kind === "assumed-payment-day" || m.kind === "loan-rate-unknown"
                               ? p.missing[m.kind](m.name)
                               : m.kind === "no-planned-income"

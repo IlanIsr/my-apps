@@ -16,7 +16,7 @@ import { activeCategories, ensureDefaultCategories } from "@/server/categories";
 import type { Ctx, FinDb } from "@/server/core";
 import { createEntry } from "@/server/entry";
 import { createEnvelope, envelopeMonthView, pendingReturns } from "@/server/envelopes";
-import { applyImport, createDraft, draftView, importDetail, mergeIntoPurchase, previewImport, rollbackImport, updateDraft } from "@/server/imports";
+import { applyImport, canReconcileWithStatement, createDraft, draftView, importDetail, manualCandidates, mergeIntoPurchase, previewImport, rollbackImport, updateDraft } from "@/server/imports";
 import { createMerchant, createStore } from "@/server/merchants";
 import { createProduct } from "@/server/products";
 import { changeReceiptPayment, convertReceipt, getReceipt, saveReceipt } from "@/server/receipts";
@@ -224,5 +224,34 @@ describe("P-5 — the card's line of a mixed purchase, first taken as a purchase
     const [line] = await db.select().from(statementLines).where(and(eq(statementLines.ownerId, s.ctx.ownerId), eq(statementLines.state, "applied")));
     const into = (await getReceipt(db, s.ctx, saved.id)).transaction!;
     await expect(mergeIntoPurchase(db, s.ctx, { lineId: line!.id, into: into.id, expectedRevision: into.revision })).rejects.toMatchObject({ code: "forbidden-state", detail: "not-its-card-part" });
+  });
+});
+
+describe("QA-FINAL-02 — reconciliation is offered where a personal movement exists", () => {
+  it("paid by card: offered until reconciled; paid by another person: never — and the matching refuses it too", async () => {
+    const s = await world();
+    const saved = await s.receipt();
+    const card = await getTransaction(db, s.ctx, (await s.purchase()).id);
+    expect(await canReconcileWithStatement(db, s.ctx, card)).toBe(true);
+    // the same purchase converted: paid by another person, no personal movement
+    const r = await getReceipt(db, s.ctx, saved.id);
+    await convertReceipt(db, s.ctx, r.receipt.id, r.receipt.revision, "third_party", { transaction: "keep", payer: "Une voisine", resolutions: { envelope: "clear" } }, today);
+    const third = await getTransaction(db, s.ctx, card.transaction.id);
+    expect(await canReconcileWithStatement(db, s.ctx, third)).toBe(false);
+    // a card line of the very same amount and day: no candidate, and a manual match is refused
+    const id = await createDraft(db, s.ctx, { source: { kind: "card", cardId: s.card.id }, fileName: "carte.csv", bytes: new TextEncoder().encode(`${CARD_HEAD}\n12/05/2031,EPICERIE DES ESSAIS,מזון,120.00,10/06/2031\n`) }, today);
+    const v = await draftView(db, s.ctx, id);
+    await updateDraft(db, s.ctx, id, v.batch.revision, { period: { from: "2031-05-01", to: "2031-05-31" } });
+    const p = await previewImport(db, s.ctx, id, today);
+    expect(p.lines[0]!.candidates).toEqual([]);
+    expect((await manualCandidates(db, s.ctx, id, p.lines[0]!.line.row, today)).map((c) => c.transactionId)).not.toContain(card.transaction.id);
+  });
+
+  it("a mixed payment: its card part stays reconcilable; a cash purchase is not", async () => {
+    const s = await world();
+    await s.receipt({ otherPart: { payment: "cash", amount: 10_000 } });
+    expect(await canReconcileWithStatement(db, s.ctx, await getTransaction(db, s.ctx, (await s.purchase()).id))).toBe(true);
+    const cash = await createEntry(db, s.ctx, { draft: { ...emptyDraft("expense", "2031-05-14", "cash"), amount: "50", categoryId: s.groceries } as EntryDraft, merchantName: null }, today);
+    expect(await canReconcileWithStatement(db, s.ctx, await getTransaction(db, s.ctx, cash.transaction.transaction.id))).toBe(false);
   });
 });

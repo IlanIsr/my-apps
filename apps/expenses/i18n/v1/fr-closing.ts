@@ -1,5 +1,7 @@
 import type { ClosingTexts } from "@/app/(v1)/statistics/closings/_components/texts";
 
+import { deMonth } from "./fr-grammar";
+
 const s = (n: number) => (n > 1 ? "s" : "");
 
 export const frClosing = {
@@ -24,6 +26,7 @@ export const frClosing = {
     historical: "Historique antérieur au suivi actif : ce mois se revoit, il ne se clôture pas.",
   },
   historyReview: {
+    pageTitle: (m) => `Revue de l’historique ${deMonth(m)}`,
     state: { "not-reviewed": "Non revu", "reviewed": "Revu — historique incomplet", "outdated": "Revu — à revoir" },
     title: "Revue de l’historique",
     help: "Ce mois précède le début du suivi actif. Son historique est utile mais incomplet : rien ne peut le compléter entièrement (espèces, carte repas, relevés absents). Le marquer comme revu enregistre ce que vous avez constaté — tel quel.",
@@ -60,7 +63,7 @@ export const frClosing = {
     noReport: "—",
   },
   page: {
-    title: (m) => `Clôture de ${m}`,
+    title: (m) => `Clôture ${deMonth(m)}`,
     crumb: "Clôtures",
     subOpen: "Vous pouvez déjà importer les relevés, rapprocher et mettre à jour les soldes : ces étapes seront prêtes le moment venu.",
     subProgress: (d) => `En cours depuis le ${d} · tout reste modifiable jusqu’à la confirmation`,
@@ -285,7 +288,7 @@ export const frClosing = {
     retry: "Générer à nouveau",
     pages: (n) => `${n} page${s(n)}`,
     languages: { fr: "français", en: "anglais", he: "hébreu" },
-    detailTitle: (m, v) => `Rapport de ${m} · version ${v}`,
+    detailTitle: (m, v) => `Rapport ${deMonth(m)} · version ${v}`,
     deliveries: "Envois",
     noDeliveries: "Aucun envoi.",
     deliveryKinds: { auto: "Envoi automatique initial", revised: "Envoi automatique de la version révisée", retry: "Nouvel essai après échec", manual: "Renvoi manuel explicite" },

@@ -106,3 +106,12 @@ The approved changes were applied to the real-data branch through the applicatio
 | Reference baseline | approved state recorded beside the 12.6 one | `verify-real.ts --baseline`: 23 / 23; `verify-acceptance.ts --expected`: 19 / 19 | private reports |
 
 Figures, private labels and the before/after reconciliation are in the protected folder only.
+
+## Final independent QA (2026-12-10)
+
+| Id | Severity | Root cause | Status | Implementation | Evidence |
+|---|---|---|---|---|---|
+| QA-FINAL-01 | high | Start = declared + confirmed only; flows read after the reference date only (projection, account projection), loan payments skipped their own day: an expected movement due today or overdue was counted nowhere | done (D-050) | `domain/balances.ts` (`pendingPosition`, `projectBalance`), `domain/projection/engine.ts` (`Flow.due`, carried flows, `carried`, `overdue-movements`, `possibly-included`), `server/projections.ts`, `server/balances.ts`, wording fr/en/he | `tests/unit/balances.test.ts`, `tests/unit/projection.test.ts`, `tests/integration/acceptance-projection-due.test.ts`, `e2e/qa-final.spec.ts`; read-only check on the real data |
+| QA-FINAL-02 | medium | The detail panel offered reconciliation from the payment method alone; a third-party purchase keeps its method and has no settlement | done (D-050) | `domain/imports/plan.ts` `statementReconcilable`, `server/imports.ts` `canReconcileWithStatement`, detail action and panel | `tests/unit/reconcilable.test.ts`, `acceptance-mixed-payments.test.ts`, `e2e/qa-final.spec.ts` |
+| QA-FINAL-03 | medium | The projection view rendered no page head | done (D-050) | `ProjectionsView` with `PageHeader` | `e2e/qa-final.spec.ts` |
+| QA-FINAL-04 | nit | « de {mois} » without elision; the historical page reused the closing title | done (D-050) | `i18n/v1/fr-grammar.ts`, French dictionaries, `ClosingView` (review title and badge) | `tests/unit/fr-grammar.test.ts`, `e2e/history-review.spec.ts`, `e2e/zz-closing.spec.ts` |

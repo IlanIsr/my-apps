@@ -252,6 +252,10 @@ export const enReport = {
           return `Rate of “${m.name}” unknown: interest and remaining principal not estimated.`;
         case "assumed-payment-day":
           return `Payment day of “${m.name}” assumed (anniversary date).`;
+        case "overdue-movements":
+          return `${m.count} expected movement${s(m.count)} overdue, not confirmed (${money(m.amount)}): counted from the first projected day.`;
+        case "possibly-included":
+          return `${m.count} expected movement${s(m.count)} (${money(m.amount)}) possibly already in the declared balance: not added.`;
         case "unverified-card-debits":
           return `${m.count} expected card debit${s(m.count)} (${money(m.amount)}) absent from the card’s imported statement.`;
         case "no-planned-income":

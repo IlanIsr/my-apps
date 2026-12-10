@@ -335,3 +335,54 @@ describe("REAL-018 — the variable estimate and the card debits say what they a
     expect(project(input({ flows: [bill] })).missing.some((m) => m.kind === "unverified-card-debits")).toBe(false);
   });
 });
+
+describe("QA-FINAL-01 — expected movements due today or overdue stay in the projection", () => {
+  it("a card debit due today and one overdue are carried into the rest of the month — counted once, dates and marks kept", () => {
+    const due = flow({ id: "bill-today", kind: "card", date: "2026-11-18", amount: -40000, origin: "settlement", accounting: null, due: "today" });
+    const late = flow({ id: "bill-late", kind: "card", date: "2026-11-16", amount: -5000, origin: "settlement", accounting: null, due: "overdue" });
+    const later = flow({ id: "rent", kind: "fixed", date: "2026-11-25", amount: -100000 });
+    const r = project(input({ flows: [due, late, later] }));
+    expect(r.rows[0]!.cards).toBe(45000);
+    expect(r.rows[0]!.sources.cards.sort()).toEqual(["bill-late", "bill-today"]);
+    // the balance takes them from the first projected day; the variable expenses of 12 days too
+    expect(r.rows[0]!.liquidityEnd).toBe(500000 - 45000 - 100000 - Math.round((300000 * 12) / 30));
+    expect(r.carried).toEqual({ count: 2, amount: -45000, overdue: 1, items: ["bill-late", "bill-today"] });
+    expect(r.missing).toContainEqual({ kind: "overdue-movements", count: 1, amount: 5000 });
+    expect(r.reliability).toBe("reduced");
+    // never placed again after today
+    expect(r.rows.slice(1).every((x) => x.cards === 0)).toBe(true);
+  });
+
+  it("an overdue movement from the previous month keeps its date and is carried into the current one; a month-end reference carries into the next month", () => {
+    const late = flow({ id: "late", kind: "card", date: "2026-10-31", amount: -7000, origin: "settlement", accounting: null, due: "overdue" });
+    expect(project(input({ flows: [late] })).rows[0]!.cards).toBe(7000);
+    const atMonthEnd = project(input({ today: "2026-11-30", flows: [{ ...late, date: "2026-11-30", due: "today" }] }));
+    expect(atMonthEnd.rows[0]!.month).toBe("2026-12");
+    expect(atMonthEnd.rows[0]!.cards).toBe(7000);
+  });
+
+  it("movements the declared balance may already hold are not added, and are said: never assumed either way", () => {
+    const r = project(input({ possiblyIncluded: { count: 1, amount: -3000 } }));
+    expect(r.rows[0]!.cards).toBe(0);
+    expect(r.missing).toContainEqual({ kind: "possibly-included", count: 1, amount: 3000 });
+    expect(r.reliability).toBe("reduced");
+  });
+
+  it("an unknown start stays unknown; the carried movements are still listed", () => {
+    const due = flow({ id: "d", kind: "card", date: "2026-11-18", amount: -40000, origin: "settlement", accounting: null, due: "today" });
+    const r = project(input({ flows: [due], start: [{ ...input().start[0]!, declared: null, estimated: null, freshness: { status: "never", ageDays: null } }] }));
+    expect(r.rows.every((x) => x.liquidityEnd === null)).toBe(true);
+    expect(r.carried.items).toEqual(["d"]);
+  });
+});
+
+describe("QA-FINAL-01 — a loan payment due today", () => {
+  it("carried, it lowers the projected principal in the first month as it lowers the balance", () => {
+    const loan = { id: "L", name: "Prêt", type: "loan" as const, endDate: "2030-01-10", monthly: 100000, outstanding: 5000000, rateAt: () => 36000, interestOf: (o: number) => Math.round(o / 200) };
+    const due = flow({ id: "cm:L:2026-11-18", kind: "loan", date: "2026-11-18", amount: -100000, origin: "commitment", accounting: { income: 0, expense: 0 }, commitmentId: "L", due: "today" });
+    const r = project(input({ commitments: [loan], flows: applyLoanInterest([due], [loan]) }));
+    expect(r.rows[0]!.loans).toBe(100000);
+    // 5 000 000 − (100 000 − 25 000 of interest)
+    expect(r.debt[0]!.values[0]).toBe(4925000);
+  });
+});

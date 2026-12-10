@@ -63,6 +63,11 @@ export interface Flow {
   /** Expense categories of a planned or future-dated expense (budget fallback netting, D-022). */
   categories?: { categoryId: string | null; amount: Agorot }[];
   label: string;
+  /**
+   * QA-FINAL-01: an expected movement not confirmed although its date has come — `today` or `overdue` since its
+   * account's declaration. Carried into the projection from its first day, once; its own `date` is kept (never a new one).
+   */
+  due?: "today" | "overdue";
 }
 
 export interface StartAccount {
@@ -112,6 +117,11 @@ export interface ProjectionInput {
   awaiting?: { count: number; amount: Agorot; items?: ExposureItem[] };
   /** Commitments whose payment day is assumed (their start's anniversary — no payment day configured). */
   assumedPaymentDays?: { id: string; name: string }[];
+  /**
+   * QA-FINAL-01: unconfirmed movements dated on or before their account's declaration — the declared balance may or
+   * may not hold them: not added, listed (never assumed either way).
+   */
+  possiblyIncluded?: { count: number; amount: Agorot };
   commitments: CommitmentInfo[];
   /** Freshness thresholds (days). */
   thresholds: { attentionDays: number; unreliableDays: number };
@@ -187,6 +197,10 @@ export type MissingInput =
   | { kind: "no-planned-income"; recentIncome: boolean }
   /** Expected card debits absent from the card's own imported statement: included, not documented. */
   | { kind: "unverified-card-debits"; count: number; amount: Agorot }
+  /** Expected movements past their date, not confirmed yet: carried into the projection (amount, absolute). */
+  | { kind: "overdue-movements"; count: number; amount: Agorot }
+  /** Unconfirmed movements the declared balance may already hold: not added (amount, absolute). */
+  | { kind: "possibly-included"; count: number; amount: Agorot }
   | { kind: "irregular-income" };
 
 export interface ProjectionResult {
@@ -216,6 +230,8 @@ export interface ProjectionResult {
   outlook: NegativeOutlook;
   /** Overdue planned operations awaiting confirmation: unresolved exposure, outside the main projection. */
   exposure: { count: number; calculable: Agorot; uncalculable: number; items: ExposureItem[] };
+  /** QA-FINAL-01: expected movements due today or overdue, carried from the first projected day (flow ids). */
+  carried: { count: number; amount: Agorot; overdue: number; items: string[] };
   assumptions: {
     method: ProjectionSettings["method"];
     variablePct: number;
@@ -285,9 +301,11 @@ function run(input: ProjectionInput, scenario: Scenario) {
   const startAmount = input.start.length && input.start.every((a) => a.estimated !== null) ? input.start.reduce((s, a) => s + a.estimated!, 0) : null;
   const variableMonthly = input.variable.monthly === null ? null : adjust(input.variable.monthly, varPct);
 
-  // scenario-adjusted dated flows (only estimates move)
+  // scenario-adjusted dated flows (only estimates move); a movement due or overdue counts from the first projected day
+  const first = months[0]?.from ?? addDays(input.today, 1);
+  const at = (f: Flow) => (f.due ? first : f.date);
   const flows = input.flows
-    .filter((f) => compareDates(f.date, input.today) > 0 && compareDates(f.date, end) <= 0)
+    .filter((f) => !!f.due || (compareDates(f.date, input.today) > 0 && compareDates(f.date, end) <= 0))
     .map((f) => {
       if (f.certainty !== "estimated" || f.origin === "settlement") return f;
       const pct = f.amount > 0 ? incPct : varPct;
@@ -295,12 +313,12 @@ function run(input: ProjectionInput, scenario: Scenario) {
       return { ...f, amount, accounting: f.accounting ? { income: f.amount > 0 ? amount : f.accounting.income, expense: f.amount < 0 ? -amount : f.accounting.expense } : null };
     });
   const byDay = new Map<IsoDate, Agorot>();
-  for (const f of flows) byDay.set(f.date, (byDay.get(f.date) ?? 0) + f.amount);
+  for (const f of flows) byDay.set(at(f), (byDay.get(at(f)) ?? 0) + f.amount);
 
   let balance = startAmount;
   let firstNegative: IsoDate | null = null;
   const rows: MonthRow[] = months.map((m) => {
-    const inMonth = flows.filter((f) => compareDates(f.date, m.from) >= 0 && compareDates(f.date, m.to) <= 0);
+    const inMonth = flows.filter((f) => compareDates(at(f), m.from) >= 0 && compareDates(at(f), m.to) <= 0);
     const sum = (pred: (f: Flow) => boolean) => inMonth.filter(pred).reduce((s, f) => s + f.amount, 0);
     const ids = (pred: (f: Flow) => boolean) => inMonth.filter(pred).map((f) => f.id);
     const days = dayOfMonth(m.to) - dayOfMonth(m.from) + 1;
@@ -401,7 +419,9 @@ function debtPath(input: ProjectionInput, rows: MonthRow[], flows: Flow[]) {
     .map((c) => {
       let o = c.outstanding;
       const values = rows.map((r) => {
-        for (const f of flows.filter((x) => x.commitmentId === c.id && repays(x) && compareDates(x.date, r.from) >= 0 && compareDates(x.date, r.to) <= 0)) o = afterPayment(c, o, f);
+        // a payment carried as due or overdue reduces the principal from the first projected day, like the balance
+        const when = (x: Flow) => (x.due ? (rows[0]?.from ?? x.date) : x.date);
+        for (const f of flows.filter((x) => x.commitmentId === c.id && repays(x) && compareDates(when(x), r.from) >= 0 && compareDates(when(x), r.to) <= 0)) o = afterPayment(c, o, f);
         return o;
       });
       return { id: c.id, name: c.name, values };
@@ -433,6 +453,10 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
   for (const c of input.assumedPaymentDays ?? []) missing.push({ kind: "assumed-payment-day", name: c.name });
   const noRate = unknownRates(input, main.flows);
   for (const c of noRate) missing.push({ kind: "loan-rate-unknown", name: c.name });
+  const carried = main.flows.filter((f) => f.due);
+  const late = carried.filter((f) => f.due === "overdue");
+  if (late.length) missing.push({ kind: "overdue-movements", count: late.length, amount: Math.abs(late.reduce((s, f) => s + f.amount, 0)) });
+  if (input.possiblyIncluded?.count) missing.push({ kind: "possibly-included", count: input.possiblyIncluded.count, amount: Math.abs(input.possiblyIncluded.amount) });
   const stray = main.flows.filter((f) => f.unverified);
   if (stray.length) missing.push({ kind: "unverified-card-debits", count: stray.length, amount: -stray.reduce((s, f) => s + f.amount, 0) });
   const incomePlanned = main.flows.some((f) => f.kind === "income" && f.amount > 0);
@@ -453,6 +477,8 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
           input.assumedPaymentDays?.length ||
           noRate.length ||
           stray.length ||
+          late.length ||
+          input.possiblyIncluded?.count ||
           incomeLeftOut ||
           input.undated.count ||
           input.probable.count
@@ -477,6 +503,7 @@ export function project(input: ProjectionInput, scenario: Scenario = input.setti
     firstNegative: main.firstNegative,
     outlook: negativeOutlook(main.rows),
     exposure: exposureOf(input),
+    carried: { count: carried.length, amount: carried.reduce((s, f) => s + f.amount, 0), overdue: late.length, items: carried.map((f) => f.id).sort() },
     assumptions: {
       method: input.settings.method,
       variablePct: main.varPct,

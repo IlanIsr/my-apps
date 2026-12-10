@@ -20,6 +20,7 @@ import * as bulk from "@/server/bulk";
 import { categoryUsage } from "@/server/categories";
 import { createEntry, storedOf, transactionHistory, updateEntry } from "@/server/entry";
 import { loadEnvelopes, RETURN_METHODS } from "@/server/envelopes";
+import { canReconcileWithStatement } from "@/server/imports";
 import { createEntryWithRule } from "@/server/recurring";
 import * as favs from "@/server/favorites";
 import { queryRegister, type RegisterQuery, type RegisterResult } from "@/server/register";
@@ -209,6 +210,8 @@ export async function transactionDetailAction(id: string) {
         /** TX-08 / TX-09: the receipt behind it, or whether one can be entered for it (a personal expense without receipt). */
         receipt: v.transaction.receiptId ? { id: v.transaction.receiptId } : null,
         canAttachReceipt: !v.transaction.receiptId && v.transaction.kind === "expense" && v.transaction.funding === "personal",
+        /** QA-FINAL-02: a personal movement a statement can show, not reconciled yet (never a purchase paid by another person). */
+        canReconcile: await canReconcileWithStatement(db, ctx, v),
         /** REAL-042: the envelope the operation was filed under, and whether its cash still has to go back to the account. */
         envelope: env ? { id: env.id, name: env.name, toReturn: (RETURN_METHODS as readonly string[]).includes(v.transaction.method ?? "") && v.transaction.kind === "expense" ? (v.transaction.returnedOn ? "returned" : "pending") : null, returnedOn: v.transaction.returnedOn } : null,
         history: (await transactionHistory(db, ctx, id)).map((h) => ({ at: h.at.toISOString(), action: h.action, origin: h.origin, reason: h.reason })),

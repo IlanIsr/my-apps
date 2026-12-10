@@ -250,6 +250,10 @@ export const heReport = {
           return `הריבית של „${m.name}” אינה ידועה: הריבית ויתרת הקרן לא נאמדו.`;
         case "assumed-payment-day":
           return `יום התשלום של „${m.name}” הונח (תאריך יום השנה).`;
+        case "overdue-movements":
+          return `${m.count} תנועות צפויות באיחור שלא אושרו (${money(m.amount)}): נספרות מהיום הראשון של התחזית.`;
+        case "possibly-included":
+          return `${m.count} תנועות צפויות (${money(m.amount)}) שאולי כבר כלולות ביתרה המוצהרת: לא נוספו.`;
         case "unverified-card-debits":
           return `${m.count === 1 ? "חיוב כרטיס צפוי אחד" : `${m.count} חיובי כרטיס צפויים`} (${money(m.amount)}) שאינם בדף החשבון המיובא של הכרטיס.`;
         case "no-planned-income":

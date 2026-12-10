@@ -36,6 +36,8 @@ test.describe("history before active tracking (D-048)", () => {
     await page.waitForLoadState("networkidle");
     const panel = page.getByTestId("history-review");
     await expect(panel).toBeVisible();
+    // QA-FINAL-04: the page is the month's review — never titled as a closing
+    await expect(page.getByRole("heading", { level: 1, name: "Revue de l’historique de janvier 2026" })).toBeVisible();
     await expect(page.getByText("Une revue n’est pas une clôture")).toBeVisible();
     const before = await sql`select count(*)::int n from fin.month_reviews where owner_id = ${owner()} and month = '2026-01'`;
     await page.getByTestId("history-review-action").getByRole("button").click();
