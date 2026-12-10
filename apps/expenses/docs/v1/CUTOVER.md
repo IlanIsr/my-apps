@@ -43,6 +43,10 @@ A fresh encrypted dump is taken under maintenance mode; the 2026-12-01 dump is n
 
 The existing photo reading and its V1 integration must be verified before the cutover. `AI_PHOTO_ENABLED` is not enabled on the Preview without the user's approval.
 
+## P13-7 Preview deployments of `expenses-v1` (user decision, 2026-12-10)
+
+Disabled since migration 0033 (`git.deploymentEnabled` in `apps/expenses/vercel.json`): a Preview build migrates `preprod`, and 0033 must not reach it uncoordinated. Reactivation is postponed to Phase 13: remove the setting deliberately, knowing the next Preview build applies 0033 (and any later migration) to `preprod`, then check the Preview and the synthetic acceptance data.
+
 ## P13-6 After the validated cutover
 
 Delete `scripts/legacy-migration/` (temporary migration tooling) and `app/api/reports/diagnostic/` (PROGRESS, Phase 13 checklist); remove the `real` target and the Neon working branches once the user confirms.

@@ -5,7 +5,7 @@ The continuation point: where the project stands, what is forbidden, what is ope
 ## State (2026-12-10)
 
 - **Phase 12.7 — the user's manual acceptance of the real data.** Phases 0–11 approved; 12.1–12.6 done and accepted at the technical level (D-041, D-042). Phase 12 is **not** formally approved; Phase 13 (production cutover) is **not** started.
-- **Final correction campaign done (D-046 … D-049):** loan payments without their split, card cash withdrawals, active tracking from November with history reviewed (never closed), « final » replaced by what coverage really says, mixed payments and purchases paid by another person, household appliances. Applied to `v1-real` through the services (private plan, dry run first, idempotent); the issuer's December and January exports imported after a dry run and an idempotency check on a disposable copy. Verified against the private approved-state baseline (the 12.6 reference kept).
+- **Final correction campaign done (D-046 … D-049):** loan payments without their split, card cash withdrawals, active tracking from November with history reviewed (never closed), « final » replaced by what coverage really says, mixed payments and purchases paid by another person, household appliances. Applied to `v1-real` through the services (private plan, dry run first, idempotent); the issuer's December and January exports imported after a dry run and an idempotency check on a disposable copy. Verified against the private approved-state baseline (the 12.6 reference kept). The user's final adjustments of 2026-12-10 are applied the same way; November has no blocking statement line left (not closed); the two disposable verification copies are deleted.
 - No month is closed or reviewed; nothing was sent. Production runs the legacy application from `main`; nothing of V1 is deployed there. Preview deployments of `expenses-v1` are disabled (migration 0033 must not reach preprod uncoordinated).
 
 ## Hard limits
@@ -34,9 +34,10 @@ The continuation point: where the project stands, what is forbidden, what is ope
 
 ## Open items
 
-- **User:** targeted acceptance on the local application; the November lines and operations still needing a decision (list in the protected folder: the remaining card line, the probable duplicate not established, the card attribution of a small purchase, the payment-app transfer); deletion of the two disposable verification copies (identities in the private report); when to re-enable Preview deployments of `expenses-v1` (migration 0033 would then reach preprod).
+- **User:** targeted acceptance on the local application; the November lines and operations still needing a decision (list in the protected folder: the remaining card line, the probable duplicate not established, the card attribution of a small purchase, the payment-app transfer); the remaining historical lines and operations are handled progressively through normal use (no campaign).
 - **Provisional:** the financed purchase's representation — accepted for cash-flow projections only; its estimated financing adjustment is a planned estimate, never a confirmed expense.
 - **Later, with the checkpoint:** the rehearsal branch (parent of the checkpoint) can only go when the checkpoint does.
+- **Phase 13:** re-enable Preview deployments of `expenses-v1` (`CUTOVER.md` P13-7).
 - **Before the cutover:** delete the temporary tooling (`scripts/legacy-migration/`, its tests, and its import in `next.config.js`) and `app/api/reports/diagnostic/`; DEC-25 (photo reading) stays the user's decision; re-enable Preview deployments.
 - **Backlog, non-blocking:** Trello cards for the Cibus allowance, several card issuers, accessibility and the automatic synchronisation of the reference rate — links in `PROGRESS.md` § Open items.
 

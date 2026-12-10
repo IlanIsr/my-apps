@@ -17,7 +17,10 @@ import { applyBulk, previewBulk } from "@/server/bulk";
 import { addDefaultCategory } from "@/server/categories";
 import { listCommitments } from "@/server/commitments";
 import type { Ctx, FinDb } from "@/server/core";
+import { draftFromTransaction } from "@/domain/entry";
+import { storedOf, updateEntry } from "@/server/entry";
 import { mergeIntoPurchase, pendingLineView, resolvePendingLine } from "@/server/imports";
+import { getTransaction } from "@/server/transactions";
 import { getPreferences, updatePreferences } from "@/server/preferences";
 import { changeReceiptPayment, convertReceipt } from "@/server/receipts";
 
@@ -48,6 +51,11 @@ interface Plan {
   payments: { transactionId: string; payment: string; otherPart: { payment: "cash" | "cibus"; amount: number } | null; expect: Expect }[];
   reclassify: { group: string; to: string; from: string | null; merchants: string[]; expected: number; note?: string }[];
   merges?: { redundantTransactionId: string; into: string; expect: Expect }[];
+  /** Second approval (adjustments): the reason recorded for these steps. */
+  reasonAdjustments?: string;
+  pendingPurchases?: { lineId: string | null; category: string; merchantFromLine: boolean; expect: Expect }[];
+  thirdPartyEntries?: { transactionId: string; payer: string; expect: Expect }[];
+  notes?: { transactionId: string; note: string; expect: Expect }[];
 }
 const plan = JSON.parse(readFileSync(planPath, "utf8")) as Plan;
 const targets = JSON.parse(readFileSync(new URL("../cli-targets.json", import.meta.url), "utf8")) as { real: { endpointId: string } };
@@ -225,6 +233,62 @@ try {
         }
         note(label, "done", `${res.eligible.length} operation(s)`, { from: g.from }, { to: g.to, ids: pending });
       }
+    }
+  }
+
+  // ── adjustments approved afterwards (same rules: checked against the plan, through the services, idempotent) ──
+  const actx: Ctx = { ...ctx, reason: plan.reasonAdjustments ?? plan.reason };
+  for (const x of plan.pendingPurchases ?? []) {
+    const label = `pending card line → purchase in ${x.category} (${x.expect.date})`;
+    const candidates = await db.select().from(statementLines).where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.date, x.expect.date), eq(statementLines.amount, x.expect.amount)));
+    // (a resolved line is superseded by a new line of the same import: the planned one is found by its identity)
+    const planned = x.lineId ? candidates.find((l) => l.id === x.lineId) : null;
+    const lines = candidates.filter((l) => (!x.expect.descriptionIncludes || l.description.includes(x.expect.descriptionIncludes)) && (!planned || (l.batchId === planned.batchId && l.fingerprint === planned.fingerprint)));
+    const open = lines.filter((l) => l.state === "applied" && l.outcome === "later");
+    const done = lines.filter((l) => l.state === "applied" && l.outcome === "created" && l.transactionId);
+    const cat = byKey(x.category);
+    if (!cat) note(label, "refused", "category not found");
+    else if (open.length === 0 && done.length === 1) {
+      const [t] = await db.select().from(transactions).where(eq(transactions.id, done[0]!.transactionId!));
+      note(label, t?.kind === "expense" && t.funding === "personal" ? "already" : "refused");
+    } else if (open.length !== 1) note(label, "refused", `pending lines matching the plan: ${open.length}`);
+    else if (!apply) note(label, "would", "", { line: open[0]!.id });
+    else {
+      const view = await pendingLineView(db, actx, open[0]!.id, today);
+      if (!view.kinds.includes("purchase")) note(label, "refused", "the line does not offer a purchase");
+      else {
+        const r = await resolvePendingLine(db, actx, open[0]!.id, { token: view.token, decision: { action: "create", kind: "purchase", categoryId: cat.id, merchantName: x.merchantFromLine ? open[0]!.description.slice(0, 80) : null, merchantId: null, counterAccountId: null } }, today);
+        note(label, "done", "", { line: open[0]!.id }, r);
+      }
+    }
+  }
+  for (const x of plan.thirdPartyEntries ?? []) {
+    const label = `purchase paid by another person, without receipt (${x.expect.date})`;
+    const [t] = await db.select().from(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, x.transactionId)));
+    if (!t || t.date !== x.expect.date || t.amount !== x.expect.amount || t.kind !== "expense") note(label, "refused", "not the planned purchase");
+    else if (t.funding === "third_party") note(label, "already");
+    else if (t.receiptId || t.envelopeId) note(label, "refused", "receipt or envelope: not this path");
+    else {
+      const v = await getTransaction(db, actx, t.id);
+      const d = draftFromTransaction(storedOf(v), "edit", today);
+      if (!d) note(label, "refused", "no draft");
+      else if (!apply) note(label, "would", "", { funding: t.funding });
+      else {
+        const res = await updateEntry(db, actx, t.id, t.revision, { draft: { ...d, kind: "thirdparty", counterparty: x.payer, otherPart: null }, merchantName: null }, today);
+        note(label, "done", "", { funding: t.funding }, { funding: res.transaction.funding });
+      }
+    }
+  }
+  for (const x of plan.notes ?? []) {
+    const label = `note on a purchase (${x.expect.date})`;
+    const [t] = await db.select().from(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, x.transactionId)));
+    if (!t || t.date !== x.expect.date || t.amount !== x.expect.amount) note(label, "refused", "not the planned purchase");
+    else if (t.note?.includes(x.note)) note(label, "already");
+    else if (!apply) note(label, "would", "", { note: t.note });
+    else {
+      const p = await previewBulk(db, actx, [t.id], { type: "note", value: x.note });
+      await applyBulk(db, actx, [t.id], { type: "note", value: x.note }, { eligible: p.eligible.length, total: p.total });
+      note(label, "done");
     }
   }
 
