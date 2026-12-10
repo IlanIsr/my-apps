@@ -190,6 +190,8 @@ test.describe("desktop", () => {
 
   test("report settings: the attachment needs the explicit opt-in; no email leaves without a configured provider", async ({ page }) => {
     await page.goto("/settings/reports");
+    // D-4: without a provider, said up front — the reports stay available as PDF
+    await expect(page.getByTestId("mail-off")).toContainText("aucun rapport n’est envoyé");
     await page.getByRole("textbox", { name: "Adresse e-mail" }).fill("e2e-reports@example.test");
     await page.getByRole("button", { name: "Envoyer le lien de vérification" }).click();
     await expect(page.getByText("L’envoi d’e-mails n’est pas encore configuré sur ce serveur.")).toBeVisible();

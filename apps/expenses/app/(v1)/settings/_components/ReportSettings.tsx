@@ -25,12 +25,15 @@ import { type ChangeKindTexts, StHead } from "./StHead";
 export function ReportSettingsView({
   prefs,
   recipient,
+  mailAvailable,
   c,
   nav,
   kinds,
 }: {
   prefs: Preferences["reports"];
   recipient: { address: string; verified: boolean; pending: boolean } | null;
+  /** D-4: false while this deployment has no email provider — said up front; the reports stay available as PDF. */
+  mailAvailable: boolean;
   c: CommonTexts;
   nav: SettingsNavTexts;
   kinds: Record<ChangeKind, ChangeKindTexts>;
@@ -47,6 +50,11 @@ export function ReportSettingsView({
       <StHead page="reports" nav={nav} kinds={kinds} sub={t.sub} />
       <Section id="set:rep-recipient" title={t.recipient}>
         <div className="ex-stack" style={{ gap: 10 }}>
+          {mailAvailable ? null : (
+            <Alert severity="info" data-testid="mail-off">
+              {t.mailOff}
+            </Alert>
+          )}
           {recipient ? (
             <div className="ex-row" style={{ gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <b>{recipient.address}</b>

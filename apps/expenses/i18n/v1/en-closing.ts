@@ -389,6 +389,7 @@ export const enClosing = {
     save: "Save",
     saved: "Report settings saved",
     providerNote: "Sender: Expenses <rapports@expenses.myappshub.dev>.",
+    mailOff: "Email sending is not available yet: no report is sent for now. Your monthly reports remain available in the application, as PDF (Statistics › Reports).",
     verifyTitle: "Confirm the report address",
     verifyText: "Confirm that this address should receive your monthly reports.",
     verifyButton: "Confirm the address",

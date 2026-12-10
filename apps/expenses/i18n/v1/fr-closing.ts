@@ -391,6 +391,7 @@ export const frClosing = {
     save: "Enregistrer",
     saved: "Réglages des rapports enregistrés",
     providerNote: "Expéditeur : Expenses <rapports@expenses.myappshub.dev>.",
+    mailOff: "L’envoi d’e-mails n’est pas encore disponible : aucun rapport n’est envoyé pour le moment. Vos rapports mensuels restent disponibles dans l’application, en PDF (Statistiques › Rapports).",
     verifyTitle: "Confirmer l’adresse des rapports",
     verifyText: "Confirmez que cette adresse doit recevoir vos rapports mensuels.",
     verifyButton: "Confirmer l’adresse",

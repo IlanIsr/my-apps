@@ -268,6 +268,8 @@ export interface ClosingTexts {
     save: string;
     saved: string;
     providerNote: string;
+    /** D-4: no email provider on this deployment. */
+    mailOff: string;
     verifyTitle: string;
     verifyText: string;
     verifyButton: string;

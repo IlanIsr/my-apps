@@ -66,6 +66,9 @@ export interface MailProvider {
 
 export const MAIL_FROM_DEFAULT = "Expenses <rapports@expenses.myappshub.dev>";
 
+/** D-4: whether this deployment can send email at all (a provider key is configured). Without it nothing is sent. */
+export const mailAvailable = () => Boolean(process.env.RESEND_API_KEY);
+
 /** Resend's REST API (no SDK), with its Idempotency-Key header. */
 export const resendProvider: MailProvider = {
   async send(mail) {

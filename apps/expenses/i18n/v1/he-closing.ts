@@ -387,6 +387,7 @@ export const heClosing = {
     save: "שמירה",
     saved: "הגדרות הדוחות נשמרו",
     providerNote: "שולח: Expenses <rapports@expenses.myappshub.dev>.",
+    mailOff: "שליחת דוא״ל עדיין אינה זמינה: בינתיים לא נשלח שום דוח. הדוחות החודשיים שלכם זמינים באפליקציה כ-PDF (סטטיסטיקה › דוחות).",
     verifyTitle: "אישור כתובת הדוחות",
     verifyText: "אשרו שכתובת זו תקבל את הדוחות החודשיים שלכם.",
     verifyButton: "אישור הכתובת",

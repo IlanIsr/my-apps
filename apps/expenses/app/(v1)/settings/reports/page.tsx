@@ -1,4 +1,4 @@
-import { getRecipient } from "@/server/email";
+import { getRecipient, mailAvailable } from "@/server/email";
 
 import { settingsContext } from "../_components/load";
 import { ReportSettingsView } from "../_components/ReportSettings";
@@ -7,5 +7,5 @@ import { ReportSettingsView } from "../_components/ReportSettings";
 export default async function ReportSettingsPage() {
   const s = await settingsContext();
   const recipient = await getRecipient(s.db, s.ctx);
-  return <ReportSettingsView prefs={s.prefs.reports} recipient={recipient} {...s.chrome} />;
+  return <ReportSettingsView prefs={s.prefs.reports} recipient={recipient} mailAvailable={mailAvailable()} {...s.chrome} />;
 }
