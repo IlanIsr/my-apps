@@ -88,3 +88,15 @@ describe("P13-2 — jobs and the CLI during maintenance", () => {
     await expect(runCli(["jobs", "run", "--owner", "user_test", "--apply"], { db: untouchable as never, env: "test", today: "2031-01-01", write: () => {} })).rejects.toThrow(/maintenance/);
   });
 });
+
+describe("P13-2 — no write while a page is read during maintenance", () => {
+  afterEach(() => {
+    delete process.env.EXPENSES_MAINTENANCE;
+  });
+  it("a new user's default categories are not created during maintenance (the first visit writes them otherwise)", async () => {
+    process.env.EXPENSES_MAINTENANCE = "read-only";
+    const { ensureDefaultCategories } = await import("@/server/categories");
+    const untouchable = new Proxy({}, { get: () => { throw new Error("the database was reached during maintenance"); } });
+    await expect(ensureDefaultCategories(untouchable as never, { ownerId: "user_x", origin: "user" })).resolves.toBeUndefined();
+  });
+});

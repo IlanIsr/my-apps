@@ -11,7 +11,13 @@ import { e2eEnv, target } from "../e2e/env";
 
 const sql = neon(e2eEnv().databaseUrl);
 const owner = () => process.env.EXPENSES_E2E_USER_ID!;
-const state = async () => (await sql`select (select count(*) from fin.transactions where owner_id = ${owner()})::int t, (select count(*) from fin.audit_log where owner_id = ${owner()})::int a, (select count(*) from fin.jobs where owner_id = ${owner()})::int j`)[0];
+/** Rows of every V1 table holding this user's data, and the user's jobs: the whole footprint of a write. */
+const state = async () => {
+  const tables = await sql`select table_name t from information_schema.columns where table_schema = 'fin' and column_name = 'owner_id' and table_name in (select table_name from information_schema.tables where table_schema = 'fin' and table_type = 'BASE TABLE') order by 1`;
+  const out: Record<string, number> = {};
+  for (const { t } of tables) out[t] = (await sql.query(`select count(*)::int n from fin."${t}" where owner_id = $1`, [owner()]))[0]!.n;
+  return out;
+};
 
 test("signed in during maintenance: pages are read, every write is refused and nothing changes", async ({ page }) => {
   await setupClerkTestingToken({ page });

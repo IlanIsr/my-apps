@@ -33,11 +33,14 @@ import { STRUCTURAL_TOUCH, closingTouchImpact } from "@/domain/closing";
 
 import { type Ctx, type Executor, type FinDb, type FinTx, ServiceError, audit, inTransaction } from "./core";
 import { uuid } from "./validate";
+import { maintenanceMode } from "@/lib/v1/maintenance";
 
 export type CategoryRow = typeof categories.$inferSelect;
 
 /** Creates the default categories the first time a user needs them (idempotent). */
 export async function ensureDefaultCategories(db: FinDb, ctx: Ctx): Promise<void> {
+  // P13-2: reading a page during maintenance writes nothing (a new user's first visit waits for the end of it)
+  if (maintenanceMode() !== "off") return;
   const existing = await db.select({ id: categories.id }).from(categories).where(eq(categories.ownerId, ctx.ownerId)).limit(1);
   if (existing.length > 0) return;
   await inTransaction(db, async (tx) => {
