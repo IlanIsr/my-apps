@@ -19,6 +19,7 @@ Each app's description, data model, routes and deployment are in **its own `apps
 - Shared packages (`@repo/ui`, `@repo/auth`, `@repo/hebcal`, `@repo/anniversaries`, …), styling (Tailwind v4, HeroUI) and **Auth (Clerk v7)**: `packages/CLAUDE.md` — read it before touching a package, a sign-in page, `proxy.ts` or a HeroUI control.
 - The i18n pattern every app follows (component-owned text types): `apps/app-1/CLAUDE.md` § i18n.
 - Review standards (read at review time): `CODING_STANDARDS.md`.
+- Before a database-heavy campaign (full e2e suite, real-database tests, rehearsal, branch copies, full-data verification): preflight and stopping rules in `INFRASTRUCTURE_BUDGET.md`, since a project's branches share production's quota.
 
 All apps except `sournois` (public) are gated behind Clerk auth — see `packages/CLAUDE.md` § Auth.
 
