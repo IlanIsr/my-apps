@@ -277,6 +277,9 @@ export const frTransactions = {
     operations: "{n, plural, one {# opération} other {# opérations}}",
     shown: "{shown, plural, one {# opération affichée} other {# opérations affichées}} sur {total}",
     byPerspective: { transaction: "Perspective : date d’achat", settlement: "Perspective : date de débit · les achats en plusieurs fois apparaissent par échéance" },
+    netContribution: "Contribution aux dépenses nettes",
+    netContributionHelp: "Ce que ces opérations ajoutent aux dépenses personnelles nettes (le chiffre de l’indicateur) : une échéance de prêt n’y apporte que ses intérêts et frais, un achat payé par un tiers rien. Les montants ci-dessus sont les montants bruts des opérations.",
+    netUnknown: "dont {n, plural, one {# échéance} other {# échéances}} de prêt sans répartition : intérêts et frais inconnus, non comptés — montant brut",
     loadMore: "Afficher plus",
     row: {
       select: "Sélectionner {name}",

@@ -67,6 +67,19 @@ test.describe("desktop", () => {
     await expect(page).toHaveURL(/\/transactions\?from=\d{4}-\d{2}-01&to=\d{4}-\d{2}-\d{2}&perspective=purchase&kinds=income/);
   });
 
+  test("QA-FINAL-05 — the net expenses KPI and its register tell the same figure: the register states its contribution to net expenses", async ({ page }) => {
+    await page.goto("/statistics");
+    const net = page.locator(".ov-kpis .ex-kpi").nth(0);
+    // whole shekels on the KPI, agorot in the register: compared on the shekel (± 1 for the rounding)
+    const shekels = (text: string) => Number(text.replace(/[\u00a0\u202f\s]/g, "").split(",")[0]!.replace(/[^\d]/g, ""));
+    const value = shekels(await net.locator(".ex-amt").first().innerText());
+    await net.click();
+    await expect(page).toHaveURL(/kinds=expense%2Cinstallment%2Crefund%2Creimbursement%2Cloan_pay%2Cdebt_pay/);
+    const footer = page.getByTestId("register-net-expense");
+    await expect(footer).toBeVisible();
+    expect(Math.abs(shekels(await footer.locator(".ex-amt").first().innerText()) - value)).toBeLessThanOrEqual(1);
+  });
+
   test("customising is stored on the account: hide a widget, add a KPI, reload, reset", async ({ page }) => {
     await page.goto("/statistics");
     await page.getByRole("button", { name: "Personnaliser" }).click();

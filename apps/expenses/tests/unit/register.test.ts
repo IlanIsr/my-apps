@@ -76,7 +76,21 @@ describe("grouping, sorting, subtotals and pagination", () => {
       out: 1000,
       in: 300,
       neutral: 5000,
+      expense: 0,
+      expenseUnknown: { count: 0, amount: 0 },
     });
+  });
+
+  it("QA-FINAL-05 — beside the gross amounts, the lines' contribution to net expenses; an unknown one is counted apart, never 0", () => {
+    const t = subtotals([
+      line({ amount: 1000, expense: 1000 }),
+      line({ kind: "refund", direction: "in", amount: 300, expense: -300 }),
+      line({ kind: "loan_pay", amount: 6000, expense: 1600 }),
+      line({ kind: "loan_pay", amount: 6000, expense: null }),
+    ]);
+    expect(t.out).toBe(13000);
+    expect(t.expense).toBe(2300);
+    expect(t.expenseUnknown).toEqual({ count: 1, amount: 6000 });
   });
 
   it("by day, newest first; within a day by the chosen sort; group totals cover the whole group, not the page", () => {

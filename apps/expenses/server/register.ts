@@ -17,8 +17,10 @@ import { accounts, cards, categories, merchants, paymentMethods, statementLines,
 import { isIsoDate } from "@/domain/dates";
 import { ENTRY_KINDS, entryKindOf } from "@/domain/entry";
 import { type GroupBy, type LineKind, type RegisterLine, type RegisterPage, type SortKey, buildRegister, isOperationReconciled, lineDirection } from "@/domain/register";
+import { type Fact, factsOf } from "@/domain/stats/facts";
 
 import type { Ctx, Executor } from "./core";
+import { toOperation } from "./transactions";
 
 const date = z.string().refine(isIsoDate);
 const ids = z.array(z.uuid()).max(200).default([]);
@@ -138,6 +140,22 @@ export async function queryRegister(
 
   const facts: RegisterResult["facts"] = {};
   const lines: RegisterLine[] = [];
+  const linksOf = (id: string) => links.filter((l) => l.fromId === id || l.toId === id);
+  /**
+   * QA-FINAL-05: the operation's personal expense facts — the very facts the KPIs sum (`factsOf`), restricted to the
+   * filtered categories; null when its expense is unknown (a loan payment whose split is not known).
+   */
+  const expenseFacts = (t: (typeof txs)[number]): Fact[] | null => {
+    if (t.kind === "repayment" && t.principal === null) return null;
+    try {
+      const op = toOperation({ transaction: t, allocations: allocsOf.get(t.id) ?? [], settlements: settsOf.get(t.id) ?? [], links: linksOf(t.id) } as Parameters<typeof toOperation>[0]);
+      const attrs = { merchantId: t.merchantId, storeId: t.storeId, payment: null, accountId: t.accountId, cardId: t.cardId, fixedVariable: t.fixedVariable, recurring: t.recurring };
+      return factsOf(op, attrs).filter((x) => x.measure === "expense" && x.personal && (filterCats.size === 0 || (x.categoryId !== null && filterCats.has(x.categoryId))));
+    } catch {
+      return null;
+    }
+  };
+  const sumOf = (xs: readonly Fact[]) => xs.reduce((s, x) => s + x.amount, 0);
   for (const t of txs) {
     const kind: LineKind =
       entryKindOf({ kind: t.kind, funding: t.funding, commitmentType: t.commitmentType }) ?? "card_bill";
@@ -187,20 +205,26 @@ export async function queryRegister(
       cashRounding: t.cashRounding,
       nextDebit: s.filter((x) => x.status === "expected" && x.date).map((x) => x.date!).sort()[0] ?? null,
     };
+    const ef = expenseFacts(t);
     if (q.perspective === "transaction") {
       lines.push({
         ...common,
         key: t.id,
         date: t.date,
         amount: t.amount,
+        expense: ef === null ? null : sumOf(ef),
         accountIds: [...new Set([t.accountId, t.counterAccountId, ...s.map((x) => x.accountId)].filter((x): x is string => !!x))],
         settlement: settlementOf(s),
       });
     } else if (s.length === 0) {
-      if (kind === "adjust") lines.push({ ...common, key: t.id, date: t.date, amount: t.amount, accountIds: t.accountId ? [t.accountId] : [], settlement: "none" });
+      if (kind === "adjust") lines.push({ ...common, key: t.id, date: t.date, amount: t.amount, accountIds: t.accountId ? [t.accountId] : [], settlement: "none", expense: 0 });
     } else {
+      // by debit date: the facts of a date go to the first line of that date (each fact once)
+      const given = new Set<string | null>();
       for (const x of kind === "transfer" ? s.filter((y) => y.accountId === t.accountId) : s) {
-        lines.push({ ...common, key: x.id, date: x.date, amount: x.amount, accountIds: x.accountId ? [x.accountId] : [], settlement: settlementOf([x]) });
+        const share = ef === null ? null : given.has(x.date) ? 0 : sumOf(ef.filter((y) => y.settlementDate === x.date));
+        given.add(x.date);
+        lines.push({ ...common, key: x.id, date: x.date, amount: x.amount, accountIds: x.accountId ? [x.accountId] : [], settlement: settlementOf([x]), expense: share });
       }
     }
   }

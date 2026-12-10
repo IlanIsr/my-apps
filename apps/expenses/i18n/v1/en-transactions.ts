@@ -277,6 +277,9 @@ export const enTransactions = {
     operations: "{n, plural, one {# operation} other {# operations}}",
     shown: "{shown, plural, one {# operation shown} other {# operations shown}} of {total}",
     byPerspective: { transaction: "Perspective: purchase date", settlement: "Perspective: debit date · instalment purchases appear as their instalments" },
+    netContribution: "Contribution to net expenses",
+    netContributionHelp: "What these operations add to the net personal expenses (the indicator’s figure): a loan payment adds only its interest and fees, a purchase paid by someone else nothing. The amounts above are the operations’ gross amounts.",
+    netUnknown: "including {n, plural, one {# loan payment} other {# loan payments}} without a split: interest and fees unknown, not counted — gross amount",
     loadMore: "Show more",
     row: {
       select: "Select {name}",

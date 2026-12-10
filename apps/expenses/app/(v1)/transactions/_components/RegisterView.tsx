@@ -105,6 +105,11 @@ export interface RegisterTexts {
   operations: string;
   shown: string;
   byPerspective: { transaction: string; settlement: string };
+  /** QA-FINAL-05: the lines' contribution to net personal expenses, beside their gross amounts. */
+  netContribution: string;
+  netContributionHelp: string;
+  /** ICU: {n} loan payments whose split is unknown (their gross amount follows, masked like every amount). */
+  netUnknown: string;
   loadMore: string;
   row: {
     select: string;
@@ -617,6 +622,20 @@ export function RegisterView({
         </span>
         {subtotals(result.total)}
       </div>
+      {result.total.expense || result.total.expenseUnknown.count ? (
+        // QA-FINAL-05: what these lines add to the net personal expenses — the KPI's own figure — beside their gross amounts
+        <div className="ex-row" style={{ justifyContent: "flex-end", gap: 8, fontSize: 12, flexWrap: "wrap" }} data-testid="register-net-expense" title={t.netContributionHelp}>
+          <span className="ex-subtle">{t.netContribution}</span>
+          <b>
+            <Amount value={-result.total.expense} t={c.figures} sign="always" />
+          </b>
+          {result.total.expenseUnknown.count ? (
+            <span className="ex-subtle" data-testid="register-net-unknown">
+              {plural(t.netUnknown, { n: result.total.expenseUnknown.count }, locale)} (<Amount value={-result.total.expenseUnknown.amount} t={c.figures} sign="always" />)
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {result.hasMore ? (
         <div className="ex-row" style={{ justifyContent: "center", marginTop: 10 }}>
           <Button variant="secondary" disabled={loading} onClick={() => load(state, lines.length)}>

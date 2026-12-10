@@ -12,6 +12,10 @@
  *   date one line per settlement (an instalment purchase shows its debits,
  *   an unknown debit date is its own group), never the purchase itself.
  * - Subtotals never mix directions: out, in and internal are summed apart.
+ *   They are gross operation amounts (cash semantics). Beside them, each line
+ *   carries its contribution to the net personal expenses — the KPI's own
+ *   facts (QA-FINAL-05): a loan payment adds its interest and fees only, and
+ *   nothing known when its split is unknown (counted apart, never as 0).
  */
 
 import { type IsoDate, addDays, compareDates, isoWeekday } from "./dates";
@@ -46,6 +50,12 @@ export interface RegisterLine {
   recurring: boolean;
   settlement: "confirmed" | "expected" | "unknown" | "none";
   reconciliation: "reconciled" | "unreconciled" | null;
+  /**
+   * QA-FINAL-05: the line's contribution to the net personal expenses, from the same facts as the KPIs (signed: a
+   * refund or a reimbursement lowers it; a purchase paid by another person, a transfer or a principal adds nothing);
+   * restricted to the filtered categories. `null` = unknown — a loan payment whose split is not known.
+   */
+  expense?: number | null;
   /** Searchable text: merchant, store, categories, note, counterparty, labels (already lower-cased). */
   text: string;
 }
@@ -207,21 +217,32 @@ export function groupKeyOf(l: RegisterLine, by: GroupBy): string {
 
 export interface Subtotals {
   count: number;
+  /** Gross operation amounts by direction (cash semantics). */
   out: number;
   in: number;
   neutral: number;
+  /** QA-FINAL-05: contribution of these lines to the net personal expenses (known part). */
+  expense: number;
+  /** Lines whose contribution is unknown (a loan payment without its split): never counted as 0. */
+  expenseUnknown: { count: number; amount: number };
 }
 
 export function subtotals(lines: readonly RegisterLine[]): Subtotals {
   const out = new MoneySum();
   const inn = new MoneySum();
   const neutral = new MoneySum();
+  const expense = new MoneySum();
+  const unknown = { count: 0, amount: new MoneySum() };
   for (const l of lines) {
     if (l.direction === "out") out.add(l.amount);
     else if (l.direction === "in") inn.add(l.amount);
     else if (l.direction === "neutral") neutral.add(l.amount);
+    if (l.expense === null) {
+      unknown.count++;
+      unknown.amount.add(l.amount);
+    } else if (l.expense) expense.add(l.expense);
   }
-  return { count: lines.length, out: out.value(), in: inn.value(), neutral: neutral.value() };
+  return { count: lines.length, out: out.value(), in: inn.value(), neutral: neutral.value(), expense: expense.value(), expenseUnknown: { count: unknown.count, amount: unknown.amount.value() } };
 }
 
 export interface RegisterGroup extends Subtotals {

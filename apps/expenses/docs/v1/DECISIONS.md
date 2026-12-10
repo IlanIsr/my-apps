@@ -652,6 +652,12 @@ The user reviewed the campaign (D-043) and decided on its proposals. Values, dat
 - **QA-FINAL-03** — the projection page has its one main heading through the shared `PageHeader`.
 - **QA-FINAL-04** — French month phrases elide (`i18n/v1/fr-grammar.ts` `deMonth`: « d’octobre », « d’avril », « d’août »): closing, report, envelopes, budgets, « à partir de ». A historical month's page is titled and badged as its review (« Revue de l’historique d’octobre 2026 »), never as a closing.
 
+### D-051 A KPI and its register tell the same figure (QA-FINAL-05, 2026-12-10)
+
+- **Root cause.** The net expenses KPI sums the shared facts (`factsOf` / `figures`): a loan payment adds its interest and fees only, nothing when its split is unknown. Its link opens the register on the kinds that can carry such expenses (loan payments included, for their interest and fees), but the register's footer summed each line's **gross** amount: the whole payment, principal and unknown split included. A category's detail had the same gap for a split purchase or a payment filed under fees.
+- **Correction (no refactoring, no change of figures).** The register keeps its gross totals by direction (cash semantics, unchanged). Each line also carries its contribution to the net personal expenses, from the very facts the KPIs sum — signed (refunds and reimbursements lower it), restricted to the filtered categories, zero for a purchase paid by another person, a transfer or a principal, and `null` for a loan payment whose split is unknown. The footer states « Contribution aux dépenses nettes » (= the KPI for the KPI's own link, by purchase or debit date) and, apart, the payments whose contribution is unknown with their gross amount — never counted as 0.
+- **Other drill-downs reviewed.** Gross expenses (expense and instalment lines: gross = contribution) and cash flow (cash semantics by design) are consistent. A category's detail now states its contribution for that category; loan payments filed under fees stay hidden there by default as non-budgetary operations (unchanged; « afficher les opérations hors budget » shows them).
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |
