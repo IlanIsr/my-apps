@@ -7,18 +7,23 @@ import { clerk, setupClerkTestingToken } from "@clerk/testing/playwright";
 import { neon } from "@neondatabase/serverless";
 import { expect, test } from "@playwright/test";
 
+import { addDays, financialToday } from "../../domain/dates";
+
 import { e2eEnv, target } from "./env";
 
 const sql = neon(e2eEnv().databaseUrl);
 const owner = () => process.env.EXPENSES_E2E_USER_ID!;
-const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-/** An account declared yesterday; a 300 debit expected today; a purchase paid by another person; one paid from the account. */
+/**
+ * An account declared yesterday; a 300 debit expected today; a purchase paid by another person; one paid from the account.
+ * « Today » is the application's: the financial calendar's date (Asia/Jerusalem), which differs from the UTC date
+ * between midnight and the UTC midnight. Names start with `E2E ` so that other journeys' assertions skip them.
+ */
 async function seed() {
-  const today = iso(new Date());
-  const yesterday = iso(new Date(Date.now() - 86_400_000));
-  let [acc] = await sql`select id from fin.accounts where owner_id = ${owner()} and name = 'QF Banque'`;
-  if (!acc) acc = (await sql`insert into fin.accounts (owner_id, name, type) values (${owner()}, 'QF Banque', 'bank') returning id`)[0];
+  const today = financialToday();
+  const yesterday = addDays(today, -1);
+  let [acc] = await sql`select id from fin.accounts where owner_id = ${owner()} and name = 'E2E QF Banque'`;
+  if (!acc) acc = (await sql`insert into fin.accounts (owner_id, name, type) values (${owner()}, 'E2E QF Banque', 'bank') returning id`)[0];
   await sql`insert into fin.balance_snapshots (owner_id, account_id, date, amount, source) select ${owner()}, ${acc!.id}, ${yesterday}, 500000, 'manual' where not exists (select 1 from fin.balance_snapshots where owner_id = ${owner()} and account_id = ${acc!.id})`;
   const [cat] = await sql`select id from fin.categories where owner_id = ${owner()} and kind = 'expense' and archived_at is null order by position limit 1`;
   const make = async (counterparty: string, funding: "personal" | "third_party", settled: boolean) => {
