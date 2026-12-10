@@ -18,6 +18,9 @@ export function maintenanceMode(env: Record<string, string | undefined> = proces
   return v === "read-only" ? "read-only" : "closed";
 }
 
+/** The sign-in page and its steps. */
+const SIGN_IN = /^\/sign-in(\/|$)/;
+
 /** Routes that write even on GET: the daily sweep and the job runner. */
 const JOB_ROUTES = /^\/api\/(cron|jobs)(\/|$)/;
 
@@ -28,6 +31,8 @@ export function maintenanceGate(method: string, pathname: string, mode: Maintena
   if (mode === "closed") return { status: 503, kind };
   const reading = method === "GET" || method === "HEAD";
   if (reading && !JOB_ROUTES.test(pathname)) return null;
+  // signing in completes with the authentication library's own server action on the sign-in page (no application data)
+  if (SIGN_IN.test(pathname)) return null;
   return { status: 503, kind };
 }
 
