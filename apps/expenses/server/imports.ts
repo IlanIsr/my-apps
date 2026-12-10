@@ -1289,6 +1289,68 @@ export async function resolvePendingLine(db: FinDb, ctx: Ctx, lineId: string, ra
  * Every pending line (« later »), newest first, with its import — the entry list of the side-by-side screen. The
  * whole list (a year of statements leaves hundreds): its filters and its order are `domain/imports/pending`.
  */
+export const mergeInput = z.object({ lineId: z.uuid(), into: z.uuid(), expectedRevision: z.int().min(1) }).strict();
+
+/**
+ * P-5: a card statement's line that was taken as a purchase of its own, when it is in fact the card part of a purchase
+ * already recorded with its receipt (paid partly otherwise): the line — and its place in the card's debit — moves onto
+ * that purchase's card part, and the purchase of its own, now redundant, is deleted. Refused unless it is plainly the
+ * same payment: the same card, the card part equal to the line, at most three days apart, the redundant purchase
+ * holding nothing but that line (no receipt, link, refund or other line). The import history is rewritten so that
+ * undoing the import unlinks the receipt's purchase — never deletes it. Audited.
+ */
+export async function mergeIntoPurchase(db: FinDb, ctx: Ctx, raw: z.input<typeof mergeInput>): Promise<{ deleted: string; into: string }> {
+  const input = mergeInput.parse(raw);
+  return inTransaction(db, async (tx) => {
+    const [line] = await tx.select().from(statementLines).where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.id, input.lineId))).for("update");
+    if (!line || line.state !== "applied" || !line.transactionId || !line.sourceKey.startsWith("card:") || !["matched", "created"].includes(line.outcome ?? "")) throw new ServiceError("forbidden-state", "line");
+    const cardId = line.sourceKey.slice(5);
+    const abs = Math.abs(line.amount);
+    const own = await getTransaction(tx, ctx, line.transactionId);
+    const into = await getTransaction(tx, ctx, input.into);
+    if (into.transaction.revision !== input.expectedRevision) throw new ServiceError("stale", "transaction");
+    const t0 = own.transaction;
+    const t1 = into.transaction;
+    // the redundant purchase: that line's only, nothing else hangs on it
+    const otherLines = await tx.select({ id: statementLines.id }).from(statementLines).where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.transactionId, t0.id), eq(statementLines.state, "applied"), ne(statementLines.id, line.id)));
+    const links = await tx.select({ id: transactionLinks.fromId }).from(transactionLinks).where(and(eq(transactionLinks.ownerId, ctx.ownerId), or(eq(transactionLinks.fromId, t0.id), eq(transactionLinks.toId, t0.id))));
+    if (t0.id === t1.id || t0.kind !== "expense" || t0.funding !== "personal" || t0.cardId !== cardId || t0.amount !== abs || t0.receiptId || own.settlements.length !== 1 || otherLines.length || links.length)
+      throw new ServiceError("forbidden-state", "not-redundant");
+    // the purchase it belongs to: same card, its card part is the line, a few days apart, that part not reconciled yet
+    const cardSettlements = into.settlements.filter((s) => s.viaCardBillId || s.accountId === t1.accountId);
+    const otherwise = into.settlements.filter((s) => !s.viaCardBillId && s.accountId && s.accountId !== t1.accountId).reduce((a, s) => a + s.amount, 0);
+    const days = Math.abs((Date.parse(t1.date) - Date.parse(line.date)) / 86_400_000);
+    const s1 = cardSettlements[0];
+    const taken = s1 ? await tx.select({ id: statementLines.id }).from(statementLines).where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.settlementId, s1.id), eq(statementLines.state, "applied"))) : [];
+    if (t1.kind !== "expense" || t1.funding !== "personal" || t1.cardId !== cardId || t1.amount - otherwise !== abs || cardSettlements.length !== 1 || days > 3 || taken.length || s1!.viaCardBillId)
+      throw new ServiceError("forbidden-state", "not-its-card-part");
+    // the previous application's import key (provenance) follows the payment it identified — never lost, never two
+    const [keys] = await tx.select({ k0: sql<string | null>`(SELECT legacy_import_key FROM fin.transactions WHERE id = ${t0.id})`, k1: sql<string | null>`(SELECT legacy_import_key FROM fin.transactions WHERE id = ${t1.id})` }).from(sql`(SELECT 1) AS one`);
+    if (keys!.k0 && keys!.k1) throw new ServiceError("forbidden-state", "provenance");
+    const s0 = own.settlements[0]!;
+    const prior = settlementBefore(s1 as unknown as typeof transactionSettlements.$inferSelect);
+    // the line, then the debit's link, move onto the card part; the redundant purchase goes (its settlement with it)
+    await tx.update(statementLines).set({ transactionId: t1.id, settlementId: s1!.id, outcome: "matched" }).where(eq(statementLines.id, line.id));
+    await tx
+      .update(transactionSettlements)
+      .set({ date: s0.date, status: s0.status, accountId: s0.accountId, viaCardBillId: s0.viaCardBillId, viaCardBillKind: s0.viaCardBillId ? "card_settlement" : null })
+      .where(and(eq(transactionSettlements.ownerId, ctx.ownerId), eq(transactionSettlements.id, s1!.id)));
+    // (a purchase paid through a card bill is never deleted under it: its settlement leaves the bill first)
+    await tx.delete(transactionSettlements).where(and(eq(transactionSettlements.ownerId, ctx.ownerId), eq(transactionSettlements.id, s0.id)));
+    await tx.delete(transactions).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, t0.id)));
+    if (keys!.k0) await tx.update(transactions).set({ legacyImportKey: keys!.k0 }).where(and(eq(transactions.ownerId, ctx.ownerId), eq(transactions.id, t1.id)));
+    // what the import did now concerns the receipt's purchase: undone, it is unlinked — never deleted
+    await tx
+      .update(importEffects)
+      .set({ transactionId: t1.id, settlementId: s1!.id, effect: sql`CASE WHEN ${importEffects.effect} = 'created' THEN 'matched' ELSE ${importEffects.effect} END`, before: prior, revisionAfter: await revisionOf(tx, ctx, t1.id) })
+      .where(and(eq(importEffects.ownerId, ctx.ownerId), eq(importEffects.transactionId, t0.id)));
+    const months = [...new Set([t0.date, t1.date, s0.date].flatMap((d) => (d ? [monthOf(d)] : [])))];
+    await audit(tx, ctx, { entity: "transaction", entityId: t0.id, action: "delete", before: own, after: { mergedInto: t1.id, line: line.id }, months });
+    await audit(tx, ctx, { entity: "transaction", entityId: t1.id, action: "statement-line-moved", before: into, after: { line: line.id, settlementId: s1!.id, from: t0.id }, months });
+    return { deleted: t0.id, into: t1.id };
+  });
+}
+
 export async function pendingLineList(db: Executor, ctx: Ctx) {
   return db
     .select({ id: statementLines.id, date: statementLines.date, chargeDate: statementLines.chargeDate, amount: statementLines.amount, description: statementLines.description, sourceKey: statementLines.sourceKey, batchId: statementLines.batchId, kind: statementLines.kind })

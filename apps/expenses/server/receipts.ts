@@ -444,6 +444,41 @@ async function saveReceiptOnce(db: FinDb, ctx: Ctx, input: z.output<typeof recei
   });
 }
 
+export const paymentChange = z
+  .object({
+    payment: z.string().min(1).max(60),
+    otherPart: z.object({ payment: z.enum(["cash", "cibus"]), amount: z.int().min(1).max(100_000_000) }).strict().nullable(),
+  })
+  .strict();
+
+/**
+ * P-5: how a final personal receipt was paid, corrected alone — its lines, products and price observations untouched;
+ * its purchase follows (same operation, same envelope; a card part leaves a card bill it no longer matches).
+ */
+export async function changeReceiptPayment(db: FinDb, ctx: Ctx, id: string, expectedRevision: number, raw: z.input<typeof paymentChange>, today: IsoDate): Promise<SavedReceipt> {
+  const input = paymentChange.parse(raw);
+  return inTransaction(db, async (tx) => {
+    const r = await lockReceipt(tx, ctx, id, expectedRevision);
+    if (r.kind !== "personal" || r.status !== "final") throw new ServiceError("forbidden-state", "receipt-payment");
+    const [row] = await tx
+      .update(receipts)
+      .set({ payment: input.payment, otherPayment: input.otherPart?.payment ?? null, otherAmount: input.otherPart?.amount ?? null })
+      .where(and(eq(receipts.ownerId, ctx.ownerId), eq(receipts.id, id)))
+      .returning();
+    const items = await itemsOf(tx, ctx, id);
+    const transactionId = await syncTransaction(tx, ctx, row!, items, today, { mode: "auto" }, { envelopeId: null });
+    await audit(tx, ctx, {
+      entity: "receipt",
+      entityId: id,
+      action: "payment-changed",
+      before: { payment: r.payment, otherPayment: r.otherPayment, otherAmount: r.otherAmount },
+      after: { payment: row!.payment, otherPayment: row!.otherPayment, otherAmount: row!.otherAmount, transactionId },
+      months: r.date ? [monthOf(r.date)] : [],
+    });
+    return { id, revision: row!.revision, status: row!.status, kind: row!.kind, transactionId, created: 0 };
+  });
+}
+
 export const deleteDecision = z.enum(["detach", "delete"]).nullable();
 
 /** Deletes a receipt; its transaction, when it has one, is kept (detached) or deleted — an explicit choice. */

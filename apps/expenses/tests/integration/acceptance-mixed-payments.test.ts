@@ -7,7 +7,7 @@
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { transactions } from "@/db/fin";
+import { statementLines, transactions } from "@/db/fin";
 import { totals } from "@/domain/accounting";
 import { draftFromTransaction, emptyDraft, type EntryDraft } from "@/domain/entry";
 import type { Decision } from "@/domain/imports/impact";
@@ -16,10 +16,10 @@ import { activeCategories, ensureDefaultCategories } from "@/server/categories";
 import type { Ctx, FinDb } from "@/server/core";
 import { createEntry } from "@/server/entry";
 import { createEnvelope, envelopeMonthView, pendingReturns } from "@/server/envelopes";
-import { applyImport, createDraft, draftView, previewImport, updateDraft } from "@/server/imports";
+import { applyImport, createDraft, draftView, importDetail, mergeIntoPurchase, previewImport, rollbackImport, updateDraft } from "@/server/imports";
 import { createMerchant, createStore } from "@/server/merchants";
 import { createProduct } from "@/server/products";
-import { convertReceipt, getReceipt, saveReceipt } from "@/server/receipts";
+import { changeReceiptPayment, convertReceipt, getReceipt, saveReceipt } from "@/server/receipts";
 import { getTransaction, postingsForRange } from "@/server/transactions";
 
 import { createTestDb, newOwner } from "../support/pglite";
@@ -58,6 +58,15 @@ async function world() {
 }
 
 describe("P-5 — a purchase paid partly in cash, partly by card", () => {
+  it("a part paid in cash, set afterwards on a receipt paid by card: the same purchase, two parts", async () => {
+    const s = await world();
+    const saved = await s.receipt();
+    await changeReceiptPayment(db, s.ctx, saved.id, saved.revision, { payment: `card:${s.card.id}`, otherPart: { payment: "cash", amount: 10_000 } }, today);
+    expect(await s.cash(s.wallet.id)).toEqual([["2031-05-12", -10_000, "confirmed"]]);
+    expect(await s.cash(s.bank.id)).toEqual([["2031-06-10", -2_000, "expected"]]);
+    expect((await envelopeMonthView(db, s.ctx, "2031-05", today)).envelopes[0]).toMatchObject({ spent: 12_000, toReturn: 2_000 });
+  });
+
   it("one purchase of the whole total; the cash part leaves the wallet that day, the card part waits for the card's debit", async () => {
     const s = await world();
     await s.receipt({ otherPart: { payment: "cash", amount: 10_000 } });
@@ -119,8 +128,12 @@ describe("P-5 — a purchase paid partly in cash, partly by card", () => {
   it("paid in cash after all: the purchase leaves the card — nothing more to return, the wallet pays it that day", async () => {
     const s = await world();
     const saved = await s.receipt();
-    const r = await getReceipt(db, s.ctx, saved.id);
-    await saveReceipt(db, s.ctx, { ...(await editable(r)), payment: "cash" }, today, { id: r.receipt.id, expectedRevision: r.receipt.revision });
+    const before = await getReceipt(db, s.ctx, saved.id);
+    await changeReceiptPayment(db, s.ctx, saved.id, saved.revision, { payment: "cash", otherPart: null }, today);
+    // only the payment changed: the same lines, the same purchase
+    const after = await getReceipt(db, s.ctx, saved.id);
+    expect(after.items.map((i) => [i.productId, i.quantityMilli, i.unitPrice, i.paid])).toEqual(before.items.map((i) => [i.productId, i.quantityMilli, i.unitPrice, i.paid]));
+    expect(after.transaction?.id).toBe(before.transaction?.id);
     const t = await s.purchase();
     expect(t).toMatchObject({ amount: 12_000, method: "cash", cardId: null, receiptId: saved.id });
     expect(await s.cash(s.wallet.id)).toEqual([["2031-05-12", -12_000, "confirmed"]]);
@@ -159,3 +172,57 @@ async function editable(r: Awaited<ReturnType<typeof getReceipt>>) {
     finalize: true,
   } as Parameters<typeof saveReceipt>[2];
 }
+
+describe("P-5 — the card's line of a mixed purchase, first taken as a purchase of its own", () => {
+  it("moves onto the receipt's card part: one purchase, the debit explained in full, the redundant purchase gone; undoing the card import unlinks, never deletes the receipt's purchase", async () => {
+    const s = await world();
+    // the card's statement came first: its 20.00 line became a purchase of its own
+    const id = await createDraft(db, s.ctx, { source: { kind: "card", cardId: s.card.id }, fileName: "carte.csv", bytes: new TextEncoder().encode(`${CARD_HEAD}\n12/05/2031,EPICERIE DES ESSAIS,מזון,20.00,10/06/2031\n`) }, today);
+    const v = await draftView(db, s.ctx, id);
+    const b = await updateDraft(db, s.ctx, id, v.batch.revision, { period: { from: "2031-05-01", to: "2031-05-31" } });
+    const p = await previewImport(db, s.ctx, id, today);
+    await applyImport(db, s.ctx, id, { token: p.token, expectedRevision: b.revision, decisions: [{ row: p.lines[0]!.line.row, decision: { action: "create", kind: "purchase", categoryId: s.groceries, merchantName: "Épicerie des Essais", merchantId: null, counterAccountId: null } }] }, today);
+    // then the receipt, paid 100.00 in cash and the rest by card
+    const saved = await s.receipt({ otherPart: { payment: "cash", amount: 10_000 } });
+    const expenses = async () => (await db.select().from(transactions).where(and(eq(transactions.ownerId, s.ctx.ownerId), eq(transactions.kind, "expense")))).map((t) => t.amount).sort((a, c) => a - c);
+    expect(await expenses()).toEqual([2_000, 12_000]);
+    const [line] = await db.select().from(statementLines).where(and(eq(statementLines.ownerId, s.ctx.ownerId), eq(statementLines.state, "applied")));
+    // the statement's purchase carries the previous application's import key (provenance)
+    await db.update(transactions).set({ legacyImportKey: "cle-ancienne-appli-001" }).where(eq(transactions.id, line!.transactionId!));
+    const into = (await getReceipt(db, s.ctx, saved.id)).transaction!;
+    await mergeIntoPurchase(db, s.ctx, { lineId: line!.id, into: into.id, expectedRevision: into.revision });
+    expect(await expenses()).toEqual([12_000]);
+    // the provenance follows the payment it identified
+    expect((await db.select().from(transactions).where(eq(transactions.id, into.id)))[0]!.legacyImportKey).toBe("cle-ancienne-appli-001");
+    const t = await getTransaction(db, s.ctx, into.id);
+    expect(t.settlements.map((x) => [x.amount, x.accountId === s.wallet.id ? "wallet" : x.viaCardBillId ? "bill" : "bank"]).sort()).toEqual([
+      [10_000, "wallet"],
+      [2_000, "bill"],
+    ]);
+    const all = (await postingsForRange(db, s.ctx, "2031-05-01", "2031-06-30")).postings;
+    expect(totals(all).grossExpense).toBe(12_000);
+    // a second merge is refused (nothing redundant left)
+    await expect(mergeIntoPurchase(db, s.ctx, { lineId: line!.id, into: into.id, expectedRevision: t.transaction.revision })).rejects.toMatchObject({ code: "forbidden-state" });
+    // undoing the card import: the receipt's purchase stays, back to waiting for the card's debit
+    await rollbackImport(db, s.ctx, id, (await importDetail(db, s.ctx, id)).batch.revision, []);
+    expect(await expenses()).toEqual([12_000]);
+    const after = await getTransaction(db, s.ctx, into.id);
+    expect(after.settlements.map((x) => [x.amount, x.viaCardBillId ? "bill" : x.accountId === s.wallet.id ? "wallet" : "bank", x.status]).sort()).toEqual([
+      [10_000, "wallet", "confirmed"],
+      [2_000, "bank", "expected"],
+    ]);
+  });
+
+  it("is refused when the line is not that purchase's card part", async () => {
+    const s = await world();
+    const id = await createDraft(db, s.ctx, { source: { kind: "card", cardId: s.card.id }, fileName: "carte.csv", bytes: new TextEncoder().encode(`${CARD_HEAD}\n12/05/2031,EPICERIE DES ESSAIS,מזון,25.00,10/06/2031\n`) }, today);
+    const v = await draftView(db, s.ctx, id);
+    const b = await updateDraft(db, s.ctx, id, v.batch.revision, { period: { from: "2031-05-01", to: "2031-05-31" } });
+    const p = await previewImport(db, s.ctx, id, today);
+    await applyImport(db, s.ctx, id, { token: p.token, expectedRevision: b.revision, decisions: [{ row: p.lines[0]!.line.row, decision: { action: "create", kind: "purchase", categoryId: s.groceries, merchantName: "Épicerie des Essais", merchantId: null, counterAccountId: null } }] }, today);
+    const saved = await s.receipt({ otherPart: { payment: "cash", amount: 10_000 } });
+    const [line] = await db.select().from(statementLines).where(and(eq(statementLines.ownerId, s.ctx.ownerId), eq(statementLines.state, "applied")));
+    const into = (await getReceipt(db, s.ctx, saved.id)).transaction!;
+    await expect(mergeIntoPurchase(db, s.ctx, { lineId: line!.id, into: into.id, expectedRevision: into.revision })).rejects.toMatchObject({ code: "forbidden-state", detail: "not-its-card-part" });
+  });
+});

@@ -4,7 +4,7 @@
  * projections, budgets, envelopes, imports, closing) and writes what they return — figures included — to the
  * protected folder only. The terminal gets pass / fail and counts. Temporary tooling (deleted with this folder).
  *
- *   node --conditions=react-server --import tsx scripts/legacy-migration/verify-acceptance.ts --out <private folder> [--today YYYY-MM-DD] [--baseline <ISO time the migration ended>]
+ *   node --conditions=react-server --import tsx scripts/legacy-migration/verify-acceptance.ts --out <private folder> [--today YYYY-MM-DD] [--baseline <ISO time the migration ended>] [--expected <12.7 approved-state baseline>]
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
@@ -36,6 +36,8 @@ const arg = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1
 const out = arg("--out");
 if (!out || !out.startsWith(`${PROTECTED_DIR}/`)) throw new Error("usage: --out <a folder inside the protected directory> [--today YYYY-MM-DD]");
 const today = arg("--today") ?? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+/** Phase 12.7 final: the approved-state baseline written by verify-real.ts (`--write-baseline`). */
+const expectedPath = arg("--expected");
 if (!isIsoDate(today)) throw new Error("invalid --today");
 
 const targets = JSON.parse(readFileSync(new URL("../cli-targets.json", import.meta.url), "utf8")) as { real: { endpointId: string } };
@@ -101,15 +103,18 @@ try {
     const part = input.flows.filter((f) => (f.kind === "installment" && f.label.includes(financed.merchantIncludes)) || (f.id.startsWith("occ:") && f.certainty === "estimated"));
     const byMonth = new Map<string, number>();
     for (const f of part) byMonth.set(monthOf(f.date), (byMonth.get(monthOf(f.date)) ?? 0) - f.amount);
-    // (the current month's instalment is inside the card's documented bill: the approved future payments start next month)
-    const expected = Array.from({ length: financed.futurePayments.count }, (_, i) => shiftMonth(cur, i + 1));
+    // (an instalment inside a card bill a statement documents — the current month's, and any later statement imported
+    // since — is paid through that bill: the approved future payments the projection carries start after the last one)
+    const documented = new Set(future.map((b) => monthOf(b.date)));
+    const approvedMonths = Array.from({ length: financed.futurePayments.count }, (_, i) => shiftMonth(cur, i + 1));
+    const expected = approvedMonths.filter((m) => !documented.has(m));
     const estimate = input.flows.filter((f) => f.id.startsWith("occ:") && f.certainty === "estimated");
     check(
       "achat financé : chaque mois à venir porte la mensualité approuvée, l'ajustement estimé tombe le dernier mois avec la dernière échéance, rien ensuite",
       expected.every((m) => byMonth.get(m) === financed.futurePayments!.amount) && byMonth.size === expected.length && estimate.length === 1 && monthOf(estimate[0]!.date) === expected.at(-1),
       [...byMonth].sort().map(([m, a]) => `${m}: ${a === financed.futurePayments!.amount ? "=" : "≠"}`).join(", "),
     );
-    check("achat financé : total des paiements à venir = total attendu ; l'ajustement reste une estimation (jamais une opération enregistrée)", [...byMonth.values()].reduce((a, b) => a + b, 0) === CONFIG.expectations.installments?.financedAdditional && estimate[0]?.certainty === "estimated" && estimate[0]?.origin === "occurrence");
+    check("achat financé : total des paiements à venir = total attendu ; l'ajustement reste une estimation (jamais une opération enregistrée)", [...byMonth.values()].reduce((a, b) => a + b, 0) === CONFIG.expectations.installments!.financedAdditional - (approvedMonths.length - expected.length) * financed.futurePayments.amount && estimate[0]?.certainty === "estimated" && estimate[0]?.origin === "occurrence");
   }
   check("projection : aucun revenu futur n'est planifié — signalé, jamais affiché comme un revenu nul attendu", result.incomePlanned === false ? result.missing.some((m) => m.kind === "no-planned-income") : true);
   check("projection : un prêt à taux inconnu garde son capital restant dû inconnu après la première échéance projetée", result.missing.filter((m) => m.kind === "loan-rate-unknown").length === loans.filter((l) => l.rate?.rate == null).length && result.debt.filter((d) => loans.find((l) => l.id === d.id)?.rate?.rate == null).every((d) => d.values.slice(1).every((v) => v === null) || d.values.every((v) => v === d.values[0])));
@@ -123,7 +128,8 @@ try {
   const budgetMonths = Object.fromEntries(await Promise.all(months.map(async (m) => [m, await budgetMonth(db, ctx, m, today)] as const)));
   const envelopes = Object.fromEntries(await Promise.all(months.map(async (m) => [m, await envelopeMonthView(db, ctx, m, today)] as const)));
   const returns = await pendingReturns(db, ctx);
-  const E = CONFIG.expectations.obligations;
+  // 12.7: the approved state's obligations when a 12.7 baseline is given (P-5 changed them by decision), else the 12.6 ones
+  const E = expectedPath ? (JSON.parse(readFileSync(expectedPath, "utf8")) as { summary: { obligations: { count: number; total: number } } }).summary.obligations : CONFIG.expectations.obligations;
   check("remises en espèces : les obligations attendues, en nombre et en montant", returns.length === E.count && returns.reduce((s, r) => s + r.amount, 0) === E.total, `${returns.length} obligation(s)`);
   const savings = await savingsView(db, ctx, cur, today);
   const goals = await goalsView(db, ctx, cur, today);

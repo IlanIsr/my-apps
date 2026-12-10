@@ -6,6 +6,12 @@
  * (`--copy <credential name> <endpoint id>`), never on the branch itself.
  *
  *   node --conditions=react-server --import tsx scripts/legacy-migration/verify-real.ts --out <final folder> [--copy <name> <endpoint>]
+ *     [--write-baseline <private json> | --baseline <private json>]
+ *
+ * Phase 12.7: after the changes the user approved, the 12.6 reference (recomputed in memory) stays as it is; a second,
+ * private baseline holds the approved state (`--write-baseline`, never overwritten: earlier ones are kept). With
+ * `--baseline`, the persisted state must equal that approved state exactly, and every difference from the 12.6
+ * reference must be one the baseline recorded as intentional — any other is reported as unexpected.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
@@ -24,7 +30,20 @@ import { differences, invariantFailures, verificationSql } from "./verify-sql.mj
 const args = process.argv.slice(2);
 const out = args.includes("--out") ? args[args.indexOf("--out") + 1]! : null;
 const copy = args.includes("--copy") ? { name: args[args.indexOf("--copy") + 1]!, endpoint: args[args.indexOf("--copy") + 2]! } : null;
-if (!out) throw new Error("usage: --out <final folder> [--copy <name> <endpoint>]");
+if (!out) throw new Error("usage: --out <final folder> [--copy <name> <endpoint>] [--write-baseline <file> | --baseline <file>]");
+const writeBaseline = args.includes("--write-baseline") ? args[args.indexOf("--write-baseline") + 1]! : null;
+const baselinePath = args.includes("--baseline") ? args[args.indexOf("--baseline") + 1]! : null;
+interface Baseline {
+  at: string;
+  /** The approved changes this state contains (private plans and their application reports). */
+  approved: string[];
+  /** The issuer's files imported since 12.6 (SHA-256). */
+  files: string[];
+  /** Families that differ from the 12.6 reference because of those changes — intentional overrides. */
+  intentional: string[];
+  summary: Awaited<ReturnType<typeof persistedSummary>>;
+}
+const baseline = baselinePath ? (JSON.parse(readFileSync(baselinePath, "utf8")) as Baseline) : null;
 const targets = JSON.parse(readFileSync(new URL("../cli-targets.json", import.meta.url), "utf8")) as { real: { endpointId: string } };
 const src = loadSource();
 const ctx = destinationCtx(src);
@@ -50,17 +69,29 @@ try {
   const legacyDiff = differences(manifest.fingerprint, fp!.r).filter((x: string) => !["counts.migrations", "content.migrations"].includes(x));
   check("intégrité des sources : les tables de l'ancienne application dans la branche sont toujours identiques au manifeste de la sauvegarde (rien n'y a été modifié)", legacyDiff.length === 0 && invariantFailures(fp!.r).length === 0, legacyDiff.join(", "));
   const files = [await readStatement("card"), await readStatement("bank"), await readStatement("card", "annual"), await readStatement("bank", "annual")];
-  check("intégrité des sources : les quatre relevés importés sont les originaux conservés (empreinte SHA-256 de chaque fichier enregistrée par l'import)", real.batches.length === 4 && files.every((f) => real.batches.some((b) => b[1] === f.sha && b[2] === "applied")), `${real.batches.length} imports appliqués`);
+  const added = baseline?.files ?? [];
+  check(
+    "intégrité des sources : les relevés importés sont les originaux conservés (empreinte SHA-256 de chaque fichier enregistrée par l'import)",
+    real.batches.length === 4 + added.length && files.every((f) => real.batches.some((b) => b[1] === f.sha && b[2] === "applied")) && added.every((sha) => real.batches.some((b) => b[1] === sha && b[2] === "applied")),
+    `${real.batches.length} imports appliqués`,
+  );
 
-  // ── the persisted state against the approved result ──
-  const diff = persistedDifferences(reference.persisted, real);
-  check("état persistant identique au résultat approuvé recalculé en mémoire (toutes les tables, tous les totaux, sans identifiants)", diff.length === 0, diff.join(", "));
-  check("nombre de lignes de chaque table V1 identique à la référence", JSON.stringify(real.tables) === JSON.stringify(reference.persisted.tables), `${Object.keys(real.tables).length} tables`);
+  // ── the persisted state against the approved result (12.6), or the approved state (12.7 baseline) ──
+  const expected = baseline?.summary ?? reference.persisted;
+  const diff = persistedDifferences(expected, real);
+  const from126 = persistedDifferences(reference.persisted, real);
+  if (baseline) {
+    check("état persistant identique à l'état approuvé de référence 12.7 (toutes les tables, tous les totaux, sans identifiants)", diff.length === 0, diff.join(", "));
+    const unexpected = from126.filter((k) => !baseline.intentional.includes(k));
+    check("écarts avec la référence 12.6 : uniquement ceux que les changements approuvés expliquent (dérogations voulues) ; aucun écart inattendu", unexpected.length === 0, unexpected.length ? `inattendus : ${unexpected.join(", ")}` : `voulus : ${from126.join(", ")}`);
+  } else check("état persistant identique au résultat approuvé recalculé en mémoire (toutes les tables, tous les totaux, sans identifiants)", diff.length === 0, diff.join(", "));
+  check("nombre de lignes de chaque table V1 identique à la référence", JSON.stringify(real.tables) === JSON.stringify(expected.tables), `${Object.keys(real.tables).length} tables`);
 
   // ── counts: source → destination ──
   const personal = t.receipts.filter((r) => !r.from_friend);
   const rc = (kind: string) => real.receipts.filter((r) => r[0] === kind);
-  check("tickets : autant de tickets personnels et externes que dans la source ; chaque ticket personnel porte sa transaction ; aucun ticket externe n'en porte (exclus des dépenses)", sum(rc("personal").map((r) => Number(r[2]))) === personal.length && sum(rc("personal").map((r) => Number(r[3]))) === personal.length && sum(rc("external").map((r) => Number(r[2]))) === t.receipts.length - personal.length && sum(rc("external").map((r) => Number(r[3]))) === 0 && real.receipts.every((r) => r[1] === "final"), `${personal.length} personnels, ${t.receipts.length - personal.length} externes`);
+  if (baseline) check("tickets : ceux de la source, avec les seuls changements de type approuvés (payés par un tiers) ; chaque ticket personnel ou payé par un tiers porte sa transaction ; aucun ticket externe n'en porte", JSON.stringify(real.receipts) === JSON.stringify(expected.receipts) && sum(real.receipts.map((r) => Number(r[2]))) === t.receipts.length, real.receipts.map((r) => `${r[0]} ${r[2]}`).join(", "));
+  else check("tickets : autant de tickets personnels et externes que dans la source ; chaque ticket personnel porte sa transaction ; aucun ticket externe n'en porte (exclus des dépenses)", sum(rc("personal").map((r) => Number(r[2]))) === personal.length && sum(rc("personal").map((r) => Number(r[3]))) === personal.length && sum(rc("external").map((r) => Number(r[2]))) === t.receipts.length - personal.length && sum(rc("external").map((r) => Number(r[3]))) === 0 && real.receipts.every((r) => r[1] === "final"), `${personal.length} personnels, ${t.receipts.length - personal.length} externes`);
   const paid = sum(t.receipt_items.map((i) => Math.round((i.quantity_milli * i.unit_price) / 1000) - i.discount + i.deposit));
   check("catalogue et historique des prix : produits, codes-barres, lignes de tickets et observations de prix identiques à la source, au centime", real.catalog.products === t.products.length && real.catalog.barcodes === t.products.filter((p) => p.barcode).length && real.catalog.items === t.receipt_items.length && real.catalog.observations === t.receipt_items.length && real.catalog.paid === paid, `${real.catalog.products} produits, ${real.catalog.observations} observations`);
   // every legacy operation that became a V1 operation keeps its key (the unsplit loan repayment stays a pending bank line: no operation)
@@ -68,7 +99,8 @@ try {
   check("provenance : chaque clé d'import de l'ancienne application est conservée sur son opération", real.provenance === legacyKeys, `${real.provenance} clés`);
 
   // ── obligations, budgets ──
-  check("obligations de remise en espèces : exactement celles attendues par l'utilisateur", real.obligations.count === E.obligations.count && real.obligations.total === E.obligations.total, `${real.obligations.count} obligations`);
+  const obligations = baseline ? expected.obligations : E.obligations;
+  check("obligations de remise en espèces : exactement celles attendues par l'utilisateur" + (baseline ? " après les changements approuvés" : ""), real.obligations.count === obligations.count && real.obligations.total === obligations.total, `${real.obligations.count} obligations`);
   const budgetMonths = new Set(real.budgets.filter((b) => b[2] !== null).map((b) => b[1]));
   check("budgets historiques : un montant pour le seul mois de l'ancienne application ; plus rien ensuite", budgetMonths.size === 1 && budgetMonths.has(CONFIG.budgetsOnlyFor) && real.budgets.filter((b) => b[2] !== null).length === t.goals.filter((g) => g.scope === "category").length, [...budgetMonths].join(","));
 
@@ -122,9 +154,10 @@ try {
   check("aucun doublon dans les données persistées : aucune ligne de relevé en double, aucun règlement ni opération rapproché deux fois, aucun brouillon d'import laissé", Object.values(real.duplicates).every((v) => v === 0), JSON.stringify(real.duplicates));
   const zero = ["month_closings", "closing_versions", "envelope_closings", "report_versions", "email_recipients", "email_deliveries", "jobs"].filter((k) => k in real.tables);
   check("aucun e-mail, aucun rapport, aucune clôture, aucune tâche planifiée", zero.length >= 4 && zero.every((k) => real.tables[k] === 0), zero.map((k) => `${k}=${real.tables[k]}`).join(" "));
-  check("aucune donnée d'acceptation synthétique : la branche ne contient que les données de la source et ce que la reconstruction en a tiré (mêmes tables, mêmes nombres que la référence ; un seul propriétaire)", JSON.stringify(real.tables) === JSON.stringify(reference.persisted.tables) && real.foreign === 0, "");
-  check("journal d'audit : origines « restore » et « import » uniquement", real.audit.every((a) => a[0] === "restore" || a[0] === "import"), real.audit.map((a) => `${a[0]}=${a[1]}`).join(", "));
-  check("couverture : compte courant et carte sur la période imprimée par leurs relevés ; décembre incomplet ; rien pour les espèces ni Cibus", real.coverage.filter((c) => c[3]).every((c) => String(c[2]) < `${today.slice(0, 7)}-31`) && JSON.stringify(real.coverage) === JSON.stringify(reference.persisted.coverage), real.coverage.filter((c) => c[3]).map((c) => `${c[0]} ${c[1]} → ${c[2]}`).join(" ; "));
+  check("aucune donnée d'acceptation synthétique : la branche ne contient que les données de la source et ce que la reconstruction en a tiré (mêmes tables, mêmes nombres que la référence ; un seul propriétaire)", JSON.stringify(real.tables) === JSON.stringify(expected.tables) && real.foreign === 0, "");
+  if (baseline) check("journal d'audit : exactement celui de l'état approuvé — rien n'a été écrit depuis", JSON.stringify(real.audit) === JSON.stringify(expected.audit), real.audit.map((a) => `${a[0]}=${a[1]}`).join(", "));
+  else check("journal d'audit : origines « restore » et « import » uniquement", real.audit.every((a) => a[0] === "restore" || a[0] === "import"), real.audit.map((a) => `${a[0]}=${a[1]}`).join(", "));
+  check("couverture : compte courant et carte sur la période imprimée par leurs relevés ; décembre incomplet ; rien pour les espèces ni Cibus", real.coverage.filter((c) => c[3]).every((c) => String(c[2]) < `${today.slice(0, 7)}-31`) && JSON.stringify(real.coverage) === JSON.stringify(expected.coverage), real.coverage.filter((c) => c[3]).map((c) => `${c[0]} ${c[1]} → ${c[2]}`).join(" ; "));
 
   // ── re-import, on a disposable copy only ──
   let reimport: Record<string, { lines: number; already: number; pendingAgain: number; wouldCreateOrMatch: number }> | null = null;
@@ -167,6 +200,13 @@ try {
   L.push("## Écarts avec la simulation consolidée approuvée (61 contrôles)", "", diff.length === 0 ? "Aucun écart entre la base et le résultat approuvé recalculé avec les décisions finales. Par rapport à la simulation consolidée du 2026-12-09 (avant les décisions finales), deux différences voulues : le salaire de décembre est un revenu rapproché (il était en attente), et les paiements futurs de l'achat financé sont dans l'échéancier avec le coût de financement estimé en opération prévue (l'échéancier était partiel)." : `Parties différentes : ${diff.join(", ")}.`, "");
   writeFileSync(`${out}/verification-12.6.md`, `${L.join("\n")}\n`, { mode: 0o600, flag: "wx" });
   writeFileSync(`${out}/verification-12.6.json`, `${JSON.stringify({ today, endpoint: targets.real.endpointId, checks, persistedDigest: sha256(JSON.stringify(real)), referencePersistedDigest: sha256(JSON.stringify(reference.persisted)), differences: diff, reimport }, null, 2)}\n`, { mode: 0o600, flag: "wx" });
+  if (writeBaseline) {
+    const approved = args.includes("--approved") ? args[args.indexOf("--approved") + 1]!.split(",") : [];
+    const known = new Set(files.map((f) => f.sha));
+    const b: Baseline = { at: new Date().toISOString(), approved, files: real.batches.map((x) => String(x[1])).filter((sha) => !known.has(sha)), intentional: from126, summary: real };
+    writeFileSync(writeBaseline, JSON.stringify(b), { mode: 0o600, flag: "wx" });
+    console.log(`baseline written (${from126.length} intentional difference families recorded)`);
+  }
   const failed = checks.filter((c) => !c.ok).length;
   console.log(`\nverification: ${checks.length - failed} / ${checks.length} checks passed — report written in ${out.split("/").pop()}`);
   process.exitCode = failed ? 1 : 0;
