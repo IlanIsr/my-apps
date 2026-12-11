@@ -2,44 +2,65 @@
 
 The continuation point: where the project stands, what is forbidden, what is open. Keep it under 60 lines and rewrite it at the end of each work block — history goes to `PROGRESS.md`, reasons to `DECISIONS.md`. Never a real financial figure here.
 
-## State (2026-12-10)
+## State (2026-12-11)
 
-- **Phase 12 accepted** by the user on 2026-12-10 (D-052): candidate `fbd0d84`, tag `expenses-v1-phase12-accepted`. Phases 0–12 approved. **Phase 13 (production cutover) is being prepared, not started**: its plan of record is `CUTOVER.md`; every production write, migration of a shared database, merge, deployment or deletion needs its own explicit authorisation.
-- The accepted real data lives on `v1-real` (reconstruction + every approved change, audited), verified against the private approved-state baseline. Production still runs the legacy application from `main`; its legacy data equals the 2026-12-01 manifest (read-only check, 2026-12-10). Preview deployments of `expenses-v1` stay disabled (P13-7).
+- **Phase 12 accepted** (D-052, tag `expenses-v1-phase12-accepted` → `fbd0d84`, kept).
+- **Phase 13 prepared and rehearsed. It stops at the production authorisation gate.**
+  - The runbook is `CUTOVER.md`, path B (D-1, D-053).
+  - Two rehearsals passed. The production candidate `v1-production-candidate` is built, verified, and its writes are frozen until the cutover.
+  - The final regression is green on the Phase 13 candidate (tag `expenses-v1-phase13-candidate`).
+- **Production unchanged.** The legacy application runs from `main` on Neon `main`, whose legacy data equals the 2026-12-01 manifest (checked 2026-12-10 after the incident).
+- **Incident 2026-12-10** (`INCIDENT-2026-12-10.md`): the Neon quota shared with production was exhausted. The organization is now on Launch (pay-as-you-go) and recovery was verified. Before any database-heavy work, follow `INFRASTRUCTURE_BUDGET.md`.
+- Preview deployments of `expenses-v1` run on `preprod` (synthetic) through a restricted runtime role (D-3).
 - No month is closed or reviewed; nothing was sent.
 
 ## Hard limits
 
-- Stay in the current phase: each phase ends with a report and waits for the user's approval.
-- Never touch production, `main` or the accepted synthetic `preprod` data; never merge into `main`; never deploy real data to Vercel.
-- No financial data change on `v1-real` without the user's approval. No month closing, email or report from the real data.
-- On the local real-data application, look and navigate only: a selector, a section toggle or a language switch writes a preference. Interaction checks run on the synthetic `e2e` branch.
-- The Neon branch chain `backup-2026-12-01` → `v1-real-rollback-rehearsal` → `v1-real-checkpoint-12-5` → `v1-real` stays as it is; delete a branch only on the user's explicit request naming it.
-- The repository is public: no real value, private wording, identifier or profile of the data in code, docs, fixtures or commit messages (commit guard: `scripts/privacy/`; standard: `CODING_STANDARDS.md`). Reports with figures go to the protected folder only.
-- Never sign in on the user's behalf; never edit application files while a Playwright run is in progress.
+- Stay in the current phase: each phase ends with a report and waits for the user's approval. **The cutover needs the user's explicit authorisation**, and so do each of its **[user]** / **[approval]** steps.
+- Never touch production, `main` or the accepted synthetic `preprod` data. Never merge into `main`, and never deploy real data to Vercel. Never connect a Preview to `v1-real` or to the production candidate.
+- No financial data change on `v1-real` or on the candidate without the user's approval. No month closing, email or report from the real data.
+- The candidate's runtime role stays frozen until step 9 of the runbook. Its credentials live only in `~/expenses-backups/phase13/`.
+- On the local real-data application, look and navigate only. Interaction checks run on the synthetic `e2e` branch.
+- These Neon branches stay as they are; delete one only on the user's explicit request naming it:
+  - the chain `backup-2026-12-01` → `v1-real-rollback-rehearsal` → `v1-real-checkpoint-12-5` → `v1-real`;
+  - `v1-production-candidate`;
+  - `main`.
+
+  The deletion authorised for `p13-rehearsal-*` covers rehearsal branches only.
+- The repository is public: no real value, private wording, identifier or profile of the data in code, docs, fixtures or commit messages (commit guard: `scripts/privacy/`; standard: `CODING_STANDARDS.md`). Reports with figures go to the protected folders only.
+- Never sign in on the user's behalf. Never edit application files while a Playwright run is in progress.
 
 ## Where things are
 
 | Need | Place |
 |---|---|
-| Real data, decisions, reports, incident notes | `~/expenses-backups/phase12/` (protected, never in Git) — final deliverables in its `final-…/` folder; Phase 12.7 in `phase-12.7/` (proposals, verification, follow-up) |
-| Credentials | `~/.config/my-apps/expenses/` (one file per environment); the real-data branch: `~/expenses-backups/phase12/v1-real.env` |
-| Local real-data application | `node scripts/legacy-migration/dev-real.mjs` → http://localhost:3014 (loopback only; checks its own sign-in page; the previous application's pages are redirected there) |
-| Findings of the acceptance, their status and tests | `ACCEPTANCE-12.7.md` |
-| Reintegration plan, tooling, rollback | `RESTORE.md` (§7 rollback from the checkpoint) |
-| Production cutover plan (inventory, data path, order, rollback, go / no-go, decisions) | `CUTOVER.md` |
-| Why something was decided | `DECISIONS.md` — grep the id (`D-035` … `D-052` cover Phase 12) |
-| What was done, phase by phase | `PROGRESS.md` |
-| Services from the terminal | `CLI.md` (`pnpm --filter expenses cli … --env real`) |
+| Cutover runbook, decisions, go / no-go | `CUTOVER.md` |
+| Independent QA and physical device checks | `QA-PHASE13.md` |
+| Rehearsal records, candidate log, budget, credentials of the candidate | `~/expenses-backups/phase13/` (protected) |
+| Real data, decisions and reports of Phase 12 | `~/expenses-backups/phase12/` (protected) |
+| Environment credentials | `~/.config/my-apps/expenses/` (one file per environment) |
+| Local real-data application | `node scripts/legacy-migration/dev-real.mjs` → http://localhost:3014 (loopback only) |
+| Why something was decided | `DECISIONS.md` (grep the id; `D-053`, `D-054` cover Phase 13) |
+| What was done | `PROGRESS.md` |
+| Services from the terminal | `CLI.md` |
 
 ## Open items
 
-- **User — Phase 13 decisions** (`CUTOVER.md` §9): data path A or B, the code prerequisites P13-1 / P13-2 and the legacy maintenance deployment, Preview reactivation, production email, receipt photo reading, the window.
-- **Before the cutover:** P13-1 (no migration in a production build), P13-2 (maintenance mode), the one-time V1 data copy (rehearsed), runtime grants on `fin`, the final regression, the physical device and PDF checks.
-- **After the cutover:** delete the temporary tooling (`scripts/legacy-migration/`, `app/api/reports/diagnostic/`, the `real` target) — keep the protected evidence (`CUTOVER.md` §8).
-- **Provisional:** the financed purchase's representation (projections only; its adjustment is an estimate).
-- **Backlog, non-blocking (Trello):** historical unresolved operations, historical loan allocation, card cash withdrawals from quick entry, automatic Prime synchronisation, loan fees in category details with non-budget operations hidden, Cibus allowance, several card issuers, the remaining mobile / accessibility checks — links in `PROGRESS.md` § Open items.
+- **User, before the cutover** (`CUTOVER.md` §3):
+  - the Neon spending notification;
+  - approval to deploy the legacy maintenance patch;
+  - protection of the production branches;
+  - the candidate's compute;
+  - the window;
+  - the physical device checks (`QA-PHASE13.md` §4) or their waiver;
+  - the photo reading decision (D-5).
+- **After the cutover:** delete the temporary tooling (`CUTOVER.md` §8) once production is accepted.
+- **Backlog (Trello):** production / engineering isolation (https://trello.com/c/DDAkTzfM), and the non-blocking V1 items listed in `PROGRESS.md` § Open items.
 
 ## Checks
 
-`pnpm --filter expenses test` (unit + in-memory integration), `pnpm lint`, `pnpm check-types`; real-database tests `pnpm --filter expenses test:db`; journeys `pnpm --filter expenses test:e2e` (Neon `e2e` branch — not while the local real-data server runs: one `next dev` per app directory).
+- `pnpm --filter expenses test` (unit + in-memory integration), `pnpm lint`, `pnpm check-types`.
+- Real-database tests: `pnpm --filter expenses test:db`.
+- Journeys: `pnpm --filter expenses test:e2e` (Neon `e2e` branch; one `next dev` per app directory).
+- Maintenance journey: `playwright.maintenance.config.ts`.
+- Budget first: `INFRASTRUCTURE_BUDGET.md`.

@@ -1,96 +1,161 @@
-# Expenses V1 — production cutover (Phase 13): plan of record
+# Expenses V1 — production cutover (Phase 13): runbook
 
-Phase 12 is accepted (D-052, tag `expenses-v1-phase12-accepted` → `fbd0d84`). Phase 13 is **not started**: every step below that writes to production, migrates a shared database, merges, deploys or deletes needs the user's explicit authorisation. This file is the plan; nothing in it is activated. Figures and private details live in the protected folder only.
+**Status (2026-12-10):**
+- Phase 13 preparation is complete up to the authorisation gate: data path B (D-1), two rehearsals passed, the production candidate is built and frozen, and the final regression has run.
+- **Nothing in production has changed.** Every step marked **[user]** or **[approval]** waits for the user.
+- Figures, credentials and private details stay in the protected folder (`~/expenses-backups/phase13/`); the incident of 2026-12-10 is recorded in `INCIDENT-2026-12-10.md`.
 
-## 1. Inventory (read-only, 2026-12-10)
+## 1. Resources
 
-| Resource | State |
-|---|---|
-| Production app | Legacy application, `main` at `358c262`; Vercel project `expenses`, production deployment of 2026-12-09 (same commit, redeployed after the credential rotation); domain `expenses.myappshub.dev` (+ `groceries.myappshub.dev` redirect, `groceries-iota-one.vercel.app`, `expenses-git-main-…` aliases) |
-| Production database | Neon `main` (`ep-mute-waterfall-b9kkr2sz`): 12 legacy migrations, legacy schema only (no `fin` schema), one owner. Restricted runtime role in the production variable; owner role kept for migrations (P13-3). Its legacy data is **identical** to the 2026-12-01 manifest (every count and content digest; read-only check of 2026-12-10). It must be checked again at the cutover: the legacy application stays writable until maintenance |
-| `preprod` (`ep-icy-scene-b92ms1av`) | Journal 33: V1 up to `0032` (applied by a Preview build — D-049); `0033` **not** applied; accepted synthetic data |
-| `e2e`, `test` | Journal 34 (rebuilt by their test runs) |
-| `v1-real` (`ep-green-surf-b97yg8zg`) | Journal 34; the accepted real data (reconstruction + every approved change, audited) — the source of the production V1 data |
-| Recovery chain | `backup-2026-12-01` → `v1-real-rollback-rehearsal` → `v1-real-checkpoint-12-5` → `v1-real`; encrypted dump and manifests in the protected folder. Kept untouched |
-| Vercel Preview | Disabled for `expenses-v1` (`git.deploymentEnabled`, P13-7); Vercel Authentication on every deployment except custom domains |
-| Environment variables (names only) | Production: `DATABASE_URL`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `AI_PHOTO_ENABLED`. Preview: `DATABASE_URL`, Clerk keys, `RESEND_API_KEY`. **Not set anywhere:** `CRON_SECRET`, `EXPENSES_MAIL_FROM`; `RESEND_API_KEY` not set for production |
-| Scheduled jobs | No cron registered today; V1's `vercel.json` declares `/api/cron/jobs` daily — the route refuses (503) until `CRON_SECRET` is set; due jobs also run when the closings screen opens |
-| Clerk | Production instance of myappshub (production keys); development instance `concise-terrapin-5021` for Preview, local and `v1-real`. The real owner has one identity per instance (private owner map) |
+| Resource | Identity | State |
+|---|---|---|
+| Production app | Vercel project `expenses`, `main` at `358c262` (legacy application), domain `expenses.myappshub.dev` | Unchanged |
+| Production database today | Neon `main` (`br-little-truth-b9dhsduw`, `ep-mute-waterfall-b9kkr2sz`), journal 12, legacy schema only | Unchanged; legacy data = the 2026-12-01 manifest (checked 2026-12-10 22:07 UTC). **Stays untouched: it is the rollback target** |
+| **Production candidate** | Neon `v1-production-candidate` (`br-damp-snow-b975yweb`, `ep-wispy-rain-b93p80ui`), child of `v1-real` | Owner rewritten to the production identity; its own owner and runtime credentials (protected folder `prod-candidate-*.env`); runtime role **frozen** (no write) until the cutover |
+| `v1-real` and its recovery chain | `backup-2026-12-01` → `v1-real-rollback-rehearsal` → `v1-real-checkpoint-12-5` → `v1-real` | Kept untouched; the candidate's source |
+| Legacy maintenance patch | branch `expenses-legacy-maintenance` (`cd6752d`, based on `358c262`) | Pushed, **not deployed** |
+| V1 code | branch `expenses-v1`; Phase 13 candidate tag `expenses-v1-phase13-candidate` | Phase 12 tag `expenses-v1-phase12-accepted` kept |
+| Preview | Preview deployments of `expenses-v1` on `preprod` through a restricted runtime role; builds only check | Reactivated (D-3) |
+| Neon plan | Organization on Launch since 2026-12-10; non-production computes capped at 2 CU | Spending-notification threshold not set **[user]** |
 
-## 2. Prerequisites in code (V1 branch, before any merge)
+## 2. Decisions (D-1 … D-6)
 
-- **P13-1 — no migration inside an ordinary build.** Today `build` = `drizzle-kit migrate && next build && …`: the first production build of V1 would migrate production by itself. Change: when `VERCEL_ENV=production` the build only *checks*, read-only, that the database journal holds every migration of the code, and fails otherwise; Preview keeps migrating `preprod`; a unit-tested decision function. Production migrations run only through the guarded command (`cli db migrate --env prod --confirm-prod`, owner credential, dry run by default, all-or-nothing).
-- **P13-2 — maintenance mode.** One flag read by the proxy (503 page), the server actions (writes refused), the CLI (refused without `--maintenance-override`) and the job routes (no-op). The legacy production deployment needs the same flag: a small legacy change, deployed to production beforehand with its own approval.
-- **Runtime grants.** After the V1 migration the restricted runtime role is granted the `fin` schema (read / write data, no DDL); the owner role stays for migrations.
-- **Diagnostic route.** `app/api/reports/diagnostic` answers on Preview and locally only (`diagnosticEnabled`); it is deleted with the migration tooling after acceptance (§8). Until then it stays unreachable in production by its own guard.
-- **Email and jobs.** Production needs `RESEND_API_KEY`, `EXPENSES_MAIL_FROM` (a verified sending domain) and `CRON_SECRET`; without them reports are generated but never sent, and the cron sweep refuses. Report emails are off until the recipient is verified in the application.
+- **D-1 — option B.** Production moves to a new branch made from `v1-real`. `main` is never modified, and the rollback goes back to it. Rehearsed twice (§6).
+- **D-2 — code prerequisites in place.**
+  - P13-1: a build never migrates. It checks, read-only, that the database journal equals the code's (`scripts/db/build-check.mjs`), and schema changes go through `db:migrate`.
+  - P13-2: maintenance mode (`EXPENSES_MAINTENANCE` = `closed` | `read-only`), in V1 and in the legacy patch.
+- **D-3 — Preview reactivated in a controlled way:** `preprod` was migrated to 34 by the guarded command first, and its synthetic data stayed intact.
+- **D-4 — email off at launch.**
+  - Without `RESEND_API_KEY` the report settings say so, and reports stay available as PDF in the application.
+  - The cron sweep refuses without `CRON_SECRET`.
+  - Enabling email later is a separate step: sending domain, key, `EXPENSES_MAIL_FROM`, `CRON_SECRET`.
+- **D-5 — receipt photo reading.**
+  - It stays off unless `AI_PHOTO_ENABLED=1`, and is refused without a session, for non-images, and during maintenance.
+  - Production enablement is the user's decision **[user]**.
+- **D-6 — source of truth and window.**
+  - Until the cutover, production's legacy tables are the truth and V1 data is `v1-real`.
+  - From the moment V1 serves production, the candidate is the only source of truth:
+    - its legacy tables are read-only for the runtime role (`--legacy-frozen`);
+    - `main` stays frozen, read-only, until the user accepts production;
+    - `v1-real` becomes a historical reference.
+  - **Stop rule:** if production's legacy data differs from the manifest when maintenance starts, the cutover stops before any switch. The new or changed records are listed privately, and the user decides record by record. The window is the user's choice **[user]**.
 
-## P13-3 Credentials (done, 2026-12-09 — D-038, D-039)
+## 3. Before the window (separate approvals, days before)
 
-Five environments, five independent credentials; production uses a restricted runtime role (data only: no create, alter, drop, truncate or role creation) and keeps an owner role for migrations only; the previous shared credential is revoked everywhere. Rollback of the rotation: point the production variable at the owner credential and redeploy the same commit. A branch created from another inherits its roles and gets its own password at once (`branch-credential.mjs`). The full record of that rotation is in git history (`CUTOVER.md` before 2026-12-10) and the protected folder.
+1. **[user]** Set the Neon spending notification: Console → organization → Billing → Spending notifications → Enable, with a whole-dollar threshold.
+2. **[approval]** Deploy the legacy maintenance patch to production, with maintenance **off**. Fast-forward `main` to `cd6752d` and let Vercel build it. Then:
+   - check `http-check.mjs --base https://expenses.myappshub.dev --expect off`;
+   - check that the site works for the user.
 
-## 3. Production data
+   Rollback: promote the previous production deployment.
+3. **[approval]** Protect the production branches in Neon (Launch): `main` now, and the candidate at the cutover. A protected branch cannot be deleted or reset, and its child branches receive new passwords. That closes the inheritance found in rehearsal 1, where production credentials opened any new copy of `main`.
+4. **[approval]** Decide the candidate's compute for production. Today it is 0.25–2 CU with scale-to-zero; production `main` has 0.25–8 CU.
+5. **Other apps.** Merging `expenses-v1` changes `packages/ui`, components of the other apps, `turbo.json` and the lockfile. Every app's production deploys on the merge, and their builds run their own migrations, none pending.
+   - Before the window: `next build` of each app locally, on the candidate commit.
+   - After the merge: watch their deployments.
 
-- **Source of the V1 data:** `v1-real` — the reconstruction of the 2026-12-01 production data plus every approved change (Phase 12.7 decisions, the issuer's December and January statements, the final adjustments). Those changes were made through the services and are not replayable by identifier on another reconstruction: **the V1 data is carried from `v1-real`, not rebuilt.**
-- **Condition:** production's legacy data, frozen under maintenance, must still equal the 2026-12-01 manifest (same check as on 2026-12-10). If it does not, the cutover stops before any write: the new or changed legacy records are listed (privately), and the user decides record by record (re-enter in V1 after the cutover, or extend the reconstruction). Nothing is merged automatically; nothing is lost because the legacy tables stay in place (§6).
-- **Owner identity:** every owner column of the V1 data is rewritten, in the same transaction as the copy, from the development identity of `v1-real` to the production identity of the private owner map; the copy is refused if any other owner appears. The legacy tables already carry the production identity.
-- **Two ways to put it in production** (decision D-1, §9):
-  - **A — copy into the existing production database (recommended).** Guarded migration `0012`–`0033` on `main` (creates the empty `fin` schema; legacy tables untouched), then a one-time copy of the `fin` rows from `v1-real` (owner rewritten, one transaction, row counts and the approved-state digests checked afterwards). Keeps the production endpoint, its rotated credentials and roles, its history; rollback = restore `main` (Neon) to the pre-cutover point.
-  - **B — promote a branch of `v1-real`.** A new branch from `v1-real`, owner rewritten, its own production credentials and restricted role; the production variable points at it. Rollback = point back at `main`, untouched. Simpler copy, but a new production endpoint, roles and recovery settings to rebuild and verify.
-- **No duplicates, no lost update:** the copy runs only into an empty `fin` schema (A) or a fresh branch (B); a second run refuses; the approved-state verification (`verify-real.ts --baseline`) runs against the result with the production owner.
+## 4. The window (ordered; ~30 minutes, ~9 of them database work as timed in rehearsal 2)
 
-## 4. Final acceptance before the cutover
+Notation: `$K = ~/.config/my-apps/expenses`, `$R = ~/expenses-backups/phase13`; commands run from `apps/expenses`. **Stop** means no further step: go to §5.
 
-1. **Production-like rehearsal** on isolated infrastructure: a disposable branch of production `main` (protected procedure, own credential) + a disposable copy of `v1-real`; the full sequence of §5 (migration, copy, owner rewrite, grants, verification, rollback) twice — the second time from scratch, timed.
-2. **Full regression on the final candidate:** unit + integration, real-database tests, lint, types, build (production mode with the build check), complete Playwright suite, GitHub Actions.
-3. **Preview reactivated in a controlled way** (P13-7): accepting that `0033` reaches `preprod`; then the PDF diagnostic on the Preview (generation, download, fonts, Hebrew), the synthetic acceptance data intact.
-4. **Physical devices:** mobile journeys on a phone; camera scanning and receipt photo reading (DEC-25, `AI_PHOTO_ENABLED` only with approval); the remaining accessibility checks (Trello A11Y-001).
-5. **Receipt photo reading in production:** same gateway (OIDC on Vercel), off unless `AI_PHOTO_ENABLED`; verified on the Preview with synthetic receipts, then once in production by the user with a real receipt, never stored.
+| # | Who | Step | Command / action | Pass condition |
+|---|---|---|---|---|
+| 1 | Claude | Resource preflight | `INFRASTRUCTURE_BUDGET.md` (meter, estimate ~1 CU-h) | headroom |
+| 2 | Claude | Backup usable | `node scripts/cutover/backup-check.mjs` | 3/3 |
+| 3 | Claude | Fresh backup branch of `main`, no compute | Neon: branch `backup-cutover-<date>` from `main` | created |
+| 4 | **user** | Maintenance on (legacy) | Vercel Production `EXPENSES_MAINTENANCE=closed` (or `read-only`), redeploy the current production commit | `http-check.mjs --base https://expenses.myappshub.dev --expect closed` 6/6 |
+| 5 | Claude | Database freeze of production (legacy runtime) | `freeze.mjs on --credential $K/prod-owner.env:EXPENSES_PROD_OWNER_DATABASE_URL --runtime $K/prod-runtime.env:DATABASE_URL --state $R/prod-legacy-freeze.json --production`, then `status … --wait 30 --production` | write refused; draining 0; no row written in 30 s |
+| 6 | Claude | Production legacy data = manifest | `legacy-check.mjs --credential $K/prod-runtime.env:DATABASE_URL --production` | 0 differences — **otherwise stop** (D-6) |
+| 7 | Claude | Candidate unchanged since its creation | `compare.mjs --source <v1-real> --candidate $R/prod-candidate-neondb_owner.env:DATABASE_URL --endpoint ep-wispy-rain-b93p80ui`; `changes-since.mjs --credential $R/prod-candidate-expenses_app.env:DATABASE_URL --since 2026-12-10T22:16:35Z --out …` | identical with identity mapped; 0 audit entries |
+| 8 | Claude | Approved state on the candidate | `verify-real.ts --baseline <approved state> --target p13-prod-candidate-runtime ep-wispy-rain-b93p80ui --production-owner` | 23/23 |
+| 9 | Claude | Unfreeze the candidate | `freeze.mjs off --credential $R/prod-candidate-neondb_owner.env:DATABASE_URL --runtime $R/prod-candidate-expenses_app.env:DATABASE_URL --state $R/prod-candidate-freeze.json`; `runtime-role.mjs check … --legacy-frozen` | 171 privileges restored; 11/11 |
+| 10 | Claude + **user** | Production variables | Vercel Production `DATABASE_URL` = the candidate's runtime credential (`scripts/credentials/vercel-env.mjs`, never printed); `EXPENSES_MAINTENANCE=read-only` | set |
+| 11 | **approval** | Merge and deploy V1 | merge `expenses-v1` into `main` (tag `expenses-v1-phase13-candidate`), push; Vercel production build | build log: « database current (34 / 34) — the build migrates nothing »; deployment ready |
+| 12 | Claude | Probes | `http-check.mjs --base https://expenses.myappshub.dev --expect read-only --v1`; legacy addresses → V1 (307) | 8/8; 9/9 |
+| 13 | **user** | Smoke tests (production session, read-only) | sign-in; statistics of the active month; register; a receipt; projection; a stored report's PDF; settings (email notice) | as expected |
+| 14 | **user** | Maintenance off | remove `EXPENSES_MAINTENANCE`, redeploy | `--expect off --v1` 8/8; one real entry by the user if wished |
+| 15 | Claude | Recorded state | `changes-since` from step 14 (counts only), Vercel errors, jobs | no unexpected write, no error |
 
-## 5. Ordered execution (after authorisation)
+After the window:
+- Keep `main` frozen.
+- Watch errors and jobs for a day.
+- Ask the user for production acceptance. The temporary tooling is deleted only after it (§8).
 
-1. Announce the window; verify the backups (encrypted dump readable, manifest present, a copy off the machine).
-2. Deploy the legacy maintenance flag (P13-2, legacy part) — separate approval; check writes are refused.
-3. Maintenance on (legacy production). Wait until no request writes.
-4. Fresh Neon backup branch of `main`; fresh encrypted dump + manifest (P13-4); compare production with the 2026-12-01 manifest. **Stop** if it differs (§3).
-5. Freeze `v1-real` (no local server, read-only check of its approved-state baseline).
-6. Guarded migration of production (owner credential); journal = code.
-7. Copy of the V1 data with the owner rewrite (A or B); grants for the runtime role.
-8. Verification on production: approved-state baseline (owner mapped), legacy tables = manifest, isolation, no write since the copy except the copy's own.
-9. Merge `expenses-v1` into `main` (V1 build check passes against the migrated database); production deployment, not yet promoted if the platform allows it; set `CRON_SECRET`, mail variables when approved.
-10. Smoke tests with the user's production session: sign-in, statistics of the active month, register, a receipt, the projection, a PDF; no email unless approved.
-11. Maintenance off. Watch errors and jobs for a day.
+## 5. Rollback
 
-## 6. Rollback
+**Rule:** the application and its database move together, so a Vercel rollback alone is never a rollback.
 
-- **Application:** promote the previous production deployment (legacy, commit `358c262`) — never alone: the database must match it.
-- **Database:** A — restore `main` to the backup branch / point in time taken at step 4 (legacy tables were never modified; the `fin` schema disappears with the restore); B — point the production variable back at `main`, untouched.
-- **Safe** while no user write happened in V1 after step 11 (or the writes are expendable). **After real use**, V1 writes are exported first (audit log + the operations created since), and re-entered after a corrected cutover; never discarded silently.
-- **Recovery check:** legacy fingerprint = manifest, legacy application usable, the V1 branch / schema state recorded for a later attempt.
+**Before any real V1 write** (up to step 14):
+1. Maintenance stays on, or is set again.
+2. Promote the legacy maintenance deployment. It carries its own `DATABASE_URL` on `main`, because a deployment keeps the variables of its build. If the platform refuses the promotion, redeploy `cd6752d` with the variables restored.
+3. Run `freeze.mjs off --production --state $R/prod-legacy-freeze.json`. The exact privileges come back.
+4. `legacy-check` = manifest.
+5. `http-check --expect off`.
+6. Set the Production variables back: `DATABASE_URL` = legacy runtime credential, `EXPENSES_MAINTENANCE` unset.
 
-## 7. Risks and dependencies
+**After real V1 use:**
+1. Maintenance on.
+2. Freeze the candidate (`freeze.mjs on`).
+3. Export with `changes-since.mjs --since <step 14 time> --out $R/…`, then run it a second time after the freeze: the two exports must be identical.
+4. Carry out the rollback above.
 
-- Legacy data changing before maintenance (the legacy application stays in use): handled by the stop-check of §3.
-- The copy tool (A or B) does not exist yet: one-time tooling, rehearsed twice, temporary.
-- The build still migrates (P13-1) and maintenance mode does not exist (P13-2): blockers for any merge.
-- Sending domain and Resend production key: external dependency (DNS at Cloudflare).
-- `0033` on `preprod` when Preview is re-enabled: a known, accepted side effect once approved.
+The exported writes are re-entered after a corrected cutover; nothing is discarded silently. The candidate is kept, never deleted, until the user decides.
 
-## 8. After a validated cutover — temporary tooling
+**Rehearsed:** twice (§6), including a post-cutover write, its export, the candidate's freeze and the return to the legacy copy.
 
-Delete, once the user confirms production acceptance: `scripts/legacy-migration/` (reconstruction, approved-change, import, figures and verification tooling, its tests and its import in `next.config.js`), `app/api/reports/diagnostic/`, the `real` CLI target, the `v1-real`-only launcher options. **Keep:** the protected folder (encrypted dumps, manifests, owner map, decision registers, reports, approved-state baselines), `RESTORE.md`, this file, the Neon recovery chain until the user decides otherwise. Neon working branches (`v1-real` and its chain) are deleted only on the user's explicit request naming them.
+## 6. Evidence
 
-## 9. Decisions requiring the user
+| Check | Rehearsal 1 | Rehearsal 2 (from scratch, timed) | Production candidate |
+|---|---|---|---|
+| Isolation: own credentials, inherited ones refused | pass | pass | pass |
+| Source = candidate before the rewrite (780 columns, 424 constraints, 210 indexes, 95 triggers, 34 functions, 2 views, 3 sequences; 69 tables / 16,999 rows) | identical | identical | identical |
+| Owner rewrite in one transaction (14,642 rows + 1,995 audit entries; 77 keys re-validated; a second run is refused) | 67 s | 65 s | 69 s |
+| Same comparison after the rewrite, identity mapped | identical | identical | identical |
+| Runtime role (`--legacy-frozen`) | 11/11 | 11/11 | 11/11 |
+| Approved state, read as the production identity | 23/23 | 23/23 | 23/23 |
+| Credential isolation matrix | 22/22 | 23/23 | 19/19 |
+| Legacy maintenance: closed / read-only / off | 6/6 ×3 | 6/6 ×3 | — |
+| V1 build on the candidate: journal check 34/34, no migration; maintenance closed / read-only / off | 8/8 ×3 | 8/8 ×3 | (step 11) |
+| Database freeze, draining, exact restore | pass | pass | frozen until step 9 |
+| Post-cutover write, export, freeze, rollback | pass | pass | — (never written) |
+| Duration | — | **8 min 46 s** | — |
 
-- **D-1** Data path: A (copy into production `main`, recommended) or B (promote a branch of `v1-real`).
-- **D-2** Approve the code prerequisites P13-1 and P13-2 (and the legacy maintenance deployment).
-- **D-3** Re-enable Preview (`0033` reaches `preprod`) for the PDF and device checks.
-- **D-4** Production email: sending domain, `RESEND_API_KEY`, `EXPENSES_MAIL_FROM`, `CRON_SECRET`; or launch with email off.
-- **D-5** Receipt photo reading in production (`AI_PHOTO_ENABLED`).
-- **D-6** The cutover window, and the rule for legacy records created after 2026-12-01 if any appear.
+Findings that shaped the runbook:
+- A new Neon branch opens with its parent's credentials (§3.3).
+- `ALTER ROLE … SET` is not applied to sessions opened through Neon's proxy, so the database freeze works through privileges.
+- Read-only maintenance must let the sign-in server action through.
+- A first visit during maintenance must not create the default categories.
+- One Neon quota covered production and every test branch, which caused the 2026-12-10 incident.
 
-## 10. Go / no-go
+## 7. Go / no-go
 
-**Go** only if all hold: production legacy data = manifest (or the user decided each difference) · backups verified (branch, encrypted dump, off-machine copy) · rehearsal passed twice from scratch, rollback included · final-candidate regression green (complete Playwright included) and CI green · P13-1 and P13-2 in place and tested · runtime role granted, owner role only for migrations · approved-state baseline verified on the rehearsal with the production owner · PDF verified on the Preview · physical mobile and camera checks done or explicitly waived · email decision taken · user present for the smoke tests.
+**Go** only if all of these hold:
+- production legacy data = manifest at step 6;
+- the backup is verified;
+- both rehearsals passed (done);
+- the candidate is unchanged and verified, 23/23;
+- the final regression is green: complete Playwright, real-database tests and CI;
+- the physical device checks are done or explicitly waived (`QA-PHASE13.md`);
+- the email and photo decisions are taken;
+- the legacy maintenance patch is deployed and verified;
+- the user is present for steps 4, 10, 11, 13 and 14.
 
-**No-go** on any failed check, any unexplained difference, any write to production outside the plan, or the user's absence.
+**No-go** on any failed check, any unexplained difference, any write to production outside the plan, a quota or billing refusal, or the user's absence.
+
+## 8. After a validated cutover
+
+**Delete**, once the user confirms production acceptance:
+- `scripts/legacy-migration/`, with its tests and its import in `next.config.js`;
+- `scripts/cutover/`;
+- `app/api/reports/diagnostic/`;
+- the `real` CLI target;
+- the options that only run on `v1-real`.
+
+**Keep:**
+- the protected folders;
+- `RESTORE.md`;
+- this file;
+- `INCIDENT-2026-12-10.md`;
+- `main` and the Neon recovery chain.
+
+`v1-real`, its chain and `main` are deleted only on the user's explicit request naming each one.

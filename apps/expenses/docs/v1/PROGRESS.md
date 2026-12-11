@@ -378,9 +378,73 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 
 **Not done, by instruction:** any V1 deployment to production or to a Preview with real data, any merge into `main`, any month closing, email or report; Phase 13.
 
+## Phase 13 — production readiness and cutover rehearsal (2026-12-10, D-053, D-054; stopped at the authorisation gate)
+
+**Code (TDD), commits `99dc08e` … `975adef`.**
+- **P13-1:** the build never migrates. It checks the journal read-only, and schema changes go through the guarded `db:migrate`.
+- **P13-2:** maintenance mode (`closed` | `read-only`) in the proxy, server actions, jobs and CLI. Read-only lets the sign-in through, and a first visit writes nothing. The legacy application's patch is on branch `expenses-legacy-maintenance` and is not deployed.
+- **Previous application's pages:** redirected to V1.
+- **D-4:** email off, stated in the report settings.
+- **D-5:** photo reading guarded.
+- **Temporary tooling:** `scripts/cutover/`.
+
+**Preview (D-3).**
+- `preprod` was migrated to 34 by the guarded command, and its synthetic data stayed intact.
+- Preview uses a restricted runtime role, and its build only checks.
+- PDF diagnostic: three locales, fonts embedded.
+
+**Incident (D-054, `INCIDENT-2026-12-10.md`).**
+- The Neon Free quota, shared with production, was exhausted by the campaign. Production's database was unavailable about four hours, with no data lost or changed.
+- The organization is now on Launch, and recovery was verified.
+- Non-production computes are capped at 2 CU.
+- `INFRASTRUCTURE_BUDGET.md` sets rules for every app.
+- Isolation evaluation: Trello https://trello.com/c/DDAkTzfM.
+- Campaign consumption after the upgrade, as metered: about 0.9 CU-hour and 0.2 GB.
+
+**Rehearsals (option B), private records in `~/expenses-backups/phase13/`.**
+- Rehearsal 1, then rehearsal 2 from scratch, timed at 8 min 46 s. Each covered:
+  - isolation;
+  - source = candidate;
+  - one-transaction owner rewrite (65–67 s);
+  - runtime role 11/11;
+  - approved state 23/23 as the production identity;
+  - isolation matrix;
+  - legacy and V1 maintenance probes;
+  - database freeze with draining and exact restore;
+  - post-cutover write, export and rollback.
+- Rehearsal branches were deleted under the user's authorisation.
+
+**Production candidate.**
+- Branch `v1-production-candidate`, from `v1-real`.
+- Isolated, owner rewritten in 69 s, second run refused, identical to `v1-real` with the identity mapped.
+- Runtime role 11/11, approved state 23/23, isolation 19/19.
+- Its runtime role is frozen until the cutover.
+
+**Final regression (code of `d985d73`).**
+- Unit + in-memory integration: 101 files, 902 / 902.
+- Real-database tests: 17 / 17.
+- Lint and types clean.
+- Production build of V1 on the candidate: journal check 34 / 34, no migration, PDF trace check.
+- `next build` of the six other apps.
+- **Complete Playwright suite:**
+  - The first run gave 104 passed, 2 failed, 3 did not run, 93 skipped. The two failures were test defects:
+    - the final-QA journey seeded « today » in UTC, whereas the application uses Asia/Jerusalem; it failed between midnight and 2 a.m.;
+    - its account lacked the `E2E` prefix and broke the accounts journey's assertion in every complete run.
+  - Fixed in `d985d73`; the two specs passed inside the same midnight window.
+  - The complete rerun gave **107 passed, 0 failed, 0 did not run, 95 skipped**. The skips are by design: each journey runs in its own project, and 8 screenshot captures run only with `VISUAL_DIR`.
+- Maintenance journey 1 / 1.
+- GitHub Actions on the final commit: see the report.
+
+**Not done, by instruction:**
+- any production deployment, variable or endpoint change;
+- any merge into `main`;
+- any production maintenance;
+- any financial data change;
+- any month closing, email or report.
+
 ## Open items for the user
 
-- Phase 12: accepted on 2026-12-10 (D-052). Phase 13: the user's decisions D-1 … D-6 in `CUTOVER.md` §9, then an explicit authorisation for the cutover.
+- Phase 12: accepted on 2026-12-10 (D-052). Phase 13: prepared and rehearsed; the cutover waits for the user's explicit authorisation and the user steps of `CUTOVER.md` §3–§4 (spending notification, legacy maintenance deployment, branch protection, candidate compute, window, physical device checks `QA-PHASE13.md` §4).
 - To send (the owner does it): the GitHub Support request for the purge of the unreachable commits (prepared in the protected folder). The Vercel records and the local Git objects of those commits are removed (D-042).
 - Later, with the checkpoint: the branch kept from the rollback rehearsal (parent of the checkpoint, cannot be deleted before it — D-042).
 - No financial data change on `v1-real` during the acceptance without the user's approval; the financed purchase's representation is provisional (projections only).

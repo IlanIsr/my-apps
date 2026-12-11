@@ -666,6 +666,40 @@ The user reviewed the campaign (D-043) and decided on its proposals. Values, dat
 - **Non-blocking limitations, in the backlog (Trello):** historical unresolved operations (processed through normal use, no campaign), historical loan allocation, card cash withdrawals from quick entry, automatic Prime synchronisation, loan fees in category details with non-budget operations hidden, the Cibus allowance, several card issuers, the remaining mobile and accessibility checks.
 - **Phase 13 prepared, not started:** `CUTOVER.md` is the plan of record (inventory, the V1 data carried from `v1-real` with the owner rewritten, guarded migrations outside the build, maintenance mode, rehearsal, rollback, go / no-go, decisions D-1 … D-6). Production's legacy data equals the 2026-12-01 manifest (read-only check on 2026-12-10). Nothing in production, `preprod` or `main` was changed.
 
+### D-053 Phase 13 data path B, its tooling and its findings (Product Owner delegation, 2026-12-10)
+
+- **Path B, as the user decided (D-1).** Production moves to a new branch made from `v1-real` (`v1-production-candidate`). `main` is never modified and stays the rollback target. `v1-real` is never used as production.
+  - The candidate gets credentials of its own; the inherited ones are proved refused.
+  - Its owner identity is rewritten in one transaction (owner foreign keys re-created and re-validated, triggers restored exactly, a second run refused).
+  - Its runtime role keeps the previous application's tables read-only (`--legacy-frozen`).
+  - It is verified against the approved state, read as the production identity.
+  - Temporary tooling: `scripts/cutover/`, deleted after the cutover.
+- **Neon findings.**
+  - A child branch inherits its parent's roles with their passwords. Until isolated, production's credentials open any new copy of `main`. Protected branches (Launch plan) change the passwords of child branches; protecting `main` is recommended, with approval.
+  - Role-level settings (`ALTER ROLE … SET default_transaction_read_only`) are not applied to sessions opened through Neon's proxy, so the database freeze withdraws write privileges and saves them for an exact restore.
+- **Maintenance.** Read-only maintenance lets the sign-in server action through, and a first visit during maintenance creates nothing.
+- **Previous application's pages.** They are redirected to V1 by the proxy (T-008, temporary redirects).
+- **Email and photo.** Email is off at launch, and the settings say so (D-4). Receipt photo reading stays off unless enabled (D-5).
+- **Preview.** Reactivated on `preprod` after the guarded migration to 34, with a restricted runtime role; builds only check (D-3).
+
+### D-054 Incident of 2026-12-10 and the resumption of Phase 13 (2026-12-10)
+
+- **Incident:** the project's Free-plan egress quota was exhausted by engineering traffic, and Neon suspended every compute, production included, for about four hours. No data was lost or changed (`INCIDENT-2026-12-10.md`).
+- **Recovery:**
+  - The user upgraded the organization to Launch, and recovery was verified.
+  - Non-production computes are capped at 2 CU.
+  - Preflight and stopping rules apply to every app (`INFRASTRUCTURE_BUDGET.md`).
+  - The isolation of production from engineering is in the backlog for evaluation (Trello https://trello.com/c/DDAkTzfM).
+- **Resumption:**
+  - Rehearsal 1 stands.
+  - Rehearsal 2 was rerun from scratch, timed (8 min 46 s), with the rollback; both rehearsal branches were deleted under the user's authorisation for `p13-rehearsal-*`.
+  - The production candidate was built and verified, then frozen until the cutover.
+  - The interrupted Playwright run of 2026-12-10 is not counted; the complete suite was run again.
+  - The first complete run exposed two test defects, both in the final-QA journey and fixed in `d985d73`: its seed computed « today » in UTC instead of the financial calendar, and its account lacked the `E2E` prefix. The complete rerun has 0 failures.
+- **Merge preparation:** the legacy maintenance patch (`cd6752d`) is recorded as merged into `expenses-v1` with the V1 tree unchanged (`-s ours`).
+  - Its three files conflict with V1's: `package.json`, `proxy.ts`, `vercel.json`. V1 supersedes them, with its own maintenance gate.
+  - Recording the merge now makes the cutover's merge a fast-forward once `main` carries the patch, so no conflict is resolved inside the window.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |
