@@ -8,7 +8,7 @@ The continuation point: where the project stands, what is forbidden, what is ope
 - **Phase 13 prepared, rehearsed and corrected. It stops at the production authorisation gate.**
   - The runbook is `CUTOVER.md`: path B, with the corrections B1 and R1–R5 (D-055) and the final QA findings (D-056: rollback by actual state, `cutover-state.mjs`).
   - The production candidate `v1-production-candidate` is built and verified. Its writes stay frozen until the user approves reopening (runbook step 15).
-  - Candidate tags (all kept): `expenses-v1-phase13-candidate`, `-candidate-2` (D-055), **`-candidate-3` (D-056, the one to accept; its SHA is in the report and the user's authorisation)**.
+  - Candidate tags (all kept): `expenses-v1-phase13-candidate`, `-candidate-2` (D-055), **`-candidate-3` = `7975b427592c5b16a61cdd36560c4d170d2c0cc0` (D-056, the one to accept; `CUTOVER.md` step 11 checks it)**.
 - **Production (2026-12-11):** the legacy application with its maintenance patch, maintenance off (`main` = `cd6752d`); Neon `main` (= the 2026-12-01 manifest) and the candidate are **protected**; the six other applications are unchanged (`358c262`).
 - **Incident 2026-12-10** (`INCIDENT-2026-12-10.md`). Before any database-heavy work, follow `INFRASTRUCTURE_BUDGET.md`.
 - Preview deployments of `expenses-v1` run on `preprod` (synthetic) through a restricted runtime role (D-3).
