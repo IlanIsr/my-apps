@@ -442,9 +442,45 @@ Every functional journey runs once, in its own viewport; none is skipped for mis
 - any financial data change;
 - any month closing, email or report.
 
+## Phase 13 — readiness corrections B1, R1–R5 (2026-12-11, D-055; stopped at the authorisation gate)
+
+The independent review's blocker and five reservations were accepted and corrected. Each correction was verified in isolation; the two full rehearsals were not repeated.
+- **B1:** step 10 sets `AI_PHOTO_ENABLED=0` (photo reading off at launch).
+- **R1:** a final recovery point after maintenance, the freeze, draining and the manifest check, verified by a WAL bracket.
+  - Checked on a disposable copy of `main`: the WAL position before equalled Neon's `parent_lsn` and the position after.
+  - The recovery branch, opened directly, equalled the manifest (0 differences).
+  - The database unfreeze restored the exact 36 privileges.
+- **R2:** GET `/api/exports` is refused during maintenance, by the proxy and by the route, because it writes an audit entry; outside maintenance it is audited as before (TDD). No other GET route or page writes.
+  - The candidate now stays frozen until the user approves reopening (step 15).
+  - Verified on a disposable synthetic copy put through the candidate's steps: owner rewritten to the test user, runtime role frozen (171 privileges). On it:
+    - the production build passed the journal check with the frozen role (34/34, nothing migrated);
+    - the maintenance journeys passed 2/2: 13 essential pages, the email notice, a stored PDF, 6 writes refused, nothing changed;
+    - the unfreeze restored the 171 privileges.
+- **R3:** the merge becomes a merge commit, and the rollback is its revert.
+  - Trial in a local clone: no conflict, and the reverted tree equals `cd6752d`'s exactly.
+  - Vercel Hobby: `vercel rollback` reaches the previous production deployment only, then pauses automatic assignment until a promote.
+  - A test pins that a V1 build refuses the legacy journal.
+- **R4:** the post-cutover export, its completeness check and the manual replay are documented. The replay needs the user's confirmation and has not been rehearsed.
+- **R5:** `scripts/cutover/deployments.mjs` records and checks the production deployments of the seven projects.
+  - Its first real use (the legacy patch) exposed two defects: it read the latest production deployment rather than the serving one, and counted a skipped build as failed. Both were corrected with tests.
+  - The patch's result: `expenses` updated, the six others unchanged.
+- **Approved actions, done:**
+  - The legacy maintenance patch is deployed (`main` = `cd6752d`, `dpl_63oq8Z5uj25aXhVTsPbfejLbUvZD`), maintenance off. Probes 6/6 off, sign-in 200; the six other projects were skipped.
+  - `main` and the candidate are protected in Neon. Afterwards, production still equalled the manifest and the candidate still refused writes.
+- **Disposable branches:** four `p13-rehearsal-*` branches were created for these checks, then deleted after their identity was verified, together with their credential files.
+- **Tests:**
+  - unit + integration 103 files, 911 / 911, before the last additions;
+  - targeted tests 7 / 7 (migrations) and 8 / 8 (deployment rules);
+  - lint and types 11 / 11 tasks across the monorepo;
+  - maintenance journeys: 2 / 2 on `e2e`, 2 / 2 on the frozen copy;
+  - closing + privacy journeys (exports): 11 passed, 11 skipped (the other viewport), 0 failed;
+  - CI green on `5df09ad`.
+  - The complete Playwright suite was not rerun; the reason is in D-055.
+- **Neon:** metered so far (it lags) about 1,340 CU-s (0.37 CU-h) and 10 MB of transfer between 08:00 and 09:00 UTC, against a budget of 1 CU-h and 300 MB: a few cents. No stop threshold reached.
+
 ## Open items for the user
 
-- Phase 12: accepted on 2026-12-10 (D-052). Phase 13: prepared and rehearsed; the cutover waits for the user's explicit authorisation and the user steps of `CUTOVER.md` §3–§4 (spending notification, legacy maintenance deployment, branch protection, candidate compute, window, physical device checks `QA-PHASE13.md` §4).
+- Phase 12: accepted on 2026-12-10 (D-052). Phase 13: prepared, rehearsed and corrected (D-055). Before the cutover, the user: sets the Neon spending notification, checks the site after the legacy patch, chooses the window and authorises the cutover. Physical device checks are in the backlog, except the smoke tests.
 - To send (the owner does it): the GitHub Support request for the purge of the unreachable commits (prepared in the protected folder). The Vercel records and the local Git objects of those commits are removed (D-042).
 - Later, with the checkpoint: the branch kept from the rollback rehearsal (parent of the checkpoint, cannot be deleted before it — D-042).
 - No financial data change on `v1-real` during the acceptance without the user's approval; the financed purchase's representation is provisional (projections only).

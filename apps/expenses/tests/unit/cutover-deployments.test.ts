@@ -12,6 +12,12 @@ describe("R5 — a project's production deployment after the merge", () => {
   it("unchanged: production still serves the recorded deployment and nothing was built for the merge (skipped, unaffected)", () => {
     expect(deploymentOutcome({ before, current: before, built: null })).toEqual({ status: "unchanged", ok: true });
   });
+  it("skipped: Vercel cancels an unaffected project's build of the merge — production still serves the recorded deployment", () => {
+    expect(deploymentOutcome({ before, current: before, built: { id: "dpl_new", state: "CANCELED", skipped: true } })).toEqual({ status: "unchanged", ok: true });
+  });
+  it("a cancelled build that was not a skip is a failure", () => {
+    expect(deploymentOutcome({ before, current: before, built: { id: "dpl_new", state: "CANCELED", skipped: false } })).toEqual({ status: "failed", ok: false });
+  });
   it("updated: production serves a ready build of the merge commit", () => {
     expect(deploymentOutcome({ before, current: { id: "dpl_new", sha: "bbb", url: "n" }, built: { id: "dpl_new", state: "READY" } })).toEqual({ status: "updated", ok: true });
   });

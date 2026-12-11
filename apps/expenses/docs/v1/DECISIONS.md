@@ -700,6 +700,40 @@ The user reviewed the campaign (D-043) and decided on its proposals. Values, dat
   - Its three files conflict with V1's: `package.json`, `proxy.ts`, `vercel.json`. V1 supersedes them, with its own maintenance gate.
   - Recording the merge now makes the cutover's merge a fast-forward once `main` carries the patch, so no conflict is resolved inside the window.
 
+### D-055 Phase 13 readiness corrections B1 and R1–R5, and the approvals before the window (user, 2026-12-11)
+
+The independent review of the runbook found one blocker and five reservations. The user accepted them all and decided:
+- **B1, receipt photo:** off at launch. Step 10 sets `AI_PHOTO_ENABLED=0` in Production; the legacy application used it. It is enabled only after its production-specific check, which does not delay the opening.
+- **R1, final recovery point:** taken after maintenance, the freeze, draining and the manifest check (step 7), and verified before going on.
+  - Under a protected `main` a child branch gets new passwords, so it cannot be opened with the known credentials. The verification is a bracket instead: WAL position before ≤ Neon's `parent_lsn` ≤ after, with the manifest check passing at both ends and the write counters unchanged.
+  - The method was checked directly on an unprotected copy, and the recovery branch equalled the manifest.
+  - The preliminary backup (step 3) is kept.
+- **R2, read-only contract:**
+  - A code correction: GET `/api/exports` wrote an audit entry during read-only maintenance, so it is now refused, by the proxy and by the route. Outside maintenance it is audited as before. No other GET route or page writes; the default categories are already skipped during maintenance.
+  - The candidate stays write-frozen through deployment and the smoke tests. Its writes come back only on the user's explicit approval, immediately before reopening (step 15).
+  - Build, start, sign-in and the essential read-only journeys were verified against a frozen runtime role on a synthetic copy.
+- **R3, coordinated rollback:**
+  - The V1 merge is a merge commit (`--no-ff`), and the rollback is its revert, with no history rewrite.
+  - Vercel Hobby rolls back only to the immediately previous production deployment, which is the maintenance-closed legacy deployment recorded at step 4. After a rollback the platform's automatic assignment stays off until a promote.
+  - V1 can never be built against the legacy database: the build check refuses its journal, and a test pins it.
+- **R4, post-cutover writes:**
+  - The export is complete when the run after the freeze is identical, and it is kept in the protected folder.
+  - The candidate is kept, frozen and protected.
+  - Any replay is manual, and needs the user's confirmation. It was not rehearsed.
+- **R5, other applications:**
+  - The production deployments of all seven projects are recorded (`scripts/cutover/deployments.mjs`): a baseline on 2026-12-11, and again at step 4.
+  - They are checked after the merge, and recovered per project (§5.3) or all together by the revert.
+- **Approved:**
+  - deploying the legacy maintenance patch with maintenance off, after these corrections and their verification;
+  - protecting `main` and the candidate;
+  - the candidate's compute stays 0.25–2 CU with scale-to-zero;
+  - email stays off;
+  - physical device checks go to the backlog, except the user's smoke tests.
+  - The cutover itself stays behind the user's explicit authorisation.
+- **Verification policy:**
+  - The two full database rehearsals were not repeated; each correction was verified in isolation (`CUTOVER.md` §6).
+  - The complete Playwright suite was not rerun. The correction touches only the maintenance gate, which only acts when maintenance is on, and the export route, whose behaviour outside maintenance is unchanged. Targeted journeys cover both: the maintenance journeys on `e2e` and on a frozen copy, and the closing and privacy journeys, which include the export.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |
