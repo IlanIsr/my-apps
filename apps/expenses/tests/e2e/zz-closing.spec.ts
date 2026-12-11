@@ -183,6 +183,9 @@ test.describe("desktop", () => {
     const text = (await import("node:fs")).readFileSync((await file.path())!, "utf8");
     expect(text).toContain("transaction_id,purchase_date");
     expect(text).toContain(`'=HYPERLINK(""http://x"")`);
+    // outside maintenance every download is audited (P13-2 refuses exports during maintenance for that reason)
+    const [audited] = await sql`select count(*)::int n from fin.audit_log where owner_id = ${owner()} and entity = 'export' and entity_id = 'csv' and action = 'download' and at > now() - interval '5 minutes'`;
+    expect(audited!.n).toBeGreaterThanOrEqual(1);
     // the route refuses a download without the explicit confirmation
     const res = await page.request.get("/api/exports?kind=json");
     expect(res.status()).toBe(400);

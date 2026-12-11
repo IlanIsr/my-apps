@@ -5,7 +5,8 @@
  *
  * - `off` (unset or empty): nothing changes.
  * - `read-only`: pages are consulted (GET / HEAD) and signing in works (its requests on the sign-in page); every other
- *   request — server actions are POST requests — and the job routes (they generate and deliver reports) are refused.
+ *   request — server actions are POST requests — is refused, and so is every GET route with a persistent effect: the
+ *   job routes (they generate and deliver reports) and the exports (each download writes its audit entry).
  * - `closed` (or any other value: an unknown setting never opens writes): every request gets the maintenance answer.
  *
  * Pure and edge-safe (the proxy imports it).
@@ -21,8 +22,8 @@ export function maintenanceMode(env: Record<string, string | undefined> = proces
 /** The sign-in page and its steps. */
 const SIGN_IN = /^\/sign-in(\/|$)/;
 
-/** Routes that write even on GET: the daily sweep and the job runner. */
-const JOB_ROUTES = /^\/api\/(cron|jobs)(\/|$)/;
+/** Routes that write even on GET: the daily sweep, the job runner, the exports (their audit entry). */
+const WRITING_GETS = /^\/api\/(cron|jobs|exports)(\/|$)/;
 
 /** null = served; otherwise the maintenance answer (a page, or JSON for the API). */
 export function maintenanceGate(method: string, pathname: string, mode: MaintenanceMode): { status: 503; kind: "page" | "json" } | null {
@@ -30,10 +31,18 @@ export function maintenanceGate(method: string, pathname: string, mode: Maintena
   const kind = pathname.startsWith("/api/") ? "json" : "page";
   if (mode === "closed") return { status: 503, kind };
   const reading = method === "GET" || method === "HEAD";
-  if (reading && !JOB_ROUTES.test(pathname)) return null;
+  if (reading && !WRITING_GETS.test(pathname)) return null;
   // signing in completes with the authentication library's own server action on the sign-in page (no application data)
   if (SIGN_IN.test(pathname)) return null;
   return { status: 503, kind };
+}
+
+/** A route handler's own maintenance refusal (the proxy refuses first; this holds should a request reach the handler). */
+export function maintenanceRefusal(): Response | null {
+  const mode = maintenanceMode();
+  if (mode === "off") return null;
+  const { body, type } = maintenanceBody("json", mode);
+  return new Response(body, { status: 503, headers: { "content-type": type, "retry-after": "300", "cache-control": "no-store" } });
 }
 
 /** The maintenance answer: a minimal page in the three languages (no data, no script), or JSON. */

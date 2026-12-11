@@ -1,4 +1,5 @@
 import { PRIVATE, errorResponse, withOwner } from "@/lib/v1/api";
+import { maintenanceRefusal } from "@/lib/v1/maintenance";
 import { financialToday } from "@/domain/dates";
 import { exportJson, parseRegisterFilter, registerCsv, registerRows, registerXlsx } from "@/server/exports";
 import { analysisExport, pricesExport, productsExport } from "@/server/exports-more";
@@ -12,9 +13,12 @@ export const maxDuration = 60;
 /**
  * Downloads an export: `kind=json` (everything) or `kind=csv|xlsx` with
  * `from`, `to`, `perspective`. Requires `confirm=1` — the explicit action of
- * the export screen (amounts are never masked in a file). Audited.
+ * the export screen (amounts are never masked in a file). Audited — so refused during maintenance (P13-2: no
+ * persistent effect), before the session or the database is reached.
  */
 export async function GET(req: Request) {
+  const refused = maintenanceRefusal();
+  if (refused) return refused;
   const q = new URL(req.url).searchParams;
   if (q.get("confirm") !== "1") return errorResponse("confirm-required", 400);
   const kind = q.get("kind") ?? "";

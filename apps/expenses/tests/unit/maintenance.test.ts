@@ -27,8 +27,9 @@ describe("P13-2 — the maintenance mode", () => {
   it("read-only: pages and read-only API answers are served; every write and every job route is refused", () => {
     expect(maintenanceGate("GET", "/statistics", "read-only")).toBeNull();
     expect(maintenanceGate("HEAD", "/", "read-only")).toBeNull();
-    expect(maintenanceGate("GET", "/api/exports", "read-only")).toBeNull();
     expect(maintenanceGate("GET", "/api/reports/abc", "read-only")).toBeNull();
+    expect(maintenanceGate("GET", "/api/reports/abc/pdf", "read-only")).toBeNull();
+    expect(maintenanceGate("GET", "/api/review/count", "read-only")).toBeNull();
     // server actions are POST requests to a page
     expect(maintenanceGate("POST", "/transactions", "read-only")).toEqual({ status: 503, kind: "page" });
     expect(maintenanceGate("PUT", "/api/exports", "read-only")).toEqual({ status: 503, kind: "json" });
@@ -36,6 +37,9 @@ describe("P13-2 — the maintenance mode", () => {
     // jobs and the daily sweep write (reports, deliveries): refused whatever their method
     expect(maintenanceGate("GET", "/api/cron/jobs", "read-only")).toEqual({ status: 503, kind: "json" });
     expect(maintenanceGate("GET", "/api/jobs/run", "read-only")).toEqual({ status: 503, kind: "json" });
+    // an export is a read, but it writes its audit entry: no persistent effect is allowed during maintenance
+    expect(maintenanceGate("GET", "/api/exports", "read-only")).toEqual({ status: 503, kind: "json" });
+    expect(maintenanceGate("GET", "/api/exports/", "read-only")).toEqual({ status: 503, kind: "json" });
   });
 
   it("read-only: signing in still works — the authentication flow's own requests on the sign-in page (no application data)", () => {
@@ -48,6 +52,7 @@ describe("P13-2 — the maintenance mode", () => {
   it("off: nothing is refused", () => {
     expect(maintenanceGate("POST", "/transactions", "off")).toBeNull();
     expect(maintenanceGate("GET", "/api/cron/jobs", "off")).toBeNull();
+    expect(maintenanceGate("GET", "/api/exports", "off")).toBeNull();
   });
 });
 

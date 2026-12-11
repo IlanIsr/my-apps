@@ -3,9 +3,11 @@
  * transaction running the verification statement of the migration (digests and counts computed in the database),
  * compared with the backup's manifest. Prints the names of the differing digests only, never a value.
  *
- *   node scripts/cutover/legacy-check.mjs --credential <file>:<VAR> [--production]
+ *   node scripts/cutover/legacy-check.mjs --credential <file>:<VAR> [--production] [--lsn]
  *
- * `--production` is needed to read the production endpoint (read-only, during the cutover window).
+ * `--production` is needed to read the production endpoint (read-only, during the cutover window). `--lsn` also prints
+ * the database's write-ahead-log position read in the same transaction: the bracket that proves a recovery branch taken
+ * between two passing checks holds exactly the checked data (CUTOVER.md, the final recovery point).
  */
 import { readFileSync } from "node:fs";
 
@@ -28,7 +30,9 @@ run(async () => {
   try {
     await c.query("begin transaction read only");
     const fp = (await c.query(verificationSql())).rows[0].r;
+    const lsn = flag("--lsn") ? (await c.query("select pg_current_wal_lsn()::text l")).rows[0].l : null;
     await c.query("rollback");
+    if (lsn) console.log(`lsn  ${lsn} at ${new Date().toISOString()}`);
     const diff = differences(manifest.fingerprint, fp);
     const inv = invariantFailures(fp);
     say(diff.length === 0, `legacy data (${kind ?? "disposable copy"}) = the 2026-12-01 manifest: ${diff.length} differing digest(s)${diff.length ? ` — ${diff.join(", ")}` : ""}`);
