@@ -478,6 +478,26 @@ The independent review's blocker and five reservations were accepted and correct
   - The complete Playwright suite was not rerun; the reason is in D-055.
 - **Neon:** metered so far (it lags) about 1,340 CU-s (0.37 CU-h) and 10 MB of transfer between 08:00 and 09:00 UTC, against a budget of 1 CU-h and 300 MB: a few cents. No stop threshold reached.
 
+## Phase 13 — final independent QA findings (2026-12-11, D-056; stopped at the authorisation gate)
+
+ChatGPT Work's QA of `expenses-v1-phase13-candidate-2` passed every application check. Its four findings were corrected, and nothing else:
+- **R3:** `CUTOVER.md` §5 is a decision matrix by actual state (1–6), identified by `scripts/cutover/cutover-state.mjs`, read-only.
+  - The rules: no unconditional Vercel rollback; no revert of an unpushed merge; variables restored before the revert; the legacy application reopens only on an unfrozen, checked database.
+  - Tests 12 / 12.
+  - Live read-only run on production: state 1, rollback correctly refused.
+- **R4:** `changes-since.mjs` now has three commands: `digests` before reopening, `export` (audit, operations, and every changed table in full), and `compare`, on business content with volatile metadata excluded and a completeness verdict.
+  - Tests 8 / 8.
+  - Simulation on a disposable synthetic copy of `preprod`:
+    - create, update and delete made through the services;
+    - an open transaction made `status` exit 1, and exit 0 once drained;
+    - two exports were identical, 4 tables exported in full (operations, allocations, settlements, audit), audit create 2 / update 1 / delete 1;
+    - a late write made `compare` exit 1 and named the records.
+  - The branch and its credentials were deleted.
+- **Freeze status:** a failed check exits 1; `--expect frozen|open`. Tests 7 / 7.
+- **Immutable candidate:** `merge-preflight` before merging the accepted SHA (tag locally and on GitHub, `main`, clean tree). Covered by the 12 tests above.
+- The candidate is unchanged since its creation (0 audit entries, 0 changed tables) and still frozen. Its reference digests are in the protected folder.
+- Not repeated, by instruction: the complete application regression and the two full rehearsals.
+
 ## Open items for the user
 
 - Phase 12: accepted on 2026-12-10 (D-052). Phase 13: prepared, rehearsed and corrected (D-055). Before the cutover, the user: sets the Neon spending notification, checks the site after the legacy patch, chooses the window and authorises the cutover. Physical device checks are in the backlog, except the smoke tests.

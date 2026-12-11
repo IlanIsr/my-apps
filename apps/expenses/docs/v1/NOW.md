@@ -6,9 +6,9 @@ The continuation point: where the project stands, what is forbidden, what is ope
 
 - **Phase 12 accepted** (D-052, tag `expenses-v1-phase12-accepted` → `fbd0d84`, kept).
 - **Phase 13 prepared, rehearsed and corrected. It stops at the production authorisation gate.**
-  - The runbook is `CUTOVER.md`: path B, with the corrections B1 and R1–R5 (D-055).
+  - The runbook is `CUTOVER.md`: path B, with the corrections B1 and R1–R5 (D-055) and the final QA findings (D-056: rollback by actual state, `cutover-state.mjs`).
   - The production candidate `v1-production-candidate` is built and verified. Its writes stay frozen until the user approves reopening (runbook step 15).
-  - Candidate tags: `expenses-v1-phase13-candidate` (first; kept) and `expenses-v1-phase13-candidate-2` (corrected).
+  - Candidate tags (all kept): `expenses-v1-phase13-candidate`, `-candidate-2` (D-055), **`-candidate-3` (D-056, the one to accept; its SHA is in the report and the user's authorisation)**.
 - **Production (2026-12-11):** the legacy application with its maintenance patch, maintenance off (`main` = `cd6752d`); Neon `main` (= the 2026-12-01 manifest) and the candidate are **protected**; the six other applications are unchanged (`358c262`).
 - **Incident 2026-12-10** (`INCIDENT-2026-12-10.md`). Before any database-heavy work, follow `INFRASTRUCTURE_BUDGET.md`.
 - Preview deployments of `expenses-v1` run on `preprod` (synthetic) through a restricted runtime role (D-3).
@@ -37,14 +37,14 @@ The continuation point: where the project stands, what is forbidden, what is ope
 | Real data, decisions and reports of Phase 12 | `~/expenses-backups/phase12/` (protected) |
 | Environment credentials | `~/.config/my-apps/expenses/` (one file per environment) |
 | Local real-data application | `node scripts/legacy-migration/dev-real.mjs` → http://localhost:3014 (loopback only) |
-| Why something was decided | `DECISIONS.md` (grep the id; `D-053` … `D-055` cover Phase 13) |
+| Why something was decided | `DECISIONS.md` (grep the id; `D-053` … `D-056` cover Phase 13) |
 | What was done | `PROGRESS.md` |
 | Services from the terminal | `CLI.md` |
 
 ## Open items
 
 - **User, before the cutover** (`CUTOVER.md` §3): the Neon spending notification; a look at the production site after the legacy patch; the window; the authorisation.
-- **Independent QA:** ChatGPT Work on `QA-PHASE13.md`, at tag `expenses-v1-phase13-candidate-2`.
+- **Independent QA:** done on `-candidate-2` (D-056); its findings are corrected in `-candidate-3`.
 - **After the cutover:** delete the temporary tooling (`CUTOVER.md` §8) once production is accepted.
 - **Backlog (Trello):** production / engineering isolation (https://trello.com/c/DDAkTzfM); the physical device checks (D-055); the non-blocking V1 items in `PROGRESS.md` § Open items.
 

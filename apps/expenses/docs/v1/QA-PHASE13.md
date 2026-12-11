@@ -25,6 +25,11 @@ For an independent reviewer who has the public repository and the Preview, but n
     - relies on Vercel's assignment pause after a rollback, and on the build check, against an unintended deployment.
   - **R4:** the post-cutover export is preserved and checked complete. Its replay needs the user's confirmation, and the runbook says it was not rehearsed.
   - **R5:** the six other applications have a recorded baseline, a check at step 12, and a recovery (§5.3).
+- [ ] The final QA findings (D-056) are in the runbook:
+  - §5 is a decision matrix by the cutover's actual state (1–6), identified by `cutover-state.mjs`. It has no unconditional `vercel rollback`, and no revert of an unpushed merge. A legacy deployment opens only after its database is unfrozen and checked.
+  - §5.2 preserves post-cutover writes in order: maintenance, freeze, revocation, draining, export, verification export, comparison of business content, record.
+  - `freeze.mjs status` exits 1 on any failed check.
+  - Step 11 merges the exact accepted SHA after `merge-preflight`.
 - [ ] `docs/v1/INCIDENT-2026-12-10.md` states the root cause, impact, contributing factors, recovery checks and preventive measures, and holds no amount, no credential and no personal detail.
 - [ ] `INFRASTRUCTURE_BUDGET.md` (repository root) applies to every app: preflight, stopping rules, the per-project / per-organization facts. The repository's `CLAUDE.md` points to it.
 - [ ] Nothing in the diff `expenses-v1-phase12-accepted..expenses-v1-phase13-candidate` profiles the real data: no counts by month or category, no merchant, no amount (`CODING_STANDARDS.md` § Privacy).

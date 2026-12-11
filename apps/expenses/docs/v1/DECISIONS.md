@@ -734,6 +734,34 @@ The independent review of the runbook found one blocker and five reservations. T
   - The two full database rehearsals were not repeated; each correction was verified in isolation (`CUTOVER.md` §6).
   - The complete Playwright suite was not rerun. The correction touches only the maintenance gate, which only acts when maintenance is on, and the export route, whose behaviour outside maintenance is unchanged. Targeted journeys cover both: the maintenance journeys on `e2e` and on a frozen copy, and the closing and privacy journeys, which include the export.
 
+### D-056 Final independent QA findings: state-aware rollback, reliable export of post-cutover writes, freeze exit code, immutable candidate (user, 2026-12-11)
+
+The independent QA of `expenses-v1-phase13-candidate-2` passed every application check. Its NO-GO rested on two rollback-procedure defects and two operational safeguards, all corrected here and nothing else:
+- **R3, state-aware rollback:**
+  - `CUTOVER.md` §5 is a decision matrix by the cutover's actual state:
+    1. before the merge;
+    2. merged locally;
+    3. pushed, build not ready;
+    4. built, not serving;
+    5. V1 serving, candidate frozen;
+    6. after real writes.
+  - `scripts/cutover/cutover-state.mjs` identifies the state, read-only (Git, Vercel, what production answers, both runtime roles' privileges). It also flags an open legacy application on a frozen database.
+  - `vercel rollback` is used only to the recorded legacy deployment, when it is the immediately previous one (Hobby).
+  - An unpushed merge is discarded locally, never reverted.
+  - The variables are restored before the revert is pushed, so the reverted tree builds closed; the legacy application reopens only after its database is unfrozen and checked.
+- **R4, post-cutover writes:**
+  - The required sequence: maintenance, freeze, revocation checked, draining checked, stable state, recovery export, verification export, comparison of business content (volatile metadata excluded, deterministic order), result recorded.
+  - Completeness rests on the freeze, the draining, and per-table content digests taken before reopening: every changed table is exported in full, so updates, deletions and links are included whatever the audit says, and a change without an audit entry is reported.
+  - The frozen candidate database stays the authoritative recovery source.
+  - The replay is manual, and only on the user's confirmation; it was not rehearsed.
+- **Freeze status:** every failed check of `freeze.mjs status` now exits 1, and `--expect frozen|open` states the required state.
+- **Immutable candidate:** step 11 merges the accepted SHA, never the branch. Immediately before, `merge-preflight` checks the tag locally and on GitHub, `main` and a clean tree, and stops on any difference.
+- **Verification:**
+  - 35 targeted tests;
+  - a live read-only state reading of production;
+  - a disposable synthetic simulation of §5.2: create, update and delete; an in-flight transaction made `status` exit 1; two exports identical; a late write detected.
+  - The complete application regression and the two full rehearsals were not repeated (the findings concern cutover tooling and procedure).
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |

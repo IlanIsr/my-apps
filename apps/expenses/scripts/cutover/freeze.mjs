@@ -5,11 +5,11 @@
  * `public` and `fin`. A privilege is checked at each statement: sessions already open are frozen too. Its exact
  * previous privileges are saved first (protected file) and restored by `off`.
  *
- *   node scripts/cutover/freeze.mjs on|off|status --credential <owner file>:<VAR> --runtime <runtime file>:<VAR> --state <protected json> [--wait 30] [--production]
+ *   node scripts/cutover/freeze.mjs on|off|status --credential <owner file>:<VAR> --runtime <runtime file>:<VAR> --state <protected json> [--wait 30] [--expect frozen|open] [--production]
  *
  * `status` proves it: a write with the runtime credential is refused (42501) when frozen, accepted (rolled back)
- * otherwise; with `--wait`, the draining check: no session of the runtime role inside a statement or a transaction,
- * write counters unchanged over the pause. Production needs `--production`.
+ * otherwise; `--expect` states which one is required; with `--wait`, the draining check: no session of the runtime role inside a statement or a transaction,
+ * write counters unchanged over the pause. Any failed check exits 1 (`freeze-rules.mjs`). Production needs `--production`.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import process from "node:process";
@@ -17,6 +17,7 @@ import process from "node:process";
 import { Pool, neon } from "@neondatabase/serverless";
 
 import { readUrl, ref } from "../credentials/lib.mjs";
+import { statusChecks } from "./freeze-rules.mjs";
 import { KNOWN, arg, endpointOf, flag, run, say, stop } from "./lib.mjs";
 
 const WRITES = `select coalesce(sum(n_tup_ins + n_tup_upd + n_tup_del), 0)::bigint w from pg_stat_user_tables`;
@@ -71,16 +72,19 @@ run(async () => {
     c.release();
     await pool.end();
   }
-  const frozen = writable === 0;
-  say(frozen ? outcome === "refused" : outcome === "accepted", frozen ? "a write with the runtime credential is refused (no privilege)" : "a write with the runtime credential is accepted (rolled back)");
   const wait = Number(arg("--wait") ?? 0);
+  let busy = 0;
+  let before;
+  let after;
   if (wait > 0) {
-    const busy = (await sql.query(`select count(*)::int n from pg_stat_activity where usename = $1 and state <> 'idle' and pid <> pg_backend_pid()`, [role]))[0].n;
-    const before = (await sql.query(WRITES))[0].w;
+    busy = (await sql.query(`select count(*)::int n from pg_stat_activity where usename = $1 and state <> 'idle' and pid <> pg_backend_pid()`, [role]))[0].n;
+    before = (await sql.query(WRITES))[0].w;
     await new Promise((r) => setTimeout(r, wait * 1000));
-    const after = (await sql.query(WRITES))[0].w;
-    say(busy === 0, `draining: no session of ${role} is running a statement or a transaction (${busy})`);
-    say(before === after, `draining: no row written in ${wait} s (write counters unchanged)`);
+    after = (await sql.query(WRITES))[0].w;
   }
-  return 0;
+  const expect = arg("--expect");
+  if (expect && !["frozen", "open"].includes(expect)) stop("--expect frozen|open");
+  const verdict = statusChecks({ writable, outcome, expect, wait, busy, before, after });
+  for (const c of verdict.checks) say(c.ok, c.text);
+  return verdict.ok ? 0 : 1;
 });
