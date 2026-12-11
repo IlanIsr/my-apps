@@ -1,0 +1,3 @@
+#!/bin/sh
+# Same guard as pre-commit, on the commit message.
+exec node "$(git rev-parse --show-toplevel)/apps/expenses/scripts/privacy/check-staged.mjs" --message "$1"

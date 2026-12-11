@@ -1,0 +1,8 @@
+{
+  "comment": "Neon endpoints the CLI may reach, per --env (Neon project long-cherry-36568461). Not secrets: the CLI refuses a database URL whose endpoint is not the one of the chosen environment.",
+  "preprod": { "endpointId": "ep-icy-scene-b92ms1av", "urlVar": "DATABASE_URL" },
+  "e2e": { "endpointId": "ep-plain-breeze-b9ukqsty", "urlVar": "EXPENSES_E2E_DATABASE_URL", "envFile": ".env.e2e.local" },
+  "test": { "endpointId": "ep-restless-dust-b9xm02l9", "urlVar": "EXPENSES_TEST_DATABASE_URL", "envFile": ".env.test.local" },
+  "prod": { "endpointId": "ep-mute-waterfall-b9kkr2sz", "urlVar": "EXPENSES_PROD_DATABASE_URL" },
+  "real": { "endpointId": "ep-green-surf-b97yg8zg", "urlVar": "EXPENSES_REAL_DATABASE_URL" }
+}

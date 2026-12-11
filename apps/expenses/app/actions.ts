@@ -17,7 +17,6 @@ import {
   ReaderError,
   type ReceiptDraft,
 } from "@/lib/receipt-reader";
-import { maintenanceMode } from "@/lib/maintenance";
 import { currentOwnerId } from "@/lib/owner";
 import * as store from "@/lib/store";
 import * as v from "@/lib/validate";
@@ -30,7 +29,6 @@ export type ActionErrorCode =
   | "not-signed-in"
   | "invalid"
   | "db-not-configured"
-  | "maintenance"
   | "unknown";
 
 export type ActionResult<T> =
@@ -42,8 +40,6 @@ async function run<T>(
   fn: (ownerId: string) => Promise<T>,
   { readOnly = false } = {},
 ): Promise<ActionResult<T>> {
-  // maintenance (cutover to V1): no action runs — refused before the session or the database is reached
-  if (maintenanceMode() !== "off") return { ok: false, error: "maintenance" };
   try {
     const ownerId = await currentOwnerId();
     if (!ownerId) throw new NotSignedInError();

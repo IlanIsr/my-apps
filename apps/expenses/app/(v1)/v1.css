@@ -1,0 +1,496 @@
+/*
+ * Expenses V1 stylesheet: Tailwind (layout utilities) + HeroUI (controls) +
+ * the approved design system (tokens + ex-* components), all scoped to the
+ * V1 root layout (`html.ex-app`). The legacy pages have their own root layout
+ * and stylesheet.
+ */
+@import "@repo/tailwind-config";
+@import "@heroui/styles/css";
+@import "./ex/tokens.css";
+@import "./ex/components.css";
+@import "./ex/screens.css";
+
+/* HeroUI reads its own variables: point them at the design tokens. */
+html.ex-app {
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --accent: var(--brand);
+  --accent-foreground: var(--on-brand);
+  --accent-hover: var(--brand-hover);
+  --muted: var(--ink-muted);
+  --default: var(--surface-sunken);
+  --default-foreground: var(--ink);
+  --field-background: var(--surface);
+  --field-foreground: var(--ink);
+  --field-placeholder: var(--ink-subtle);
+  --field-border: var(--border-strong);
+  /* HeroUI draws fields with a shadow only (0 px border): a 1 px border keeps checkboxes and radios visible on white (UI-001) */
+  --border-width-field: 1px;
+  --overlay: var(--surface-raised);
+  --overlay-foreground: var(--ink);
+  --segment: var(--surface);
+  --radius: var(--radius-sm);
+  --field-radius: var(--radius-sm);
+  color-scheme: light;
+}
+html.ex-app[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  html.ex-app[data-theme="system"] { color-scheme: dark; }
+}
+
+html.ex-app body { background: var(--bg); color: var(--ink); }
+
+/* Amounts and signed figures never reorder inside Hebrew text. */
+.ex-app .ex-amt, .ex-app .ex-pct, .ex-app .ex-ltr { direction: ltr; unicode-bidi: isolate; }
+
+/* A masked amount renders no digits (Amount component); the design's mask look applies. It has a height of its own:
+   an empty inline-block is 0 px tall, so in a table cell or a column the mask (drawn inside it) was invisible. */
+.ex-app .ex-amt--masked { display: inline-block; width: 5.5ch; height: 1.25em; vertical-align: middle; }
+.ex-app .ex-pct--masked { display: inline-block; width: 3.5ch; height: 1.25em; vertical-align: middle; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ex-app *, .ex-app *::before, .ex-app *::after { transition: none !important; animation: none !important; }
+}
+
+/* Settings: on mobile, /settings shows the navigation list; a page shows only itself (with a back link). */
+@media (max-width: 719px) {
+  .st-layout[data-root="false"] > .st-nav { display: none; }
+  .st-layout[data-root="true"] > .st-main { display: none; }
+}
+/* The prototype frame clipped its content; the app root must not, or sticky bars stop working. */
+.ex-app .ex-root { overflow: visible; }
+.ex-page { max-width: var(--content-max); margin-inline: auto; padding: var(--space-6); }
+@media (max-width: 719px) { .ex-page { padding: var(--space-4); padding-block-end: calc(var(--space-12) + var(--fab)); } }
+
+/* Compact density: tighter rows and controls on desktop (Settings › Général). */
+html.ex-app[data-density="compact"] { --control-md: 32px; --space-4: 12px; --space-3: 10px; }
+
+/* ── Real page vs the prototype frame ─────────────────────────────────────── */
+/* Responsive visibility: the design classes are unlayered and beat Tailwind's responsive utilities. */
+@media (min-width: 720px) { .ex-app .v1-mobile-only { display: none; } }
+@media (max-width: 719px) { .ex-app .v1-desktop-only { display: none; } }
+.ex-app .ov-main { min-height: 0; }
+@media (max-width: 719px) {
+  .ex-app .ex-root { height: auto; display: block; }
+  .ex-app .ex-root .ov-main { overflow: visible; padding-bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
+  .ex-app .m-tabbar { position: fixed; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .ex-app .m-top { position: sticky; top: 0; z-index: 20; }
+}
+/* Lucide icons sit inline with their text (Tailwind's preflight makes every svg a block). */
+.ex-app svg.ex-ic { display: inline-block; }
+/* Shared controls (@repo/ui: Segmented, ChoiceCards, SelectField, SwitchField, CheckboxField) take their colours
+   from the HeroUI variables mapped above; only sizes and typography come from the design tokens here. */
+.ex-app .ex-field > .segmented:not(.segmented--chips) { align-self: flex-start; }
+.ex-app .segmented { font-family: var(--font-sans); }
+/* Select trigger: the design's field box; the shared component centres the value and draws the one chevron. */
+.ex-app .ex-trigger { min-height: var(--control-md); padding-inline: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink); font: 400 14px/20px var(--font-sans); }
+.ex-app .ex-trigger--sm { min-height: var(--control-sm); font-size: 13px; }
+/* Bare inputs inside the design's search box. */
+.ex-app .ex-search input.st-q { box-shadow: none; height: auto; border-radius: 0; }
+/* Current place in the header (settings gear). */
+.ex-app .ex-header__actions a[aria-current="page"], .ex-app .m-top a[aria-current="page"] { background: var(--brand-soft); color: var(--brand-ink); }
+.ex-app .tx-row .ex-check [data-slot="checkbox-content"], .ex-app .tx-group .ex-check [data-slot="checkbox-content"] { gap: 0; }
+.ex-app .ex-amt--est { text-decoration: underline dotted; text-underline-offset: 2px; }
+/* The amount field is one bordered box: the input inside it is bare (design `amtInput`). */
+.ex-app .ex-amount-input .ex-input { border: 0; background: transparent; box-shadow: none; outline: none; height: auto; padding: 0; min-width: 0; flex: 1; }
+.ex-app .en-amount .ex-input { font-size: 26px; line-height: 34px; font-weight: 500; }
+/* Detail panel: label / value rows (design `kv`), the big signed amount, component tiles. */
+.ex-app .tx-kv { display: flex; flex-direction: column; }
+.ex-app .tx-kv > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; font-size: 13px; }
+.ex-app .tx-kv > div > span:first-child { color: var(--ink-muted); flex: none; }
+.ex-app .tx-kv > div > b { font-weight: 400; text-align: end; }
+.ex-app .tx-amount-xl { font-size: 32px; line-height: 40px; font-weight: 600; }
+.ex-app .tx-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.ex-app .tx-tiles > div { background: var(--surface-sunken); border-radius: var(--radius-sm); padding: 8px 10px; font-size: 12px; color: var(--ink-muted); }
+.ex-app .tx-tiles b { display: block; font-size: 15px; color: var(--ink); font-weight: 500; }
+.ex-app .tx-panel-section { border-top: 1px solid var(--border); padding-top: 10px; }
+/* Register toolbar: compact selects like the design's `tx-sel`. */
+.ex-app .tx-bar .ex-trigger { min-height: var(--control-sm); font-size: 13px; }
+.ex-app .tx-bar .select-field { align-self: center; }
+/* The checkbox cell sits at the start of the grid row; on mobile it shows in selection mode only (screens.css). */
+.ex-app .tx-row .tx-cb { width: auto; height: auto; }
+/* HeroUI's select root is a column: the design's `flex: 1 1 110px` on the trigger would become its height. */
+.ex-app .tx-bar .select-field .ex-trigger { flex: none; }
+/* never narrower than its value + the chevron (« Jour », « Date », « Montant ») */
+.ex-app .tx-bar .select-field { flex: 1 1 110px; min-width: 104px; }
+.ex-app .en-amount { align-items: center; }
+
+/* Segmented links (views that are URLs: Commerce › Magasins / Tickets, Produits views) */
+.ex-app .ex-seg > a { height: 30px; padding: 0 12px; border-radius: 4px; color: var(--ink-muted); font: 500 13px/30px var(--font-sans); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ex-app .ex-seg > a[data-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); outline: 1px solid var(--border-strong); }
+.ex-app .ex-seg > a:focus-visible { outline: 2px solid var(--focus); }
+/* Commerce on small screens: mode switches wrap inside their card; receipt types stack. */
+.ex-app .cm-page .ex-card__body > .ex-seg { max-width: 100%; flex-wrap: wrap; }
+@media (max-width: 719px) {
+  .ex-app .cm-types { grid-template-columns: minmax(0, 1fr); }
+  .ex-app .cm-page .ex-card__head .cm-sect__tools .ex-seg { flex-wrap: wrap; }
+  /* the receipt save bar sits above the fixed bottom tab bar, buttons side by side, the note hidden */
+  /* (its negative margin matches the page's 10 px padding on a phone: never wider than the screen — geometry audit) */
+  .ex-app .cm-savebar { bottom: calc(74px + env(safe-area-inset-bottom, 0px)); margin: 0 -10px; padding: 8px 12px; }
+  .ex-app .cm-savebar > .ex-subtle { display: none; }
+  .ex-app .cm-savebar > .ex-btn { flex: 1; min-width: 0; white-space: normal; }
+}
+
+@media (max-width: 719px) {
+  .ca-grid { grid-template-columns: minmax(0, 1fr); }
+  .ca-list { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* KPI meta badges wrap inside their tile */
+.ex-kpi__meta .ex-badge { white-space: normal; height: auto; min-height: 20px; }
+
+/* UI-013 — mobile bottom bar: four equal positions (Statistics, Transactions, Commerce, Add; mirrored in RTL).
+   Add is an action, not a destination: a round accent icon on the same line as the other icons, never raised. */
+.ex-app .ex-tabbar--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ex-app .ex-tabbar__add { width: 100%; justify-self: stretch; height: auto; min-width: 0; border-radius: 0; color: var(--ink); cursor: pointer; font: 500 11px/14px var(--font-sans); }
+.ex-app .ex-tabbar__addicon { width: 30px; height: 30px; margin-block: -4px; border-radius: var(--radius-pill); background: var(--brand); color: var(--on-brand); display: grid; place-items: center; }
+.ex-app .ex-tabbar__addicon .ex-ic { width: 20px; height: 20px; stroke-width: 2.25; }
+.ex-app .ex-tabbar__add[data-focus-visible="true"] .ex-tabbar__addicon { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 2px; }
+
+/* UI-011 — page heads: one spacing scale (tokens), breathing room under the title and before the content. */
+.ex-app .ex-page-head { display: flex; flex-direction: column; gap: var(--space-2); padding-block-end: var(--space-4); margin-block-end: var(--space-2); }
+.ex-app .ex-page-head__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.ex-app .ex-page-head__title { flex: 1 1 auto; min-width: 0; margin: 0; }
+.ex-app .ex-page-head__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.ex-app .ex-page-head__desc { margin: 0; color: var(--ink-muted); font-size: 13px; line-height: 20px; max-width: 75ch; }
+.ex-app .ex-page-head__crumbs { font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.ex-app .ex-page-head .ex-subtabs { margin-block: var(--space-2) 0; }
+
+/* UI-010 — interactive rows (`cm-tr`): the row looks clickable, so the whole row is. The first link of the first cell
+   stretches over the row (one link per row: one tab stop, Enter opens it); other links and buttons in the row stay on
+   top and independent. Keyboard focus outlines the row. */
+.ex-app .cm-tr { position: relative; }
+.ex-app .cm-tr > td:first-child a:first-of-type::after { content: ""; position: absolute; inset: 0; }
+.ex-app .cm-tr > td:not(:first-child) :is(a, button, [role="button"], input, label) { position: relative; z-index: 1; }
+.ex-app .cm-tr > td:first-child a:first-of-type:focus-visible { outline: none; }
+.ex-app .cm-tr:has(> td:first-child a:first-of-type:focus-visible) { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: -2px; }
+.ex-app .cm-tr:has(> td:first-child a:first-of-type:focus-visible) td { background: var(--surface-hover); }
+.ex-app .cm-tr > td:last-child { padding-inline-end: var(--space-6); }
+.ex-app .cm-tr > td:last-child::after { content: "›"; position: absolute; inset-inline-end: var(--space-3); top: 50%; transform: translateY(-50%); color: var(--ink-subtle); font-size: 16px; }
+[dir="rtl"] .ex-app .cm-tr > td:last-child::after, .ex-app[dir="rtl"] .cm-tr > td:last-child::after { content: "‹"; }
+
+/* UI-009 — sub-navigation: the current page is marked whichever attribute carries it (the closings tab had only aria-current). */
+.ex-app .ex-subtab[aria-current="page"] { background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; }
+.ex-app .ex-subnav .ex-subtabs { overflow: visible; }
+.ex-app .ex-subnav .scroll-row__btn { color: var(--ink-muted); }
+
+/* UI-012 — closing steps: three labelled groups; a column beside the step on desktop, one scrolling row on a phone
+   (scroll buttons, current step revealed, names kept for assistive technology). */
+.ex-app .fn-clnav .fn-clgroups { width: 100%; flex-direction: column; align-items: stretch; gap: var(--space-3); }
+.ex-app .fn-clgroup { display: flex; flex-direction: column; gap: 2px; }
+.ex-app .fn-clgroup__t { font-size: 11px; line-height: 16px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-subtle); padding-inline: 8px; }
+.ex-app .fn-clgroup + .fn-clgroup { border-top: 1px solid var(--border); padding-top: var(--space-2); }
+.ex-app .fn-cl__i--block .fn-cl__n .ex-ic, .ex-app .fn-cl__i--failed .fn-cl__n .ex-ic { color: var(--danger); }
+.ex-app .fn-cl__i--warn .fn-cl__n .ex-ic { color: var(--warning); }
+.ex-app .fn-cl__i:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 1px; }
+@media (max-width: 719px) {
+  .ex-app .fn-clnav .fn-clgroups { width: max-content; flex-direction: row; align-items: center; gap: var(--space-2); }
+  .ex-app .fn-clgroup { flex-direction: row; align-items: center; gap: 4px; }
+  .ex-app .fn-clgroup + .fn-clgroup { border-top: 0; padding-top: 0; border-inline-start: 1px solid var(--border); padding-inline-start: var(--space-2); }
+  .ex-app .fn-clgroup__t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ex-app .ex-root .fn-cl { overflow: visible; }
+  .ex-app .ex-root .fn-cl__i .fn-cl__t { display: flex; position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .ex-app .fn-cl__i--on { border-width: 2px; }
+}
+
+/* SET-17 — data centre: one card per workflow, the count of what needs action, the whole card opens it. */
+.ex-app .dh-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-3); }
+.ex-app .dh-item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md, 10px); background: var(--surface); color: var(--ink); text-decoration: none; height: 100%; }
+.ex-app .dh-item:hover { background: var(--surface-hover); }
+.ex-app .dh-item:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 2px; }
+.ex-app .dh-item__main { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; font-size: 13px; }
+.ex-app .dh-item__main b { font-size: 14px; font-weight: 600; }
+
+/* FW-09 — a pending statement line side by side with its possible operations. */
+.ex-app .pl-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: var(--space-3); align-items: start; }
+@media (max-width: 899px) { .ex-app .pl-grid { grid-template-columns: minmax(0, 1fr); } }
+.ex-app .pl-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 13px; }
+.ex-app .pl-kv dt { color: var(--ink-muted); }
+.ex-app .pl-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ex-app .pl-amount { font-size: 18px; font-weight: 600; }
+.ex-app .pl-raw { margin: 6px 0 0; padding-inline-start: 22px; font-size: 12px; color: var(--ink-muted); }
+.ex-app .pl-cand { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ex-app .pl-cand__main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ex-app .pl-crit { display: flex; flex-wrap: wrap; gap: 4px; }
+.ex-app .pl-cand__amt { font-weight: 600; white-space: nowrap; }
+@media (max-width: 599px) { .ex-app .pl-cand { grid-template-columns: minmax(0, 1fr) auto; } .ex-app .pl-cand > .ex-btn, .ex-app .pl-cand > button { grid-column: 1 / -1; } }
+
+/* Imports › coverage: the « past period » row lines up with the source name on wide screens, full width on a phone */
+.ex-app .im-pastreq { padding-inline-start: 168px; }
+@media (max-width: 719px) { .ex-app .im-pastreq { padding-inline-start: 0; } }
+
+/* UI-001: an « off » switch track readable on white (≥ 3:1 non-text contrast), in both themes; « on » stays the accent */
+.ex-app .switch { --switch-control-bg: var(--border-strong); }
+/* HeroUI's checkbox root is a column: the design's `align-items: center` (meant for a row) would centre a stretched checkbox
+   horizontally — keep its box and label at the start of the line (the content row still centres them vertically) */
+.ex-app .ex-check { align-items: flex-start; }
+
+/* FIN-005 / UI-043 — litres: quantity and unit price side by side, the computed amount a read-only result below. */
+.ex-app .en-fuel { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: end; }
+.ex-app .en-fuel > svg { align-self: center; }
+.ex-app .en-fuel__result { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 14px; padding-inline-start: 30px; }
+.ex-app .en-amount--computed { display: flex; align-items: center; min-height: 56px; padding: 0 2px; font: 600 26px/34px var(--font-sans); font-feature-settings: "tnum" 1; }
+
+/* UI-030 — date of the operation: the choice chips, then the custom date beside them when there is room (wraps intentionally below). */
+.ex-app .en-date { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ex-app .en-date__input { flex: 0 1 180px; min-width: 150px; }
+
+/* UI-022 / UI-033 / UI-037 — fields that belong together share a row (two columns when there is room, one on a phone); UI-036 — controls of a row start aligned. */
+.ex-app .en-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.ex-app .en-grid, .ex-app .en-adv { align-items: start; }
+.ex-app .en-readonly { display: flex; align-items: center; background: var(--surface-sunken); color: var(--ink-muted); }
+@media (max-width: 719px) { .ex-app .en-pair { grid-template-columns: minmax(0, 1fr); } }
+/* UI-049 — the collapsed « more options » summary wraps inside the dialog (never a horizontal scroll); on a phone it goes below its heading. */
+.ex-app .en-more { height: auto; min-height: var(--control-sm); max-width: 100%; white-space: normal; flex-wrap: wrap; justify-content: flex-start; text-align: start; column-gap: 6px; row-gap: 2px; padding-block: 4px; }
+.ex-app .en-more__summary { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 719px) {
+  .ex-app .en-more { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+  .ex-app .en-more__sep { display: none; }
+  .ex-app .en-more__summary { grid-column: 2; }
+}
+/* UI-049 — the « what this operation changes » heading: its title wraps, its direction badge keeps whole words and goes to the next line when there is no room (it was squeezed to one letter per line at 320 px). */
+.ex-app .en-eff__h { height: auto; min-height: var(--control-md); white-space: normal; flex-wrap: wrap; justify-content: flex-start; row-gap: 4px; }
+.ex-app .en-eff__h b { flex: 1 1 auto; min-width: 0; }
+.ex-app .en-eff__h .ex-badge { overflow-wrap: normal; }
+
+/* UI-025 — confirmation toast: its own class (strict privacy hides value tooltips, never a confirmation), readable size, room for one action. */
+.ex-toast { background: var(--surface-inverse); color: var(--on-inverse); border-radius: var(--radius-sm); box-shadow: var(--shadow-2); display: inline-flex; align-items: center; gap: 12px; max-width: min(36rem, 100%); padding: 10px 14px; font-size: 14px; line-height: 20px; }
+.ex-toast__action { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+
+/* UI-020 — one navigation line: back arrow and breadcrumb side by side; the title below. */
+.ex-app .ex-page-head__nav { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ex-app .ex-page-head__back { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--radius-sm); color: var(--ink-muted); text-decoration: none; }
+.ex-app .ex-page-head__back:hover { background: var(--surface-sunken); color: var(--ink); }
+.ex-app .ex-page-head__back:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ex-app .ex-page-head__nav .ex-crumbs { margin: 0; min-width: 0; }
+.ex-app .ex-page-head__title { display: inline-flex; align-items: center; gap: var(--space-2); }
+@media (pointer: coarse) { .ex-app .ex-page-head__back { width: 44px; height: 44px; margin-inline-start: -6px; } }
+
+/* UI-016 — the selection cell is the checkbox's whole hit area: full row height, from the row's start edge (no dead zone next to the box). */
+@media (min-width: 720px) {
+  .ex-app .tx-row > .tx-cb { align-self: stretch; display: grid; place-items: center; margin-block: -10px; margin-inline-start: calc(-1 * var(--space-4)); padding-inline-start: var(--space-4); cursor: pointer; }
+  .ex-app .tx-group > .tx-cb { align-self: stretch; display: grid; place-items: center; cursor: pointer; }
+}
+
+/* UI-010 — navigation in progress: a thin bar at the top; the clicked link shows it is busy. */
+.ex-navprogress { position: fixed; inset-inline: 0; top: 0; height: 3px; z-index: 300; pointer-events: none; opacity: 0; transition: opacity 120ms; }
+.ex-navprogress[data-active] { opacity: 1; }
+.ex-navprogress__bar { display: block; height: 100%; width: 40%; background: var(--brand); animation: ex-navprogress 1.1s ease-in-out infinite; }
+@keyframes ex-navprogress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+[dir="rtl"] .ex-navprogress__bar { animation-direction: reverse; }
+@media (prefers-reduced-motion: reduce) { .ex-navprogress__bar { animation: none; width: 100%; } }
+.ex-app a[data-pending] { cursor: progress; }
+.ex-app .cm-tr:has(a[data-pending]) { background: var(--surface-sunken); }
+
+/* QA11-06 — the chosen closing step's panel lands below the sticky header; its title takes focus without a ring for pointer users. */
+.ex-app .fn-clmain { scroll-margin-top: 72px; }
+.ex-app .fn-clmain .ex-card__title:focus { outline: none; }
+.ex-app .fn-clmain .ex-card__title:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/*
+ * UI-041 / UI-044 — the responsive toolbar of every module (`ov-controls`, `ex-toolbar`), replacing the design's
+ * horizontally scrolling row (its hidden scrollbar left controls clipped at the edge, chevrons included, in LTR and RTL):
+ * fields keep a useful width on a desktop and wrap; on a phone they flow two per row at equal width, a segmented control
+ * or an action takes a whole row, spacers vanish. Nothing is hidden with overflow.
+ */
+.ex-app .ex-toolbar__field { flex: 0 1 200px; min-width: 170px; }
+.ex-app .ex-toolbar__field--wide { flex-basis: 220px; }
+.ex-app .ex-toolbar__field--date { flex: 0 1 160px; min-width: 140px; }
+@media (max-width: 719px) {
+  .ex-app .ex-root .ov-controls { display: flex; flex-wrap: wrap; overflow: visible; gap: 8px; padding-bottom: 8px; }
+  .ex-app .ex-root .ov-controls > * { flex: 1 1 calc(50% - 4px); min-width: 0; max-width: 100%; }
+  .ex-app .ex-root .ov-controls > .segmented,
+  .ex-app .ex-root .ov-controls > .ex-search,
+  .ex-app .ex-root .ov-controls > .ex-btn,
+  .ex-app .ex-root .ov-controls > button { flex-basis: 100%; }
+  .ex-app .ex-root .ov-controls > span:empty { display: none; }
+  .ex-app .ex-root .ov-controls > .segmented { display: flex; }
+  /* (UI-046: options sized by their content, never squeezed to equal widths — a long label wraps inside its own option) */
+  .ex-app .ex-root .ov-controls > .segmented > * { flex: 1 1 auto; min-width: 0; }
+  .ex-app .ex-root .ov-controls .select-field, .ex-app .ex-root .ov-controls .ex-input { width: 100%; }
+}
+
+/* UI-044 — merchant and store rows: desktop columns unchanged (the metrics group is transparent); on a phone the name row
+   (avatar, name, chevron), then the four metrics in two columns — amounts never side by side in a squeezed cell. */
+.ex-app .cm-mrow__metrics { display: contents; }
+@media (max-width: 719px) {
+  .ex-app .ex-root .cm-mrow { grid-template-columns: 28px minmax(0, 1fr) 20px; row-gap: 8px; }
+  .ex-app .ex-root .cm-mrow--store { grid-template-columns: minmax(0, 1fr) 20px; }
+  .ex-app .ex-root .cm-mrow__chev { grid-row: 1; grid-column: -2; }
+  .ex-app .ex-root .cm-mrow__pad { display: none; }
+  .ex-app .ex-root .cm-mrow__metrics { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; padding-inline-start: 38px; }
+  .ex-app .ex-root .cm-mrow--store .cm-mrow__metrics { padding-inline-start: 0; }
+  .ex-app .ex-root .cm-m { display: flex; flex-direction: column; min-width: 0; }
+  .ex-app .ex-root .cm-m__v { overflow: hidden; text-overflow: ellipsis; }
+  .ex-app .ex-root .cm-toolbar { display: flex; flex-wrap: wrap; overflow: visible; }
+  .ex-app .ex-root .cm-toolbar > * { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .ex-app .ex-root .cm-toolbar > .cm-search, .ex-app .ex-root .cm-toolbar > .segmented, .ex-app .ex-root .cm-toolbar > .ex-subtle { flex-basis: 100%; }
+  .ex-app .ex-root .cm-toolbar > .segmented { display: flex; }
+  .ex-app .ex-root .cm-toolbar > .segmented > * { flex: 1 1 auto; min-width: 0; }
+  .ex-app .ex-root .cm-search { min-width: 0; }
+}
+
+/* UI-039 — stacked sections and cards breathe (16 px), wherever they follow each other outside a gap container. */
+.ex-app :not([class*="grid"]):not(.ex-stack):not(.ex-row) > :is(.cm-sect, .ex-card) + .cm-sect,
+.ex-app :not([class*="grid"]):not(.ex-stack):not(.ex-row) > .cm-sect + .ex-card { margin-block-start: var(--space-4); }
+
+/* UI-040 — export groups: each its own bordered group; the analysis select keeps a useful width next to its action, wrapping below on a phone. */
+.ex-app .st-export-group { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ex-app .st-export-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); }
+.ex-app .st-export-field { flex: 1 1 260px; min-width: 0; max-width: 420px; }
+
+/* Geometry audit — an action inside a notice (e.g. « Ajouter un ajustement de 0,10 ₪ ») wraps within it, never past the screen. */
+.ex-app .ex-alert .ex-btn { white-space: normal; height: auto; min-height: var(--control-sm); max-width: 100%; text-align: start; padding-block: 6px; }
+.ex-app .ex-alert .ex-stack > .ex-btn { align-self: flex-start; }
+/* Geometry audit — a card's footer actions wrap on a narrow phone instead of running past the screen. */
+.ex-app .cm-sectfoot { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ex-app .cm-sectfoot > .ex-btn { max-width: 100%; }
+/* Geometry audit — a long badge wraps inside its container; saved views wrap in a toolbar; on a phone they take a whole row. */
+.ex-app .ex-badge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; height: auto; min-height: 22px; padding-block: 3px; }
+.ex-app .ex-savedviews__select { flex: 1 1 160px; min-width: 140px; max-width: 100%; }
+@media (max-width: 719px) { .ex-app .ex-root :is(.ov-controls, .cm-toolbar, .tx-bar) > .ex-savedviews { flex-basis: 100%; } }
+/* UI-042 — on a phone the dialog actions share one row: a long label wraps inside its button instead of overflowing. */
+@media (max-width: 639px) {
+  .ex-app .modal-actions .ex-btn { white-space: normal; height: auto; min-height: var(--control-md); padding-block: 6px; line-height: 18px; text-align: center; }
+}
+
+/* UI-045 — header counters: the number centred both ways (grid, line-height 1, tabular digits), one or several digits, LTR and RTL. */
+.ex-app .mb-dot, .ex-app .ex-btn__count { display: inline-grid; place-items: center; box-sizing: border-box; padding: 0 4px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+.ex-app .mb-dot { min-width: 18px; height: 18px; border-radius: 9px; font-size: 11px; top: 4px; inset-inline-end: 4px; }
+.ex-app .ex-btn__count { min-width: 18px; padding: 0 5px; }
+
+/* UI-047 — shopping list rows: one grid; desktop: name · price · quantity · delete on one line; phone: name (wrapping),
+   quantity and delete on the first row, the price under the name — never a lone delete icon on a row of its own. */
+.ex-app .sh-item { display: grid; grid-template-columns: minmax(0, 1fr) auto 72px 40px; grid-template-areas: "main price qty del"; align-items: center; gap: 4px 10px; cursor: default; margin: 0; width: 100%; min-width: 0; }
+.ex-app .sh-item__main { grid-area: main; display: flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.ex-app .sh-item__price { grid-area: price; min-width: 0; }
+.ex-app .sh-item__qty { grid-area: qty; }
+.ex-app .sh-item__del { grid-area: del; justify-self: end; }
+@media (max-width: 719px) {
+  .ex-app .sh-item { grid-template-columns: minmax(0, 1fr) 72px 40px; grid-template-areas: "main qty del" "price price price"; }
+  .ex-app .sh-item__price:empty { display: none; }
+  .ex-app .sh-head { flex-wrap: wrap; row-gap: 8px; }
+  /* (two classes: the section-tools rule further down sizes tools to their content; on a phone these take the whole line) */
+  .ex-app .sh-head .sh-head__tools { flex: 1 1 100%; margin-inline-start: 0; }
+  .ex-app .sh-head__tools > .segmented { display: flex; width: 100%; }
+  .ex-app .sh-head__tools > .segmented > * { flex: 1 1 auto; min-width: 0; }
+}
+
+/* ── REAL-038: one collapsible-section convention — the whole head is the toggle ── */
+.ex-app .cm-sect__head { gap: var(--space-2); }
+.ex-app .cm-sect__toggle { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: var(--space-2); height: auto; min-height: 28px; margin: -4px; padding: 4px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ex-app .cm-sect__toggle:hover { background: var(--surface-hover); }
+.ex-app .cm-sect__toggle:focus-visible { outline: 2px solid var(--focus-ring, var(--brand)); outline-offset: 1px; }
+/* a long title wraps inside its head, as it did before the head became a button (a button's label does not wrap by default) */
+.ex-app .cm-sect__toggle { white-space: normal; max-width: 100%; }
+.ex-app .cm-sect__toggle .ex-card__title { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: var(--space-2); }
+.ex-app .cm-sect__toggle .ex-card__title > .ex-ic { flex: none; }
+.ex-app .cm-sect__toggle .ov-sum { flex: 1 1 0; min-width: 0; margin-inline-start: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ex-app .cm-sect__count { flex: none; padding: 0 8px; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--ink-muted); font-size: 12px; line-height: 20px; font-weight: 500; }
+.ex-app .cm-sect--closed > .ex-card__head { border-bottom: 0; }
+.ex-app .cm-sect__tools { flex: none; display: flex; align-items: center; gap: var(--space-2); }
+
+/*
+ * REAL-040 — one toolbar convention. In a row of controls (`ex-toolbar`, the statistics bar, the commerce and register
+ * bars) every button, select, input and segmented control has one height (`--toolbar-h`) and sits on one line:
+ * labelled fields align on their control, buttons take the width of their label. Fields wrap; nothing is clipped.
+ */
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar) { --toolbar-h: var(--control-md); }
+.ex-app .tx-bar { --toolbar-h: var(--control-sm); }
+.ex-app .ex-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); padding: 12px var(--space-4); }
+.ex-app .ex-toolbar--plain { padding: 0; }
+.ex-app .ex-toolbar > .ex-field { flex: 0 1 170px; min-width: 130px; gap: 4px; }
+.ex-app .ex-toolbar > .ex-field:has(input[type="date"]) { flex-basis: 150px; }
+.ex-app .ex-toolbar > .ex-field:has(input[inputmode="decimal"]) { flex-basis: 120px; min-width: 100px; }
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) :is(.ex-btn:not(.ex-btn--link), .ex-input, .ex-select, .ex-trigger) { height: var(--toolbar-h); min-height: var(--toolbar-h); }
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) .ex-btn:not(.ex-btn--icon):not(.ex-btn--link) { flex: none; width: auto; white-space: nowrap; }
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) .ex-btn--icon { width: var(--toolbar-h); }
+/* the search field and the segmented control are that height too: the group, its border and its inner spacing included */
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) .ex-search { height: var(--toolbar-h); }
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) :is(.ex-seg, .segmented) { box-sizing: border-box; height: var(--toolbar-h); min-height: var(--toolbar-h); }
+.ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) .segmented > * { height: calc(var(--toolbar-h) - 6px); min-height: 0; }
+@media (max-width: 720px) {
+  /* on a phone a segmented control may wrap onto several lines: its height follows its content again */
+  .ex-app :is(.ex-toolbar, .ov-controls, .cm-toolbar, .tx-bar) :is(.ex-seg, .segmented) { height: auto; }
+}
+@media (max-width: 719px) {
+  .ex-app .ex-toolbar > .ex-field { flex: 1 1 calc(50% - var(--space-3)); min-width: 0; }
+}
+
+/* REAL-041 — the count of what a filtered list shows, out of all */
+.ex-app .ex-listcount { margin: 0; padding: 0 var(--space-4) 8px; font-size: 12px; line-height: 16px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+
+/* REAL-022 / REAL-035 — previous · label · next on one line; the arrows follow the reading direction */
+.ex-app .ex-monthnav { display: inline-flex; align-items: center; gap: var(--space-1, 4px); flex-wrap: nowrap; flex: none; }
+.ex-app .ex-monthnav--wide { display: flex; flex: 1; }
+.ex-app .ex-monthnav__label { min-width: 9.5em; text-align: center; white-space: nowrap; }
+.ex-app .ex-monthnav--wide .ex-monthnav__label { flex: 1; }
+.ex-app .ex-monthnav[aria-busy="true"] .ex-monthnav__label { opacity: .6; }
+.ex-app .ex-page-head__row > .ex-monthnav { margin-inline-start: auto; }
+.ex-app .ex-monthnav > [aria-disabled="true"] { opacity: .4; cursor: default; background: none; }
+.ex-app nav.ex-toolbar--plain { margin-block-end: var(--space-3); }
+
+/* REAL-002 — the previous content stays visible while the next page loads, marked as being refreshed (never a blank page) */
+html[data-nav-pending] .ex-app .ov-main > * , html.ex-app[data-nav-pending] .ov-main > * { opacity: .55; transition: opacity 120ms 120ms; }
+html[data-nav-pending] .ov-main { cursor: progress; }
+@media (prefers-reduced-motion: reduce) { html[data-nav-pending] .ov-main > * { transition: none; } }
+
+/* REAL-026 / REAL-027 — a review alert on one compact row: severity · what and where · actions at the size of their label */
+.ex-app .rv-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px var(--space-3); padding: 8px var(--space-4); border-top: 1px solid var(--border); }
+.ex-app .rv-item:first-child { border-top: 0; }
+.ex-app .rv-item--critical { box-shadow: inset 3px 0 0 var(--danger); }
+[dir="rtl"] .ex-app .rv-item--critical, .ex-app[dir="rtl"] .rv-item--critical { box-shadow: inset -3px 0 0 var(--danger); }
+.ex-app .rv-item--acked { opacity: .8; }
+.ex-app .rv-item__main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ex-app .rv-item__title { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.ex-app .rv-item__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.ex-app .rv-item__meta > * + *::before { content: "·"; margin-inline-end: 6px; color: var(--ink-subtle); }
+.ex-app .rv-item__act { display: flex; align-items: center; gap: var(--space-2); flex-wrap: nowrap; }
+.ex-app .rv-item__act .ex-btn { flex: none; width: auto; white-space: nowrap; }
+@media (max-width: 719px) {
+  .ex-app .rv-item { grid-template-columns: auto minmax(0, 1fr); }
+  .ex-app .rv-item__act { grid-column: 1 / -1; flex-wrap: wrap; }
+}
+
+/* REAL-043 — the operation drawer: a readable history and a footer whose actions share one height and one line */
+.ex-app .tx-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); font-size: 13px; }
+.ex-app .tx-history > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--space-3); padding-block-end: var(--space-2); border-block-end: 1px solid var(--border); }
+.ex-app .tx-history > li:last-child { border-block-end: 0; padding-block-end: 0; }
+.ex-app .tx-history time { font-size: 12px; white-space: nowrap; }
+.ex-app .tx-history__why { grid-column: 1 / -1; color: var(--ink-muted); font-size: 12px; overflow-wrap: anywhere; }
+.ex-app .tx-foot { --toolbar-h: var(--control-sm); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); width: 100%; }
+.ex-app .tx-foot .ex-btn { height: var(--toolbar-h); flex: none; width: auto; white-space: nowrap; }
+.ex-app .tx-foot > span:empty { flex: 1; }
+
+/*
+ * REAL-030 — the direction of a text is not the alignment of its cell. A name written in Hebrew inside the French or
+ * English interface (or a Latin name inside the Hebrew one) keeps its own reading direction (`dir="auto"`, `<bdi>`),
+ * and stays aligned with its column: the alignment follows the interface, never the text. Typed fields keep the
+ * usual behaviour (the text aligns with what is being typed).
+ */
+.ex-app :not(input):not(textarea)[dir="auto"] {
+  /* the box follows the interface: a flex row, a grid or a table cell is laid out like its neighbours… */
+  direction: inherit;
+  /* …the text inside keeps the reading direction of its own first strong character (as `dir="auto"` asks)… */
+  unicode-bidi: plaintext;
+  /* …and sits on the side of its column */
+  text-align: match-parent;
+}
+.ex-app bdi { unicode-bidi: isolate; }
+
+/*
+ * REAL-013 — one inner spacing for a section whose content runs edge to edge (a list of rows, a table). The body
+ * itself has no padding; its rows, its sentences and the first and last cells of its tables take the card's own
+ * inline spacing, so every text starts under the section's title and nothing touches the border.
+ */
+.ex-app .cm-flush { padding: 0; }
+.ex-app .cm-flush .ov-li { width: 100%; margin: 0; padding: 10px var(--space-4); border-radius: 0; }
+.ex-app .cm-flush > :is(p, .ex-note):not(.ex-listcount) { margin: 0; padding: var(--space-3) var(--space-4); }
+.ex-app .cm-flush .ex-table :is(th, td):first-child { padding-inline-start: var(--space-4); }
+.ex-app .cm-flush .ex-table :is(th, td):last-child { padding-inline-end: var(--space-4); }
+
+/*
+ * An amount shown as words (« unknown », « no allocation recorded ») is a sentence, not a number: it may wrap inside
+ * its tile on a narrow screen instead of widening the page (found by the geometry journey after REAL-010 / REAL-021).
+ */
+.ex-app .ex-amt--unknown { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }

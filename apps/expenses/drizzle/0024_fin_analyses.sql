@@ -1,0 +1,2 @@
+ALTER TABLE "fin"."saved_views" DROP CONSTRAINT "saved_views_scope_ck";--> statement-breakpoint
+ALTER TABLE "fin"."saved_views" ADD CONSTRAINT "saved_views_scope_ck" CHECK ("fin"."saved_views"."scope" IN ('transactions','analysis'));

@@ -5,6 +5,7 @@ import type { StoresTexts } from "@/app/components/StoresView";
 
 export const appShell = {
   brand: "Expenses",
+  v1: { text: "Nouvelle version d’Expenses en préparation : statistiques, transactions, commerce et paramètres.", open: "Ouvrir la nouvelle version" },
   language: "Langue",
   menu: "Menu",
   nav: {
@@ -24,7 +25,6 @@ export const errors = {
   "not-signed-in": "Connecte-toi d'abord.",
   invalid: "Données invalides — vérifie les champs.",
   "db-not-configured": "La base de données n'est pas configurée.",
-  maintenance: "L'application est en maintenance : aucune modification n'est possible pour le moment.",
   unknown: "Une erreur est survenue. Réessaie.",
   "photo-unreadable":
     "Impossible de lire la photo. Réessaie avec une photo plus nette, ou saisis le ticket à la main.",

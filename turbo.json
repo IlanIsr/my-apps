@@ -17,23 +17,64 @@
     "CONTACT_FROM",
     "VERCEL_ENV",
     "AI_PHOTO_ENABLED",
-    "ANTHROPIC_API_KEY"
+    "ANTHROPIC_API_KEY",
+    "EXPENSES_TEST_DATABASE_URL",
+    "EXPENSES_E2E_USER_ID",
+    "EXPENSES_E2E_DATABASE_URL", "VISUAL_DIR",
+    "EXPENSES_MAIL_FROM",
+    "EXPENSES_APP_URL",
+    "EXPENSES_CHROME_PATH",
+    "CRON_SECRET",
+    "REPORT_PDF_OUT",
+    "VERCEL",
+    "VERCEL_URL",
+    "VERCEL_BRANCH_URL",
+    "VERCEL_REGION",
+    "EXPENSES_UI_HARNESS",
+    "EXPENSES_REAL_DATA",
+    "EXPENSES_MAINTENANCE",
+    "EXPENSES_MAINTENANCE_BUILD_DIR",
+    "EXPENSES_MAINTENANCE_MODE",
+    "EXPENSES_FROZEN_RUNTIME_URL",
+    "EXPENSES_FROZEN_OWNER_URL"
   ],
   "tasks": {
     "build": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"]
+      "dependsOn": [
+        "^build"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env*"
+      ],
+      "outputs": [
+        ".next/**",
+        "!.next/cache/**",
+        "!.next/dev/**"
+      ]
     },
     "lint": {
-      "dependsOn": ["^lint"]
+      "dependsOn": [
+        "^lint"
+      ]
     },
     "check-types": {
-      "dependsOn": ["^check-types"]
+      "dependsOn": [
+        "^check-types"
+      ]
     },
     "dev": {
       "cache": false,
       "persistent": true
+    },
+    "test": {
+      "dependsOn": [
+        "^test"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$"
+      ],
+      "outputs": []
     }
   }
 }

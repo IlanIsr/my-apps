@@ -1,0 +1,4 @@
+ALTER TABLE "fin"."statement_lines" ADD COLUMN "commitment_id" uuid;--> statement-breakpoint
+ALTER TABLE "fin"."statement_lines" ADD CONSTRAINT "statement_lines_commitment_fk" FOREIGN KEY ("owner_id","commitment_id") REFERENCES "fin"."commitments"("owner_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "statement_lines_commitment_idx" ON "fin"."statement_lines" USING btree ("owner_id","commitment_id") WHERE "fin"."statement_lines"."commitment_id" IS NOT NULL;--> statement-breakpoint
+ALTER TABLE "fin"."statement_lines" ADD CONSTRAINT "statement_lines_commitment_ck" CHECK ("fin"."statement_lines"."commitment_id" IS NULL OR ("fin"."statement_lines"."amount" < 0 AND "fin"."statement_lines"."source_key" LIKE 'acc:%'));

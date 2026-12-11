@@ -85,6 +85,160 @@
       "when": 1796072523764,
       "tag": "0011_more_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796133902578,
+      "tag": "0012_fin_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796133911218,
+      "tag": "0013_fin_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796138862933,
+      "tag": "0014_fin_references",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796139883913,
+      "tag": "0015_fin_references_more",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796164222384,
+      "tag": "0016_fin_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796168701486,
+      "tag": "0017_fin_entry",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796189142352,
+      "tag": "0018_fin_planning",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796206324305,
+      "tag": "0019_fin_budgeting",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796219912884,
+      "tag": "0020_fin_commerce",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796227695909,
+      "tag": "0021_fin_labels",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796247554288,
+      "tag": "0022_fin_imports",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796287393465,
+      "tag": "0023_fin_requirements",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796288624810,
+      "tag": "0024_fin_analyses",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796293604871,
+      "tag": "0025_fin_requirement_start",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796365434243,
+      "tag": "0026_fin_payment_day",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796492346682,
+      "tag": "0027_fin_closing",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796492387306,
+      "tag": "0028_fin_closing_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796541808849,
+      "tag": "0029_fin_closing_dependencies",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796638547234,
+      "tag": "0030_fin_list_views",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796680478376,
+      "tag": "0031_fin_merge_structure",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796849655631,
+      "tag": "0032_fin_statement_line_loan",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796899392727,
+      "tag": "0033_fin_acceptance_decisions",
+      "breakpoints": true
     }
   ]
 }

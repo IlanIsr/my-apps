@@ -5,32 +5,45 @@
   "private": true,
   "scripts": {
     "dev": "next dev --port 3004",
-    "build": "next build",
+    "build": "node scripts/db/build-check.mjs && next build && node scripts/check-pdf-trace.mjs",
     "start": "next start",
     "lint": "eslint --max-warnings 0",
     "check-types": "next typegen && tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:migrate": "node scripts/db/migrate.mjs",
+    "db:studio": "drizzle-kit studio",
+    "test": "vitest run --project unit --project integration-fast",
+    "test:watch": "vitest --project unit",
+    "test:db": "vitest run --project integration-db",
+    "cli": "node --conditions=react-server --env-file-if-exists=.env --env-file-if-exists=.env.local --import tsx scripts/expenses.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@clerk/nextjs": "^7.9.0",
     "@neondatabase/serverless": "^1.0.2",
     "@repo/auth": "workspace:*",
     "@repo/ui": "workspace:*",
+    "@sparticuz/chromium": "158.0.0",
     "@zxing/browser": "^0.2.1",
     "@zxing/library": "^0.23.0",
     "ai": "^7.0.159",
     "drizzle-orm": "^0.44.5",
+    "fflate": "^0.8.3",
+    "lucide-react": "^1.84.0",
     "next": "16.3.2",
+    "puppeteer-core": "25.19.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "read-excel-file": "^9.3.14",
     "server-only": "^0.0.1",
+    "write-excel-file": "4.1.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@clerk/testing": "^2.3.10",
+    "@electric-sql/pglite": "^0.6.1",
     "@heroui/styles": "^3.2.4",
+    "@playwright/test": "^1.65.1",
     "@repo/env": "workspace:*",
     "@repo/eslint-config": "workspace:*",
     "@repo/tailwind-config": "workspace:*",
@@ -42,7 +55,12 @@
     "dotenv": "^16.4.7",
     "drizzle-kit": "^0.31.5",
     "eslint": "10.9.1",
+    "fast-check": "^4.11.0",
+    "pdfjs-dist": "6.5.438",
+    "postcss": "^8.5.34",
     "tailwindcss": "^4.1.14",
-    "typescript": "7.0.2"
+    "tsx": "^4.23.13",
+    "typescript": "7.0.2",
+    "vitest": "^5.1.2"
   }
 }

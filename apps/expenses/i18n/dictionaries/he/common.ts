@@ -5,6 +5,7 @@ import type { StoresTexts } from "@/app/components/StoresView";
 
 export const appShell = {
   brand: "Expenses",
+  v1: { text: "גרסה חדשה של Expenses בהכנה: סטטיסטיקה, עסקאות, מסחר והגדרות.", open: "פתיחת הגרסה החדשה" },
   language: "שפה",
   menu: "תפריט",
   nav: {
@@ -24,7 +25,6 @@ export const errors = {
   "not-signed-in": "יש להתחבר קודם.",
   invalid: "נתונים לא תקינים — בדקו את השדות.",
   "db-not-configured": "מסד הנתונים לא מוגדר.",
-  maintenance: "האפליקציה בתחזוקה: לא ניתן לבצע שינויים כרגע.",
   unknown: "משהו השתבש. נסו שוב.",
   "photo-unreadable":
     "לא הצלחנו לקרוא את התמונה. נסו תמונה חדה יותר, או הזינו את הקבלה ידנית.",

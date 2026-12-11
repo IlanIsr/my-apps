@@ -22,9 +22,11 @@ import {
 } from "@/i18n";
 
 import { Select } from "./Select";
+import { V1Banner, type V1BannerTexts } from "./V1Banner";
 
 export type AppShellTexts = {
   brand: string;
+  v1: V1BannerTexts;
   language: string;
   menu: string;
   nav: {
@@ -55,7 +57,8 @@ function isActive(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+/** `v1Preview`: outside production, the banner to the new interface (decided by the server layout). */
+export function AppShell({ children, v1Preview = false }: { children: React.ReactNode; v1Preview?: boolean }) {
   const t = useTranslations().appShell;
   const { locale, setLocale } = useLanguage();
   const pathname = usePathname();
@@ -100,6 +103,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         account={<AuthControl />}
         menuLabel={t.menu}
       />
+      {v1Preview && isSignedIn ? <V1Banner t={t.v1} /> : null}
       <main className="mx-auto max-w-3xl px-4 py-8">{children}</main>
     </>
   );

@@ -1,0 +1,209 @@
+/*
+ * Expenses V1 design tokens — from the approved design system (tokens.json,
+ * Claude Design artifact "Expenses"). Scoped to the V1 root (`html.ex-app`)
+ * so the legacy pages keep their own palette. Fonts come from next/font
+ * (variables set in app/(v1)/layout.tsx).
+ *
+ * Changes from the design's generated tokens.css, both mechanical:
+ * - `--accent` / `--on-accent` are named `--ex-accent` / `--ex-on-accent`,
+ *   because HeroUI reads `--accent` as its primary colour (mapped to `--brand`
+ *   in v1.css);
+ * - the theme is `html[data-theme]` = light | dark | system.
+ */
+html.ex-app, html.ex-app[data-theme="light"] {
+  --bg: #f5f4ef;
+  --surface: #ffffff;
+  --surface-sunken: #efeee8;
+  --surface-raised: #ffffff;
+  --surface-hover: #f0efe9;
+  --surface-inverse: #17211f;
+  --on-inverse: #f2f4f3;
+  --border: #e3e1d9;
+  --border-strong: #8c887c;
+  --ink: #17211f;
+  --ink-muted: #4f5956;
+  --ink-subtle: #5f6865;
+  --ink-disabled: #a8aca7;
+  --brand: #0e5e57;
+  --brand-hover: #0a4a44;
+  --on-brand: #ffffff;
+  --brand-soft: #e1efec;
+  --brand-ink: #0a4a44;
+  --ex-accent: #b97800;
+  --ex-on-accent: #2a1d00;
+  --focus: #2457c5;
+  --incoming: #1d58b5;
+  --incoming-soft: #e7eefa;
+  --outgoing: var(--ink);
+  --success: #0b6b5e;
+  --success-soft: #e0f1ed;
+  --warning: #8a5800;
+  --warning-soft: #fcf1d6;
+  --warning-fill: #b07200;
+  --danger: #b23a17;
+  --danger-soft: #fbe8e1;
+  --info: #45608a;
+  --info-soft: #eaeef5;
+  --estimate: #6d6551;
+  --estimate-hatch: #c9c1ab;
+  --unknown-hatch: #d6d2c6;
+  --privacy-mask: #dcd9cf;
+  --chart-1: #008a7c;
+  --chart-2: #c27a00;
+  --chart-3: #2f6fd6;
+  --chart-4: #b5487a;
+  --chart-5: #6a8f1a;
+  --chart-6: #7a5cc2;
+  --chart-7: #c8552c;
+  --chart-other: #8a9290;
+  --chart-grid: #ebe9e2;
+  --chart-baseline: #b9b5aa;
+  --shadow-1: 0 1px 2px rgba(23,33,31,0.06);
+  --shadow-2: 0 6px 16px rgba(23,33,31,0.10), 0 1px 3px rgba(23,33,31,0.08);
+  --shadow-3: 0 20px 48px rgba(23,33,31,0.20);
+}
+html.ex-app[data-theme="dark"] {
+  --bg: #0f1312;
+  --surface: #171c1b;
+  --surface-sunken: #0c100f;
+  --surface-raised: #1f2524;
+  --surface-hover: #202726;
+  --surface-inverse: #eef1f0;
+  --on-inverse: #17211f;
+  --border: #2a3230;
+  --border-strong: #6b7572;
+  --ink: #ebefed;
+  --ink-muted: #a9b3b0;
+  --ink-subtle: #8d9894;
+  --ink-disabled: #4d5654;
+  --brand: #4db3a5;
+  --brand-hover: #6cc6b9;
+  --on-brand: #04201c;
+  --brand-soft: #143330;
+  --brand-ink: #8fd9cd;
+  --ex-accent: #f0b43c;
+  --ex-on-accent: #2a1d00;
+  --focus: #86aeff;
+  --incoming: #84aef5;
+  --incoming-soft: #172640;
+  --outgoing: var(--ink);
+  --success: #5cc4b0;
+  --success-soft: #12302b;
+  --warning: #f2c35b;
+  --warning-soft: #33290f;
+  --warning-fill: #e9a917;
+  --danger: #ff8a66;
+  --danger-soft: #3a1c13;
+  --info: #9fb3d6;
+  --info-soft: #1c2535;
+  --estimate: #c9bf9f;
+  --estimate-hatch: #5a5444;
+  --unknown-hatch: #3a403e;
+  --privacy-mask: #2f3735;
+  --chart-1: #1fa898;
+  --chart-2: #c98a1c;
+  --chart-3: #5a8ae6;
+  --chart-4: #d0628f;
+  --chart-5: #7da23a;
+  --chart-6: #9179e0;
+  --chart-7: #dc6a40;
+  --chart-other: #6f7976;
+  --chart-grid: #242b2a;
+  --chart-baseline: #4a5452;
+  --shadow-1: 0 1px 2px rgba(0,0,0,0.4);
+  --shadow-2: 0 8px 20px rgba(0,0,0,0.5);
+  --shadow-3: 0 24px 56px rgba(0,0,0,0.6);
+}
+@media (prefers-color-scheme: dark) {
+  html.ex-app[data-theme="system"] {
+  --bg: #0f1312;
+  --surface: #171c1b;
+  --surface-sunken: #0c100f;
+  --surface-raised: #1f2524;
+  --surface-hover: #202726;
+  --surface-inverse: #eef1f0;
+  --on-inverse: #17211f;
+  --border: #2a3230;
+  --border-strong: #6b7572;
+  --ink: #ebefed;
+  --ink-muted: #a9b3b0;
+  --ink-subtle: #8d9894;
+  --ink-disabled: #4d5654;
+  --brand: #4db3a5;
+  --brand-hover: #6cc6b9;
+  --on-brand: #04201c;
+  --brand-soft: #143330;
+  --brand-ink: #8fd9cd;
+  --ex-accent: #f0b43c;
+  --ex-on-accent: #2a1d00;
+  --focus: #86aeff;
+  --incoming: #84aef5;
+  --incoming-soft: #172640;
+  --outgoing: var(--ink);
+  --success: #5cc4b0;
+  --success-soft: #12302b;
+  --warning: #f2c35b;
+  --warning-soft: #33290f;
+  --warning-fill: #e9a917;
+  --danger: #ff8a66;
+  --danger-soft: #3a1c13;
+  --info: #9fb3d6;
+  --info-soft: #1c2535;
+  --estimate: #c9bf9f;
+  --estimate-hatch: #5a5444;
+  --unknown-hatch: #3a403e;
+  --privacy-mask: #2f3735;
+  --chart-1: #1fa898;
+  --chart-2: #c98a1c;
+  --chart-3: #5a8ae6;
+  --chart-4: #d0628f;
+  --chart-5: #7da23a;
+  --chart-6: #9179e0;
+  --chart-7: #dc6a40;
+  --chart-other: #6f7976;
+  --chart-grid: #242b2a;
+  --chart-baseline: #4a5452;
+  --shadow-1: 0 1px 2px rgba(0,0,0,0.4);
+  --shadow-2: 0 8px 20px rgba(0,0,0,0.5);
+  --shadow-3: 0 24px 56px rgba(0,0,0,0.6);
+  }
+}
+html.ex-app {
+  --space-half: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --control-sm: 28px;
+  --control-md: 36px;
+  --control-lg: 44px;
+  --fab: 56px;
+  --header-h: 56px;
+  --content-max: 1360px;
+  --bp-tablet: 720px;
+  --bp-desktop: 1080px;
+  --font-sans: var(--font-plex-sans), var(--font-plex-hebrew), system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+}
+.ex-app .title-lg { font-family: var(--font-sans); font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
+.ex-app .title-md { font-family: var(--font-sans); font-size: 17px; line-height: 24px; font-weight: 600; }
+.ex-app .title-sm { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 600; }
+.ex-app .body { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.ex-app .body-strong { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 500; }
+.ex-app .body-sm { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 400; }
+.ex-app .caption { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 400; }
+.ex-app .label { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.02em; }
+.ex-app .amount-xl { font-family: var(--font-sans); font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.02em; }
+.ex-app .amount-lg { font-family: var(--font-sans); font-size: 22px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; }
+.ex-app .amount-md { font-family: var(--font-sans); font-size: 15px; line-height: 20px; font-weight: 500; }
+.ex-app .amount-sm { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 500; }
+.ex-app .mono-sm { font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 400; }

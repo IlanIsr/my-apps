@@ -2,12 +2,9 @@
 
 import type { ReactNode } from "react";
 
-import { Checkbox as HeroCheckbox } from "@repo/ui/checkbox";
+import { CheckboxField } from "@repo/ui/checkbox-field";
 
-/**
- * A checkbox with its label — HeroUI's `Checkbox` (via `@repo/ui/checkbox`).
- * The whole row (box + `children`, styled by `className`) toggles it.
- */
+/** A checkbox with its label — the shared `CheckboxField` (`@repo/ui`): the box and the label both toggle it. */
 export function Checkbox({
   checked,
   onChange,
@@ -20,13 +17,8 @@ export function Checkbox({
   className?: string;
 }) {
   return (
-    <HeroCheckbox isSelected={checked} onChange={onChange}>
-      <HeroCheckbox.Content className={className}>
-        <HeroCheckbox.Control>
-          <HeroCheckbox.Indicator />
-        </HeroCheckbox.Control>
-        {children}
-      </HeroCheckbox.Content>
-    </HeroCheckbox>
+    <CheckboxField isSelected={checked} onChange={onChange} contentClassName={className ?? ""}>
+      {children}
+    </CheckboxField>
   );
 }

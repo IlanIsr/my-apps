@@ -1,0 +1,268 @@
+import type { ReportTexts } from "@/domain/report/html";
+
+const s = (n: number) => (n > 1 ? "s" : "");
+
+export const enReport = {
+  frame: {
+    title: "Monthly financial report",
+    statusFull: "Closed and fully reconciled",
+    statusLimits: "Closed with acknowledged limitations",
+    statusNoStatements: "Closed · no statement required",
+    statusUnverified: "Closed · statements not verified",
+    revised: "Revised report",
+    page: "Page",
+    of: "of",
+    generated: "Generated on",
+    at: "at",
+    closed: "Closed on",
+    version: "Version",
+    currency: "Currency: new shekel (ILS, ₪)",
+    confidential: "Confidential · immutable closing snapshot",
+  },
+  sections: {
+    summary: "Financial summary",
+    observations: "Key observations",
+    status: "Closing status",
+    income: "Income",
+    categories: "Expenses by category",
+    merchants: "Main merchants",
+    payments: "Payment methods",
+    nature: "Nature of expenses",
+    budgets: "Budgets",
+    envelopes: "Envelopes",
+    savings: "Savings",
+    position: "Financial position",
+    loans: "Loans and commitments",
+    debts: "Debts and receivables",
+    installments: "Instalment purchases",
+    projections: "Projections",
+    quality: "Data quality and closing notes",
+  },
+  kpi: {
+    income: "Income",
+    gross: "Gross expenses",
+    refunds: "Refunds",
+    net: "Net expenses",
+    budgetBalance: "Budget balance",
+    potentialSavings: "Potential savings",
+    netFlow: "Net flow",
+    previous: (x) => `Previous month ${x}`,
+    deficit: "deficit",
+    surplus: "surplus",
+    ofIncome: "of income",
+    rateNotApplicable: "rate not applicable: no income",
+    afterLoan: "after loan",
+    noBudget: "no budget",
+  },
+  col: {
+    source: "Source",
+    amount: "Amount",
+    category: "Category",
+    month: "Month",
+    previousMonth: "Previous month",
+    netExpenses: "Net expenses",
+    merchant: "Merchant",
+    otherMerchants: "Other merchants",
+    noMerchant: "No merchant",
+    method: "Method",
+    nature: "Nature",
+    fixed: "Fixed",
+    variable: "Variable",
+    recurring: "Recurring",
+    oneOff: "One-off",
+    personal: "Personal expenses",
+    thirdParty: "Paid by someone else (not an expense)",
+    budget: "Budget",
+    budgeted: "Budgeted",
+    spent: "Spent",
+    remaining: "Remaining",
+    previousPct: "Previous month (%)",
+    over: "over",
+    total: "Total",
+    envelope: "Envelope",
+    allocation: "Allocation",
+    carried: "Carried",
+    used: "Used",
+    rest: "Rest",
+    toSavings: "To savings",
+    carryOut: "Carried over",
+    released: "Released",
+    toReturn: "To return",
+    account: "Account",
+    type: "Type",
+    declared: "Declared balance",
+    date: "Date",
+    notDeclared: "Not declared",
+    loan: "Loan",
+    outstanding: "Outstanding principal",
+    principalRepaid: "Principal repaid",
+    interest: "Interest",
+    fees: "Fees",
+    monthly: "Monthly repayment",
+    expectedEnd: "Expected end",
+    direction: "Direction",
+    iOwe: "I owe",
+    owedToMe: "Owed to me",
+    horizon: "Horizon",
+    projected: "Projected balance",
+    lowPoint: "Low point",
+    negative: "Negative periods",
+    noneAtMonthEnd: "none at month end",
+    months: (n) => `${n} month${s(n)}`,
+    adjDate: "Date",
+    adjItem: "Item",
+    before: "Before",
+    after: "After",
+    reason: "Reason",
+  },
+  savings: {
+    potential: ["Potential savings", "income − net expenses (calculated)"],
+    allocated: ["Allocated savings", "virtual allocation from envelopes (no money moves)"],
+    transfers: ["Actual transfers to savings", "transfers entered or imported"],
+    declared: ["Declared savings", (d) => `balance declared on ${d}`],
+    estimated: ["Estimated savings", (d) => `estimated at ${d} (not all declared for that day)`],
+  },
+  position: {
+    liquidity: "Liquidity",
+    cash: "Of which cash",
+    savings: "Savings",
+    receivables: "Receivables",
+    debt: "Total debt",
+    net: "Net position",
+    netSub: "liquidity + savings + receivables − debts",
+    undeclared: (n) => `${n} account${s(n)} without a declared balance (not counted as 0)`,
+  },
+  rps: {
+    over: (names) => `Over budget: ${names}`,
+    allOk: "All budgets respected",
+    noBudgets: "No budget for this month",
+    trendUp: (x, m) => `Net expenses up ${x} compared with ${m}`,
+    trendDown: (x, m) => `Net expenses down ${x} compared with ${m}`,
+    trendFlat: (m) => `Net expenses the same as ${m}`,
+    noTrend: (d) => (d ? `No comparable complete previous month (history starts ${d})` : "No comparable complete previous month"),
+    rate: (p) => `Potential savings: ${p} of income`,
+    covFull: "Statements complete for the month",
+    covNone: "No statement required for the month",
+    covPartial: (p) => `Statement coverage: ${p}`,
+    lim: (n, pg) => `${n} limitation${s(n)} explicitly acknowledged at closing — details on page ${pg}.`,
+    noLim: "All statements imported and reconciled; no open warning.",
+    revised: (r) => (r ? `Revised report: ${r}` : "Revised report"),
+    rev: "The previous version remains archived and unchanged.",
+    installmentLabel: "Instalment purchase",
+    proj: (p) => `${p.scenario[0]!.toUpperCase()}${p.scenario.slice(1)} scenario · starting point ${p.start ?? "unknown"} (on ${p.date}) · income ${p.income} / month · ${p.variable === null ? "estimated variable expenses unknown" : `estimated variable expenses ${p.variable} / month`} · loan repayments ${p.loans}.`,
+    startPartial: "Partial starting point: some liquid accounts have no declared balance.",
+    est: "Estimates (≈): variable expenses and variable bills.",
+    miss: (n) => `Missing information: ${n} (not counted as zero).`,
+    endings: (l) => `Commitments ending: ${l}.`,
+    asOf: (d) => `Projection computed on ${d}, at closing.`,
+    coverage: (p) => `Statement coverage: ${p}`,
+  },
+  payments: { cash: "Cash", bank: "Transfer / direct debit", cibus: "Cibus", other: "Other" },
+  balance: {
+    monthEnd: "Month-end balance",
+    basis: "Basis",
+    declaredFor: (d) => `declared for ${d}`,
+    estimatedFrom: (d) => `estimated from the balance of ${d}`,
+    reliability: { exact: "exact", complete: "complete", partial: "partial", unreliable: "unreliable", unknown: "unknown" },
+    estimatedCount: (n) => `${n} account${s(n)} estimated`,
+    stale: (d) => (d ? `to confirm — last confirmed on ${d}` : "never confirmed"),
+    attention: (d) => `confirmed on ${d}, to check`,
+  },
+  accountTypes: { bank: "Current account", joint: "Joint account", cash: "Cash", savings: "Savings", cibus: "Meal balance", other: "Other" },
+  scenarios: { optimistic: "optimistic", realistic: "realistic", conservative: "conservative" },
+  reliability: { reliable: "reliable projection", reduced: "reduced reliability", unreliable: "unreliable projection" },
+  limitations: {
+    "unknown-coverage": "Unknown coverage of required statements",
+    "coverage-below": "Statement coverage below 100%",
+    unreconciled: "Transactions without a statement line",
+    "bill-residual": "Unexplained difference on a card debit",
+    awaiting: "Planned operations not confirmed",
+    "missing-balance": "Accounts without a month-end balance",
+    "balance-estimated": "Estimated month-end balances, not complete",
+    "loan-unconfirmed": "Loan outstanding not confirmed",
+    "repayment-unallocated": "Loan payments made, split unknown (principal and interest unknown)",
+    "debt-stale": "Debts or receivables not confirmed recently",
+    "review-warnings": "Review warnings of the month",
+  },
+  limitationLine: (t, d, at) => `${t}${d ? ` — ${d}` : ""} (acknowledged on ${at})`,
+  noLimitations: "No acknowledged limitation.",
+  adjustments: { title: "Significant financial adjustments", transactionUpdate: "Transaction changed", transactionDelete: "Transaction deleted", balanceCorrection: "Balance corrected" },
+  notesTitle: "Closing notes",
+  noNotes: "No closing notes.",
+  limitationsTitle: "Acknowledged limitations",
+  special: { none: "Uncategorised", reimbursement: "Reimbursements received", unknown: "Unknown", estimated: "≈" },
+  indicators: {
+    statements: "Statements",
+    reconciliation: "Reconciliation",
+    validation: "Validation",
+    accounts: "Account balances",
+    stNone: "no statement required this month (none imported or expected)",
+    stFull: "required statements imported for every day of the month",
+    stPartial: (p) => `required statements covered at ${p}`,
+    stUnknown: (d) => `statement requirement undetermined for ${d} day${s(d)}`,
+    recNone: "not applicable: no statement to reconcile",
+    recFull: "every operation of the required sources is reconciled",
+    recOpen: (o, l) => [o ? `${o} operation${s(o)} without a statement line` : "", l ? `${l} unresolved statement line${s(l)}` : ""].filter(Boolean).join(" · "),
+    valClean: "no limitation to acknowledge",
+    valLimited: (n, pg) => `${n} limitation${s(n)} explicitly acknowledged — details on page ${pg}`,
+    noAccounts: "no account declared: liquidity and balances unknown (never counted as 0)",
+    accountsUnknown: (n) => `${n} account${s(n)} without a month-end balance (unknown, never counted as 0)`,
+    accountsKnown: "month-end balance known for every liquid account",
+  },
+  empty: {
+    income: "No income recorded this month.",
+    expenses: "No expenses recorded this month.",
+    merchants: "No merchants: no expenses recorded this month.",
+    payments: "No payments recorded this month.",
+    envelopes: "No envelopes for this month.",
+    accounts: "No account configured: balances unknown.",
+    commitments: "No loan, debt, receivable or instalment purchase recorded.",
+    projection: "Projection not available for this closing.",
+    notApplicable: "n/a",
+    noEnd: "not set",
+    noReason: "no reason given",
+  },
+  negatives: {
+    none: "none",
+    unknown: "unknown: projection not calculable",
+    partial: (m) => `none in the calculable months; unknown for ${m}`,
+    alsoUnknown: (m) => `unknown for ${m}`,
+  },
+  missing: {
+    title: "Missing information and assumptions",
+    item: (m, money) => {
+      switch (m.kind) {
+        case "undeclared-account":
+          return `Account “${m.name}” has no declared balance: not counted in the starting point.`;
+        case "old-balance":
+          return `Balance of “${m.name}” declared ${m.ageDays} days ago: to check.`;
+        case "stale-balance":
+          return `Balance of “${m.name}” declared ${m.ageDays} days ago: unreliable.`;
+        case "history":
+          return `Not enough usable history (${m.usable} of ${m.minMonths} months required): ${m.fallback === "budget" ? "variable expenses estimated from the budgets" : "variable expenses unknown"}.`;
+        case "estimated-amounts":
+          return `${m.count} planned amount${s(m.count)} estimated (variable amount).`;
+        case "undated":
+          return `${m.count} operation${s(m.count)} without a debit date (${money(m.amount)}): outside the projection.`;
+        case "probable":
+          return `${m.count} probable operation${s(m.count)} not confirmed (${money(m.amount)}).`;
+        case "awaiting":
+          return `${m.count} overdue planned operation${s(m.count)} not confirmed (${money(m.amount)}): exposure outside the projection.`;
+        case "loan-rate-unknown":
+          return `Rate of “${m.name}” unknown: interest and remaining principal not estimated.`;
+        case "assumed-payment-day":
+          return `Payment day of “${m.name}” assumed (anniversary date).`;
+        case "overdue-movements":
+          return `${m.count} expected movement${s(m.count)} overdue, not confirmed (${money(m.amount)}): counted from the first projected day.`;
+        case "possibly-included":
+          return `${m.count} expected movement${s(m.count)} (${money(m.amount)}) possibly already in the declared balance: not added.`;
+        case "unverified-card-debits":
+          return `${m.count} expected card debit${s(m.count)} (${money(m.amount)}) absent from the card’s imported statement.`;
+        case "no-planned-income":
+          return m.recentIncome ? "No future income planned: the projection counts none (this is not a forecast of zero income)." : "No income planned.";
+        case "irregular-income":
+          return "Irregular income: not projected.";
+      }
+    },
+  },
+} as const satisfies ReportTexts;

@@ -1,0 +1,3484 @@
+{
+  "id": "68e092b7-f57a-4205-80e5-973cf51b33e1",
+  "prevId": "f49d44ed-c171-4d0a-8e4c-f27e3bf38dd7",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.ai_calls": {
+      "name": "ai_calls",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input_tokens": {
+          "name": "input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "output_tokens": {
+          "name": "output_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ai_calls_owner_idx": {
+          "name": "ai_calls_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.categories": {
+      "name": "categories",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "icon": {
+          "name": "icon",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "budget": {
+          "name": "budget",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cash_envelope": {
+          "name": "cash_envelope",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "archived": {
+          "name": "archived",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "categories_owner_idx": {
+          "name": "categories_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.category_rules": {
+      "name": "category_rules",
+      "schema": "",
+      "columns": {
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "merchant_key": {
+          "name": "merchant_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "category_rules_category_id_categories_id_fk": {
+          "name": "category_rules_category_id_categories_id_fk",
+          "tableFrom": "category_rules",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "category_rules_owner_id_merchant_key_pk": {
+          "name": "category_rules_owner_id_merchant_key_pk",
+          "columns": [
+            "owner_id",
+            "merchant_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.goals": {
+      "name": "goals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "goals_owner_month_idx": {
+          "name": "goals_owner_month_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "month",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "goals_category_id_categories_id_fk": {
+          "name": "goals_category_id_categories_id_fk",
+          "tableFrom": "goals",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.product_distinct_pairs": {
+      "name": "product_distinct_pairs",
+      "schema": "",
+      "columns": {
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_a": {
+          "name": "product_a",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_b": {
+          "name": "product_b",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "product_distinct_pairs_product_a_products_id_fk": {
+          "name": "product_distinct_pairs_product_a_products_id_fk",
+          "tableFrom": "product_distinct_pairs",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_a"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "product_distinct_pairs_product_b_products_id_fk": {
+          "name": "product_distinct_pairs_product_b_products_id_fk",
+          "tableFrom": "product_distinct_pairs",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_b"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "product_distinct_pairs_owner_id_product_a_product_b_pk": {
+          "name": "product_distinct_pairs_owner_id_product_a_product_b_pk",
+          "columns": [
+            "owner_id",
+            "product_a",
+            "product_b"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.product_store_names": {
+      "name": "product_store_names",
+      "schema": "",
+      "columns": {
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "product_store_names_owner_idx": {
+          "name": "product_store_names_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "store_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "product_store_names_product_id_products_id_fk": {
+          "name": "product_store_names_product_id_products_id_fk",
+          "tableFrom": "product_store_names",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "product_store_names_store_id_stores_id_fk": {
+          "name": "product_store_names_store_id_stores_id_fk",
+          "tableFrom": "product_store_names",
+          "tableTo": "stores",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "product_store_names_product_id_store_id_pk": {
+          "name": "product_store_names_product_id_store_id_pk",
+          "columns": [
+            "product_id",
+            "store_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.products": {
+      "name": "products",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "barcode": {
+          "name": "barcode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'unit'"
+        },
+        "aisle": {
+          "name": "aisle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "content_milli": {
+          "name": "content_milli",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "content_unit": {
+          "name": "content_unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "products_owner_idx": {
+          "name": "products_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "products_owner_barcode_idx": {
+          "name": "products_owner_barcode_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "barcode",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"products\".\"barcode\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.receipt_items": {
+      "name": "receipt_items",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "receipt_id": {
+          "name": "receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity_milli": {
+          "name": "quantity_milli",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_price": {
+          "name": "unit_price",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "discount": {
+          "name": "discount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "deposit": {
+          "name": "deposit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "receipt_items_receipt_idx": {
+          "name": "receipt_items_receipt_idx",
+          "columns": [
+            {
+              "expression": "receipt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "receipt_items_product_idx": {
+          "name": "receipt_items_product_idx",
+          "columns": [
+            {
+              "expression": "product_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "receipt_items_receipt_id_receipts_id_fk": {
+          "name": "receipt_items_receipt_id_receipts_id_fk",
+          "tableFrom": "receipt_items",
+          "tableTo": "receipts",
+          "columnsFrom": [
+            "receipt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "receipt_items_product_id_products_id_fk": {
+          "name": "receipt_items_product_id_products_id_fk",
+          "tableFrom": "receipt_items",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.receipts": {
+      "name": "receipts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date": {
+          "name": "date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'cash'"
+        },
+        "declared_total": {
+          "name": "declared_total",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "from_friend": {
+          "name": "from_friend",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "receipts_owner_idx": {
+          "name": "receipts_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "receipts_store_id_stores_id_fk": {
+          "name": "receipts_store_id_stores_id_fk",
+          "tableFrom": "receipts",
+          "tableTo": "stores",
+          "columnsFrom": [
+            "store_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.shopping_items": {
+      "name": "shopping_items",
+      "schema": "",
+      "columns": {
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "product_id": {
+          "name": "product_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity_milli": {
+          "name": "quantity_milli",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "shopping_items_product_id_products_id_fk": {
+          "name": "shopping_items_product_id_products_id_fk",
+          "tableFrom": "shopping_items",
+          "tableTo": "products",
+          "columnsFrom": [
+            "product_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "shopping_items_owner_id_product_id_pk": {
+          "name": "shopping_items_owner_id_product_id_pk",
+          "columns": [
+            "owner_id",
+            "product_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.stores": {
+      "name": "stores",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "stores_owner_idx": {
+          "name": "stores_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.transactions": {
+      "name": "transactions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date": {
+          "name": "date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "merchant": {
+          "name": "merchant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'cash'"
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "receipt_id": {
+          "name": "receipt_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "import_key": {
+          "name": "import_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "liters_milli": {
+          "name": "liters_milli",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price_per_liter": {
+          "name": "price_per_liter",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "items": {
+          "name": "items",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "to_repay": {
+          "name": "to_repay",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "repaid_on": {
+          "name": "repaid_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "transactions_owner_idx": {
+          "name": "transactions_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transactions_receipt_idx": {
+          "name": "transactions_receipt_idx",
+          "columns": [
+            {
+              "expression": "receipt_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"transactions\".\"receipt_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transactions_import_idx": {
+          "name": "transactions_import_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "import_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"transactions\".\"import_key\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "transactions_category_id_categories_id_fk": {
+          "name": "transactions_category_id_categories_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "transactions_receipt_id_receipts_id_fk": {
+          "name": "transactions_receipt_id_receipts_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "receipts",
+          "columnsFrom": [
+            "receipt_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "fin.accounts": {
+      "name": "accounts",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "accounts_owner_idx": {
+          "name": "accounts_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "accounts_owner_id_uq": {
+          "name": "accounts_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "accounts_type_ck": {
+          "name": "accounts_type_ck",
+          "value": "\"fin\".\"accounts\".\"type\" IN ('bank','joint','cash','savings','cibus','other')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.card_config_versions": {
+      "name": "card_config_versions",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "card_id": {
+          "name": "card_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "effective_month": {
+          "name": "effective_month",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "debit_type": {
+          "name": "debit_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "debit_day": {
+          "name": "debit_day",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "card_config_versions_card_fk": {
+          "name": "card_config_versions_card_fk",
+          "tableFrom": "card_config_versions",
+          "tableTo": "cards",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "card_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "card_config_versions_owner_id_uq": {
+          "name": "card_config_versions_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        },
+        "card_config_versions_month_uq": {
+          "name": "card_config_versions_month_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "card_id",
+            "effective_month"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "card_config_versions_month_ck": {
+          "name": "card_config_versions_month_ck",
+          "value": "\"fin\".\"card_config_versions\".\"effective_month\" ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'"
+        },
+        "card_config_versions_debit_type_ck": {
+          "name": "card_config_versions_debit_type_ck",
+          "value": "\"fin\".\"card_config_versions\".\"debit_type\" IN ('immediate','deferred')"
+        },
+        "card_config_versions_debit_day_ck": {
+          "name": "card_config_versions_debit_day_ck",
+          "value": "(\"fin\".\"card_config_versions\".\"debit_type\" = 'deferred' AND \"fin\".\"card_config_versions\".\"debit_day\" IS NOT NULL AND \"fin\".\"card_config_versions\".\"debit_day\" >= 1 AND \"fin\".\"card_config_versions\".\"debit_day\" <= 31) OR (\"fin\".\"card_config_versions\".\"debit_type\" = 'immediate' AND \"fin\".\"card_config_versions\".\"debit_day\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.cards": {
+      "name": "cards",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last4": {
+          "name": "last4",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "cards_owner_idx": {
+          "name": "cards_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cards_account_fk": {
+          "name": "cards_account_fk",
+          "tableFrom": "cards",
+          "tableTo": "accounts",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "account_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "cards_owner_id_uq": {
+          "name": "cards_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        },
+        "cards_owner_id_account_uq": {
+          "name": "cards_owner_id_account_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id",
+            "account_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "cards_last4_ck": {
+          "name": "cards_last4_ck",
+          "value": "\"fin\".\"cards\".\"last4\" IS NULL OR \"fin\".\"cards\".\"last4\" ~ '^[0-9]{4}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.categories": {
+      "name": "categories",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "parent_id": {
+          "name": "parent_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "default_key": {
+          "name": "default_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "icon": {
+          "name": "icon",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'•'"
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "fixed_variable": {
+          "name": "fixed_variable",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recurring_default": {
+          "name": "recurring_default",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "merged_into_id": {
+          "name": "merged_into_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "categories_owner_default_key_uq": {
+          "name": "categories_owner_default_key_uq",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "default_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"fin\".\"categories\".\"default_key\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "categories_owner_idx": {
+          "name": "categories_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "categories_parent_fk": {
+          "name": "categories_parent_fk",
+          "tableFrom": "categories",
+          "tableTo": "categories",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "parent_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "categories_merged_fk": {
+          "name": "categories_merged_fk",
+          "tableFrom": "categories",
+          "tableTo": "categories",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "merged_into_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "categories_owner_id_uq": {
+          "name": "categories_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "categories_kind_ck": {
+          "name": "categories_kind_ck",
+          "value": "\"fin\".\"categories\".\"kind\" IN ('expense','income')"
+        },
+        "categories_fixed_variable_ck": {
+          "name": "categories_fixed_variable_ck",
+          "value": "\"fin\".\"categories\".\"fixed_variable\" IS NULL OR \"fin\".\"categories\".\"fixed_variable\" IN ('fixed','variable')"
+        },
+        "categories_not_own_parent_ck": {
+          "name": "categories_not_own_parent_ck",
+          "value": "\"fin\".\"categories\".\"parent_id\" IS NULL OR \"fin\".\"categories\".\"parent_id\" <> \"fin\".\"categories\".\"id\""
+        },
+        "categories_not_merged_into_self_ck": {
+          "name": "categories_not_merged_into_self_ck",
+          "value": "\"fin\".\"categories\".\"merged_into_id\" IS NULL OR \"fin\".\"categories\".\"merged_into_id\" <> \"fin\".\"categories\".\"id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.commitments": {
+      "name": "commitments",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "counterparty": {
+          "name": "counterparty",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "start_date": {
+          "name": "start_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expected_end_date": {
+          "name": "expected_end_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed": {
+          "name": "closed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        }
+      },
+      "indexes": {
+        "commitments_owner_idx": {
+          "name": "commitments_owner_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "commitments_owner_id_uq": {
+          "name": "commitments_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        },
+        "commitments_owner_id_type_uq": {
+          "name": "commitments_owner_id_type_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id",
+            "type"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "commitments_type_ck": {
+          "name": "commitments_type_ck",
+          "value": "\"fin\".\"commitments\".\"type\" IN ('loan','debt','receivable','installment')"
+        },
+        "commitments_dates_ck": {
+          "name": "commitments_dates_ck",
+          "value": "\"fin\".\"commitments\".\"expected_end_date\" IS NULL OR \"fin\".\"commitments\".\"start_date\" IS NULL OR \"fin\".\"commitments\".\"expected_end_date\" >= \"fin\".\"commitments\".\"start_date\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.merchant_aliases": {
+      "name": "merchant_aliases",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "merchant_id": {
+          "name": "merchant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alias": {
+          "name": "alias",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "alias_key": {
+          "name": "alias_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'user'"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "merchant_aliases_merchant_fk": {
+          "name": "merchant_aliases_merchant_fk",
+          "tableFrom": "merchant_aliases",
+          "tableTo": "merchants",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "merchant_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "merchant_aliases_owner_id_uq": {
+          "name": "merchant_aliases_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        },
+        "merchant_aliases_owner_key_uq": {
+          "name": "merchant_aliases_owner_key_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "alias_key"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "merchant_aliases_source_ck": {
+          "name": "merchant_aliases_source_ck",
+          "value": "\"fin\".\"merchant_aliases\".\"source\" IN ('user','legacy','import')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.merchants": {
+      "name": "merchants",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name_key": {
+          "name": "name_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "default_category_id": {
+          "name": "default_category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "merged_into_id": {
+          "name": "merged_into_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "merchants_owner_key_idx": {
+          "name": "merchants_owner_key_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "merchants_active_name_uq": {
+          "name": "merchants_active_name_uq",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"fin\".\"merchants\".\"archived_at\" IS NULL AND \"fin\".\"merchants\".\"merged_into_id\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "merchants_category_fk": {
+          "name": "merchants_category_fk",
+          "tableFrom": "merchants",
+          "tableTo": "categories",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "default_category_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "merchants_merged_fk": {
+          "name": "merchants_merged_fk",
+          "tableFrom": "merchants",
+          "tableTo": "merchants",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "merged_into_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "merchants_owner_id_uq": {
+          "name": "merchants_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "merchants_not_merged_into_self_ck": {
+          "name": "merchants_not_merged_into_self_ck",
+          "value": "\"fin\".\"merchants\".\"merged_into_id\" IS NULL OR \"fin\".\"merchants\".\"merged_into_id\" <> \"fin\".\"merchants\".\"id\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.stores": {
+      "name": "stores",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "merchant_id": {
+          "name": "merchant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name_key": {
+          "name": "name_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'physical'"
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "merged_into_id": {
+          "name": "merged_into_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "stores_owner_merchant_idx": {
+          "name": "stores_owner_merchant_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "merchant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "stores_active_name_uq": {
+          "name": "stores_active_name_uq",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "merchant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"fin\".\"stores\".\"archived_at\" IS NULL AND \"fin\".\"stores\".\"merged_into_id\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "stores_merchant_fk": {
+          "name": "stores_merchant_fk",
+          "tableFrom": "stores",
+          "tableTo": "merchants",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "merchant_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "stores_merged_fk": {
+          "name": "stores_merged_fk",
+          "tableFrom": "stores",
+          "tableTo": "stores",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "merged_into_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "stores_owner_id_uq": {
+          "name": "stores_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        },
+        "stores_owner_id_merchant_uq": {
+          "name": "stores_owner_id_merchant_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id",
+            "merchant_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "stores_not_merged_into_self_ck": {
+          "name": "stores_not_merged_into_self_ck",
+          "value": "\"fin\".\"stores\".\"merged_into_id\" IS NULL OR \"fin\".\"stores\".\"merged_into_id\" <> \"fin\".\"stores\".\"id\""
+        },
+        "stores_kind_ck": {
+          "name": "stores_kind_ck",
+          "value": "\"fin\".\"stores\".\"kind\" IN ('physical','online')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.user_preferences": {
+      "name": "user_preferences",
+      "schema": "fin",
+      "columns": {
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "prefs": {
+          "name": "prefs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "fin.transaction_allocations": {
+      "name": "transaction_allocations",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "label": {
+          "name": "label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "allocations_transaction_idx": {
+          "name": "allocations_transaction_idx",
+          "columns": [
+            {
+              "expression": "transaction_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "allocations_owner_category_idx": {
+          "name": "allocations_owner_category_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "category_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "allocations_transaction_fk": {
+          "name": "allocations_transaction_fk",
+          "tableFrom": "transaction_allocations",
+          "tableTo": "transactions",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "allocations_category_fk": {
+          "name": "allocations_category_fk",
+          "tableFrom": "transaction_allocations",
+          "tableTo": "categories",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "category_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "transaction_allocations_owner_id_uq": {
+          "name": "transaction_allocations_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "allocations_amount_ck": {
+          "name": "allocations_amount_ck",
+          "value": "\"fin\".\"transaction_allocations\".\"amount\" > 0"
+        },
+        "allocations_amount_safe_ck": {
+          "name": "allocations_amount_safe_ck",
+          "value": "\"fin\".\"transaction_allocations\".\"amount\" IS NOT NULL AND \"fin\".\"transaction_allocations\".\"amount\" >= -9007199254740991 AND \"fin\".\"transaction_allocations\".\"amount\" <= 9007199254740991"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.transaction_links": {
+      "name": "transaction_links",
+      "schema": "fin",
+      "columns": {
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_id": {
+          "name": "from_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_kind": {
+          "name": "from_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_id": {
+          "name": "to_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "to_kind": {
+          "name": "to_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "links_one_original_uq": {
+          "name": "links_one_original_uq",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "from_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"fin\".\"transaction_links\".\"type\" IN ('refund_of','reimbursement_of')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "links_to_idx": {
+          "name": "links_to_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "to_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "links_from_fk": {
+          "name": "links_from_fk",
+          "tableFrom": "transaction_links",
+          "tableTo": "transactions",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "from_id",
+            "from_kind"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id",
+            "kind"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "links_to_fk": {
+          "name": "links_to_fk",
+          "tableFrom": "transaction_links",
+          "tableTo": "transactions",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "to_id",
+            "to_kind"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id",
+            "kind"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "transaction_links_pk": {
+          "name": "transaction_links_pk",
+          "columns": [
+            "owner_id",
+            "from_id",
+            "to_id",
+            "type"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "links_not_self_ck": {
+          "name": "links_not_self_ck",
+          "value": "\"fin\".\"transaction_links\".\"from_id\" <> \"fin\".\"transaction_links\".\"to_id\""
+        },
+        "links_type_kinds_ck": {
+          "name": "links_type_kinds_ck",
+          "value": "(\"fin\".\"transaction_links\".\"type\" = 'refund_of' AND \"fin\".\"transaction_links\".\"from_kind\" = 'refund' AND \"fin\".\"transaction_links\".\"to_kind\" = 'expense')\n          OR (\"fin\".\"transaction_links\".\"type\" = 'reimbursement_of' AND \"fin\".\"transaction_links\".\"from_kind\" = 'reimbursement' AND \"fin\".\"transaction_links\".\"to_kind\" = 'expense')\n          OR (\"fin\".\"transaction_links\".\"type\" = 'related')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.transaction_settlements": {
+      "name": "transaction_settlements",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date": {
+          "name": "date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "via_card_bill_id": {
+          "name": "via_card_bill_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "via_card_bill_kind": {
+          "name": "via_card_bill_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "settlements_transaction_idx": {
+          "name": "settlements_transaction_idx",
+          "columns": [
+            {
+              "expression": "transaction_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "settlements_owner_date_idx": {
+          "name": "settlements_owner_date_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "settlements_card_bill_idx": {
+          "name": "settlements_card_bill_idx",
+          "columns": [
+            {
+              "expression": "via_card_bill_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "settlements_transaction_fk": {
+          "name": "settlements_transaction_fk",
+          "tableFrom": "transaction_settlements",
+          "tableTo": "transactions",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "settlements_account_fk": {
+          "name": "settlements_account_fk",
+          "tableFrom": "transaction_settlements",
+          "tableTo": "accounts",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "account_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "settlements_card_bill_fk": {
+          "name": "settlements_card_bill_fk",
+          "tableFrom": "transaction_settlements",
+          "tableTo": "transactions",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "via_card_bill_id",
+            "via_card_bill_kind"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id",
+            "kind"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "transaction_settlements_owner_id_uq": {
+          "name": "transaction_settlements_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "settlements_amount_ck": {
+          "name": "settlements_amount_ck",
+          "value": "\"fin\".\"transaction_settlements\".\"amount\" > 0"
+        },
+        "settlements_amount_safe_ck": {
+          "name": "settlements_amount_safe_ck",
+          "value": "\"fin\".\"transaction_settlements\".\"amount\" IS NOT NULL AND \"fin\".\"transaction_settlements\".\"amount\" >= -9007199254740991 AND \"fin\".\"transaction_settlements\".\"amount\" <= 9007199254740991"
+        },
+        "settlements_status_ck": {
+          "name": "settlements_status_ck",
+          "value": "\"fin\".\"transaction_settlements\".\"status\" IN ('confirmed','expected')"
+        },
+        "settlements_card_bill_ck": {
+          "name": "settlements_card_bill_ck",
+          "value": "(\"fin\".\"transaction_settlements\".\"via_card_bill_id\" IS NULL AND \"fin\".\"transaction_settlements\".\"via_card_bill_kind\" IS NULL)\n          OR (\"fin\".\"transaction_settlements\".\"via_card_bill_id\" IS NOT NULL AND \"fin\".\"transaction_settlements\".\"via_card_bill_kind\" IS NOT NULL AND \"fin\".\"transaction_settlements\".\"via_card_bill_kind\" = 'card_settlement' AND \"fin\".\"transaction_settlements\".\"account_id\" IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.transactions": {
+      "name": "transactions",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date": {
+          "name": "date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount": {
+          "name": "amount",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "funding": {
+          "name": "funding",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'personal'"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'confirmed'"
+        },
+        "method": {
+          "name": "method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "merchant_id": {
+          "name": "merchant_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "store_id": {
+          "name": "store_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "counter_account_id": {
+          "name": "counter_account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "card_id": {
+          "name": "card_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "commitment_id": {
+          "name": "commitment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "commitment_type": {
+          "name": "commitment_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "principal": {
+          "name": "principal",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "interest": {
+          "name": "interest",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fees": {
+          "name": "fees",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "schedule_complete": {
+          "name": "schedule_complete",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "cancelled_installments": {
+          "name": "cancelled_installments",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cancels_installments": {
+          "name": "cancels_installments",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "fixed_variable": {
+          "name": "fixed_variable",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "liters_milli": {
+          "name": "liters_milli",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price_per_liter": {
+          "name": "price_per_liter",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "legacy_import_key": {
+          "name": "legacy_import_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "revision": {
+          "name": "revision",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        }
+      },
+      "indexes": {
+        "transactions_owner_legacy_key_uq": {
+          "name": "transactions_owner_legacy_key_uq",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "legacy_import_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"fin\".\"transactions\".\"legacy_import_key\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transactions_owner_date_idx": {
+          "name": "transactions_owner_date_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transactions_owner_kind_date_idx": {
+          "name": "transactions_owner_kind_date_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "transactions_merchant_fk": {
+          "name": "transactions_merchant_fk",
+          "tableFrom": "transactions",
+          "tableTo": "merchants",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "merchant_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transactions_store_merchant_fk": {
+          "name": "transactions_store_merchant_fk",
+          "tableFrom": "transactions",
+          "tableTo": "stores",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "store_id",
+            "merchant_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id",
+            "merchant_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "cascade"
+        },
+        "transactions_account_fk": {
+          "name": "transactions_account_fk",
+          "tableFrom": "transactions",
+          "tableTo": "accounts",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "account_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transactions_counter_account_fk": {
+          "name": "transactions_counter_account_fk",
+          "tableFrom": "transactions",
+          "tableTo": "accounts",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "counter_account_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transactions_card_fk": {
+          "name": "transactions_card_fk",
+          "tableFrom": "transactions",
+          "tableTo": "cards",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "card_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transactions_card_account_fk": {
+          "name": "transactions_card_account_fk",
+          "tableFrom": "transactions",
+          "tableTo": "cards",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "card_id",
+            "account_id"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id",
+            "account_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "transactions_commitment_fk": {
+          "name": "transactions_commitment_fk",
+          "tableFrom": "transactions",
+          "tableTo": "commitments",
+          "schemaTo": "fin",
+          "columnsFrom": [
+            "owner_id",
+            "commitment_id",
+            "commitment_type"
+          ],
+          "columnsTo": [
+            "owner_id",
+            "id",
+            "type"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "transactions_owner_id_uq": {
+          "name": "transactions_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        },
+        "transactions_owner_id_kind_uq": {
+          "name": "transactions_owner_id_kind_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id",
+            "kind"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "transactions_amount_ck": {
+          "name": "transactions_amount_ck",
+          "value": "\"fin\".\"transactions\".\"amount\" > 0"
+        },
+        "transactions_amount_safe_ck": {
+          "name": "transactions_amount_safe_ck",
+          "value": "\"fin\".\"transactions\".\"amount\" IS NOT NULL AND \"fin\".\"transactions\".\"amount\" >= -9007199254740991 AND \"fin\".\"transactions\".\"amount\" <= 9007199254740991"
+        },
+        "transactions_principal_safe_ck": {
+          "name": "transactions_principal_safe_ck",
+          "value": "\"fin\".\"transactions\".\"principal\" IS NULL OR (\"fin\".\"transactions\".\"principal\" >= -9007199254740991 AND \"fin\".\"transactions\".\"principal\" <= 9007199254740991)"
+        },
+        "transactions_interest_safe_ck": {
+          "name": "transactions_interest_safe_ck",
+          "value": "\"fin\".\"transactions\".\"interest\" IS NULL OR (\"fin\".\"transactions\".\"interest\" >= -9007199254740991 AND \"fin\".\"transactions\".\"interest\" <= 9007199254740991)"
+        },
+        "transactions_fees_safe_ck": {
+          "name": "transactions_fees_safe_ck",
+          "value": "\"fin\".\"transactions\".\"fees\" IS NULL OR (\"fin\".\"transactions\".\"fees\" >= -9007199254740991 AND \"fin\".\"transactions\".\"fees\" <= 9007199254740991)"
+        },
+        "transactions_cancelled_safe_ck": {
+          "name": "transactions_cancelled_safe_ck",
+          "value": "\"fin\".\"transactions\".\"cancelled_installments\" IS NULL OR (\"fin\".\"transactions\".\"cancelled_installments\" >= -9007199254740991 AND \"fin\".\"transactions\".\"cancelled_installments\" <= 9007199254740991)"
+        },
+        "transactions_kind_ck": {
+          "name": "transactions_kind_ck",
+          "value": "\"fin\".\"transactions\".\"kind\" IN ('income','expense','refund','reimbursement','transfer','borrowing','repayment','lending','collection','card_settlement','adjustment')"
+        },
+        "transactions_funding_ck": {
+          "name": "transactions_funding_ck",
+          "value": "\"fin\".\"transactions\".\"funding\" = 'personal' OR (\"fin\".\"transactions\".\"funding\" = 'third_party' AND \"fin\".\"transactions\".\"kind\" = 'expense')"
+        },
+        "transactions_status_ck": {
+          "name": "transactions_status_ck",
+          "value": "\"fin\".\"transactions\".\"status\" = 'confirmed' OR (\"fin\".\"transactions\".\"status\" = 'pending' AND \"fin\".\"transactions\".\"kind\" IN ('refund','reimbursement'))"
+        },
+        "transactions_method_ck": {
+          "name": "transactions_method_ck",
+          "value": "\"fin\".\"transactions\".\"method\" IS NULL OR \"fin\".\"transactions\".\"method\" IN ('cash','card','bank','cibus','other')"
+        },
+        "transactions_store_needs_merchant_ck": {
+          "name": "transactions_store_needs_merchant_ck",
+          "value": "\"fin\".\"transactions\".\"store_id\" IS NULL OR \"fin\".\"transactions\".\"merchant_id\" IS NOT NULL"
+        },
+        "transactions_transfer_ck": {
+          "name": "transactions_transfer_ck",
+          "value": "(\"fin\".\"transactions\".\"kind\" = 'transfer' AND \"fin\".\"transactions\".\"account_id\" IS NOT NULL AND \"fin\".\"transactions\".\"counter_account_id\" IS NOT NULL AND \"fin\".\"transactions\".\"account_id\" <> \"fin\".\"transactions\".\"counter_account_id\")\n          OR (\"fin\".\"transactions\".\"kind\" <> 'transfer' AND \"fin\".\"transactions\".\"counter_account_id\" IS NULL)"
+        },
+        "transactions_repayment_ck": {
+          "name": "transactions_repayment_ck",
+          "value": "(\"fin\".\"transactions\".\"kind\" = 'repayment' AND \"fin\".\"transactions\".\"principal\" IS NOT NULL AND \"fin\".\"transactions\".\"interest\" IS NOT NULL AND \"fin\".\"transactions\".\"fees\" IS NOT NULL\n            AND \"fin\".\"transactions\".\"principal\" >= 0 AND \"fin\".\"transactions\".\"interest\" >= 0 AND \"fin\".\"transactions\".\"fees\" >= 0\n            AND \"fin\".\"transactions\".\"principal\" + \"fin\".\"transactions\".\"interest\" + \"fin\".\"transactions\".\"fees\" = \"fin\".\"transactions\".\"amount\")\n          OR (\"fin\".\"transactions\".\"kind\" <> 'repayment' AND \"fin\".\"transactions\".\"principal\" IS NULL AND \"fin\".\"transactions\".\"interest\" IS NULL AND \"fin\".\"transactions\".\"fees\" IS NULL)"
+        },
+        "transactions_adjustment_ck": {
+          "name": "transactions_adjustment_ck",
+          "value": "(\"fin\".\"transactions\".\"kind\" = 'adjustment' AND \"fin\".\"transactions\".\"direction\" IS NOT NULL AND \"fin\".\"transactions\".\"direction\" IN ('in','out') AND \"fin\".\"transactions\".\"account_id\" IS NOT NULL)\n          OR (\"fin\".\"transactions\".\"kind\" <> 'adjustment' AND \"fin\".\"transactions\".\"direction\" IS NULL)"
+        },
+        "transactions_card_settlement_ck": {
+          "name": "transactions_card_settlement_ck",
+          "value": "\"fin\".\"transactions\".\"kind\" <> 'card_settlement' OR (\"fin\".\"transactions\".\"account_id\" IS NOT NULL AND \"fin\".\"transactions\".\"card_id\" IS NOT NULL)"
+        },
+        "transactions_commitment_kind_ck": {
+          "name": "transactions_commitment_kind_ck",
+          "value": "(\"fin\".\"transactions\".\"commitment_id\" IS NULL AND \"fin\".\"transactions\".\"commitment_type\" IS NULL AND \"fin\".\"transactions\".\"kind\" NOT IN ('borrowing','repayment','lending','collection'))\n          OR (\"fin\".\"transactions\".\"commitment_id\" IS NOT NULL AND \"fin\".\"transactions\".\"commitment_type\" IS NOT NULL AND (\n                (\"fin\".\"transactions\".\"kind\" IN ('borrowing','repayment') AND \"fin\".\"transactions\".\"commitment_type\" IN ('loan','debt'))\n             OR (\"fin\".\"transactions\".\"kind\" IN ('lending','collection') AND \"fin\".\"transactions\".\"commitment_type\" = 'receivable')\n             OR (\"fin\".\"transactions\".\"kind\" IN ('expense','refund') AND \"fin\".\"transactions\".\"commitment_type\" = 'installment')))"
+        },
+        "transactions_cancelled_installments_ck": {
+          "name": "transactions_cancelled_installments_ck",
+          "value": "\"fin\".\"transactions\".\"cancelled_installments\" IS NULL OR (\"fin\".\"transactions\".\"cancelled_installments\" >= 0 AND \"fin\".\"transactions\".\"kind\" = 'expense' AND \"fin\".\"transactions\".\"commitment_id\" IS NOT NULL)"
+        },
+        "transactions_cancels_installments_ck": {
+          "name": "transactions_cancels_installments_ck",
+          "value": "\"fin\".\"transactions\".\"cancels_installments\" = false OR (\"fin\".\"transactions\".\"kind\" = 'refund' AND \"fin\".\"transactions\".\"commitment_id\" IS NOT NULL)"
+        },
+        "transactions_fixed_variable_ck": {
+          "name": "transactions_fixed_variable_ck",
+          "value": "\"fin\".\"transactions\".\"fixed_variable\" IS NULL OR \"fin\".\"transactions\".\"fixed_variable\" IN ('fixed','variable')"
+        },
+        "transactions_liters_ck": {
+          "name": "transactions_liters_ck",
+          "value": "(\"fin\".\"transactions\".\"liters_milli\" IS NULL AND \"fin\".\"transactions\".\"price_per_liter\" IS NULL) OR (\"fin\".\"transactions\".\"liters_milli\" IS NOT NULL AND \"fin\".\"transactions\".\"price_per_liter\" IS NOT NULL AND \"fin\".\"transactions\".\"liters_milli\" > 0 AND \"fin\".\"transactions\".\"price_per_liter\" > 0)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fin.audit_log": {
+      "name": "audit_log",
+      "schema": "fin",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "audit_log_id_seq",
+            "schema": "fin",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "owner_id": {
+          "name": "owner_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "at": {
+          "name": "at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "entity": {
+          "name": "entity",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entity_id": {
+          "name": "entity_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before": {
+          "name": "before",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "after": {
+          "name": "after",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "origin": {
+          "name": "origin",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "months": {
+          "name": "months",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        }
+      },
+      "indexes": {
+        "audit_owner_at_idx": {
+          "name": "audit_owner_at_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "audit_owner_entity_idx": {
+          "name": "audit_owner_entity_idx",
+          "columns": [
+            {
+              "expression": "owner_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entity",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "entity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "audit_log_owner_id_uq": {
+          "name": "audit_log_owner_id_uq",
+          "nullsNotDistinct": false,
+          "columns": [
+            "owner_id",
+            "id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "audit_origin_ck": {
+          "name": "audit_origin_ck",
+          "value": "\"fin\".\"audit_log\".\"origin\" IN ('user','import','reconciliation','script','claude_cli','closing','restore')"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "fin": "fin"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
