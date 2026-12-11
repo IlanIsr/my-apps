@@ -49,3 +49,15 @@ describe("P13-1 — an application build never migrates", () => {
     expect(check).not.toMatch(/\bmigrate\(|INSERT|UPDATE|DELETE|CREATE|ALTER|DROP/);
   });
 });
+
+describe("P13-1 / R3 — after a rollback, V1 can never be built against the legacy production database", () => {
+  it("the legacy journal (the first 12 migrations of this code) is refused by the V1 build: nothing is applied", async () => {
+    const { readMigrationFiles } = await import("drizzle-orm/migrator");
+    const v1 = readMigrationFiles({ migrationsFolder: new URL("../../drizzle", import.meta.url).pathname });
+    expect(v1).toHaveLength(34);
+    const legacy = v1.slice(0, 12).map((m) => ({ hash: m.hash, created_at: String(m.folderMillis) }));
+    const state = migrationState(v1, legacy);
+    expect(state).toMatchObject({ status: "pending", applied: 12 });
+    expect(buildDecision(state)).toMatchObject({ ok: false, migrate: false });
+  });
+});

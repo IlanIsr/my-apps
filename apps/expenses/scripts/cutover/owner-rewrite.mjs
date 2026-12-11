@@ -14,7 +14,7 @@
  * Refuses: an environment's endpoint (the real-data branch, production, preprod, e2e, test), a database where the
  * development identity no longer appears (a second run), any third identity. Dry run unless `--apply`.
  *
- *   node scripts/cutover/owner-rewrite.mjs --endpoint <ep-id> --credential <file>:<VAR> [--apply]
+ *   node scripts/cutover/owner-rewrite.mjs --endpoint <ep-id> --credential <file>:<VAR> [--owner-map <protected json>] [--apply]
  */
 import { Pool } from "@neondatabase/serverless";
 

@@ -44,8 +44,9 @@ export function assertDisposable(url, expected) {
   return ep;
 }
 
+/** The two identities of the owner map; `--owner-map <protected json>` names another map of the same shape (a synthetic rehearsal). */
 export function owners() {
-  const m = JSON.parse(readFileSync(OWNER_MAP, "utf8"));
+  const m = JSON.parse(readFileSync(arg("--owner-map") ?? OWNER_MAP, "utf8"));
   const development = m.destinations["v1-real"].ownerId;
   const production = m.destinations.production.ownerId;
   if (!/^user_[A-Za-z0-9]+$/.test(development) || !/^user_[A-Za-z0-9]+$/.test(production) || development === production) stop("owner map unusable");
