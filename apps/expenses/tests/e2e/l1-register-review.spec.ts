@@ -44,11 +44,8 @@ async function seed() {
   if (!m) m = (await sql`insert into fin.merchants (owner_id, name, name_key, kind) values (${owner()}, 'L1 Quincaillerie', 'l1 quincaillerie', 'other') returning id`)[0];
   let [st] = await sql`select id from fin.stores where owner_id = ${owner()} and merchant_id = ${m!.id}`;
   if (!st) st = (await sql`insert into fin.stores (owner_id, merchant_id, name, name_key, kind, address) values (${owner()}, ${m!.id}, 'Centre', 'centre', 'physical', '1 rue L1') returning id`)[0];
-  let prods = await sql`select id, name from fin.products where owner_id = ${owner()} and name like 'L1 %' order by name`;
-  if (prods.length < 2) {
-    await sql`insert into fin.products (owner_id, name, name_key, unit) values (${owner()}, 'L1 Vis', 'l1 vis', 'unit'), (${owner()}, 'L1 Peinture', 'l1 peinture', 'unit')`;
-    prods = await sql`select id, name from fin.products where owner_id = ${owner()} and name like 'L1 %' order by name`;
-  }
+  const prods = await sql`select id from fin.products where owner_id = ${owner()} and name like 'L1 %'`;
+  if (prods.length < 2) await sql`insert into fin.products (owner_id, name, name_key, unit) values (${owner()}, 'L1 Vis', 'l1 vis', 'unit'), (${owner()}, 'L1 Peinture', 'l1 peinture', 'unit')`;
   let [card] = await sql`select id from fin.cards where owner_id = ${owner()} and name = 'L1 Visa'`;
   if (!card) {
     const [bank] = await sql`insert into fin.accounts (owner_id, name, type) values (${owner()}, 'L1 Banque', 'bank') returning id`;
