@@ -787,6 +787,19 @@ The independent QA of `expenses-v1-phase13-candidate-2` passed every application
 - **D11 — L1 is authorised** (register and monthly review: receipt-linked category editing, uncategorised filter and drill-down, grouping and sorting, loan fees and interest in category details), on an isolated branch, stopping at the acceptance gate.
 - These approvals set the direction; the detailed design of each later batch is reviewed before it starts.
 
+### D-059 V1.1 L1 — register and monthly review (implementation decisions, 2026-12-12; awaiting acceptance)
+
+- **Receipt-linked operations (SY1Utrof):**
+  - Their categories change from the operation's detail through `recategorizeReceiptLines`: only the receipt lines' categories and the operation's split move.
+  - The split moves by exactly the difference between the receipt's split before and after (the domain's own largest-remainder split): a split edited by hand keeps its other categories, and a move it cannot absorb is refused (`conflict`).
+  - The receipt lines are updated in place, never deleted and re-created, so their ids, prices and the price history stay as they are; amount, date, payment, settlements, card-bill and statement links do not change.
+  - « Modifier » on such an operation opens this editor and explains that amount, date and payment change from the receipt (the rule that they come from the receipt is unchanged).
+  - The database triggers bump the revisions and invalidate the closings of the month; both the receipt and the operation are audited (`recategorize`).
+- **Uncategorised (zG0aiFZ7):** the category filter accepts the token `none` (`UNCATEGORIZED`), alone or with categories, in the URL, the filter panel, the chip and the saved views; a line matches when one of its allocation lines has no category, and its contribution is that line's share — as in the statistics' « none » group.
+- **Category drill-down (FUgEGtBb):** a category's (or « none »'s) drill-down lists explicitly the kinds its figure sums — purchases, instalment purchases, refunds, loan and debt payments (interest and fees only) — so refunds (incoming) and payments (non-budgetary) are no longer hidden. Like-for-like: the register's contribution to the net personal expenses equals the category figure, in the purchase-date and the debit-date perspective; consumption paid by another person and reimbursements are not part of a category figure.
+- **Grouping (6U0gbsud):** the server's grouping was correct for every grouping × sort (unit tests, real-data copy). The register client now discards a response that arrives after a newer query, and groups the loaded lines by key in the server's group order, under the grouping they were loaded with: lines loaded for one grouping are never shown under another, and a group never repeats.
+- **No schema migration.** Financial figures, breakdowns and KPIs are unchanged (old and new code compared on an isolated copy of the real data); only the register's drill-down lists change.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |

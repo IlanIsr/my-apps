@@ -518,7 +518,25 @@ ChatGPT Work's QA of `expenses-v1-phase13-candidate-2` passed every application 
 
 - **Phase 13 formally accepted** by the user (D1). Cleanup deferred (D2); infrastructure option I-0 applied (D3); the V1.1 direction approved (D5–D10).
 - **Documentation:** the root `CLAUDE.md` and `apps/expenses/CLAUDE.md` now describe V1 in production with real data, the rules for production changes and deployments, protected resources, November open, the accepted backup risk and the public-repository rule.
-- **V1.1 L1** (register and monthly review) on branch `expenses-v1.1-l1` from `main` (`34350d3`): see its own entry once delivered.
+- **V1.1 L1** (register and monthly review) on branch `expenses-v1.1-l1` from `main` (`34350d3`): see its own entry.
+
+## V1.1 L1 — register and monthly review (2026-12-12 → 2026-12-13, D-059; at its acceptance gate)
+
+- **SY1Utrof** (cause: the operation service refuses any change to a receipt-linked operation, and the interface showed the generic message): a narrow service changes only the receipt lines' categories and moves the operation's split by the difference; edited from the operation's detail; nothing else moves.
+- **zG0aiFZ7**: « none » in the register's category filter (URL, panel, chip, saved views); the statistics drill-down uses it.
+- **6U0gbsud**: the server's grouping was correct; the register client now discards out-of-order responses and groups the loaded lines by key, under the grouping they were loaded with.
+- **FUgEGtBb**: a category's drill-down lists every kind its figure sums (purchases, instalment purchases, refunds, loan and debt payments).
+- **No schema migration.** Invented data only in the tests and the repository.
+- **Tests:**
+  - unit and in-memory integration: 108 files, 994 tests, all passed (45 unit + 8 integration for L1);
+  - Playwright: the 3 L1 journeys passed; the complete suite ran (109 passed, 1 failed, 96 skipped by device, 2 not run). The failure was the new L1 journey's seed polluting the settings journey (an account not prefixed « E2E »); fixed, then L1 + settings re-run together: 11 passed, 0 failed;
+  - lint and types of the whole monorepo; GitHub CI green on the branch.
+- **Financial regression on an isolated copy of the real data** (the verified encrypted backup restored on a RAM-disk PostgreSQL, loaded into an in-process PGlite; old code = `main`, new code = L1; every month, both perspectives; protected folder `v1.1/l1-regression/`):
+  - expenses figures, category and sub-category breakdowns and dashboard KPIs identical;
+  - category drill-downs whose register contribution differed from the figure: before L1, a few dozen of several hundred; after L1, none;
+  - no repeated category group for any sort;
+  - receipt recategorisation on real receipt-linked operations: amount, payment, settlements, lines, statement links and price history unchanged; the split still equals the amount.
+- **Preview:** a Vercel Preview of the branch (synthetic `preprod` data; the build checks the journal and migrates nothing). Production, `main` and the production data are unchanged.
 
 ## Open items for the user
 

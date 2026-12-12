@@ -9,7 +9,7 @@ The continuation point: where the project stands, what is forbidden, what is ope
 - **Accepted residual risk:** the encrypted backups are on this Mac only; off-machine copies are deferred by the user (D-057).
 - The legacy database `main` stays frozen and protected; the recovery chain, the superseded encrypted artifacts and the `CUTOVER.md` tooling are kept; cleanup (§8) is a separate, deferred decision.
 - First real monthly review (November 2026) in progress; **November stays open** until the V1.1 accounting corrections (restricted funding, accounting period, reallocation) are delivered.
-- **V1.1 approved as incremental releases** (D-058; roadmap in the protected folder `v1.1/`). **L1 (register and monthly review) in progress on branch `expenses-v1.1-l1`** (from `main`); it stops at its acceptance gate. Later batches start only on explicit approval. `expenses-v1` is historical; new work branches from `main`.
+- **V1.1 approved as incremental releases** (D-058; roadmap in the protected folder `v1.1/`). **L1 (register and monthly review) ready for review on branch `expenses-v1.1-l1`** (from `main`; D-059): not merged, not deployed to production; its Trello tickets stay open until acceptance. Later batches start only on explicit approval. `expenses-v1` is historical; new work branches from `main`.
 
 ## Hard limits
 
@@ -36,7 +36,7 @@ The continuation point: where the project stands, what is forbidden, what is ope
 
 ## Open items
 
-- **User:** the L1 acceptance; the I-1 provisioning approval before L2; the cleanup decision (§8, deferred).
+- **User:** the L1 acceptance (Preview and checklist); the I-1 provisioning approval before L2; the cleanup decision (§8, deferred).
 - **Deferred by the user:** off-machine copies of both encrypted backups (accepted risk); the recurring automated backup (V1.1 backlog).
 - **Evidence for November:** loan payment splits and balances (bank); the card statement detail for the missing instalment line; the cash opening balance.
 - **Backlog:** Trello board « My Apps » — Expenses V1 tickets (dispositions in the V1.1 roadmap).

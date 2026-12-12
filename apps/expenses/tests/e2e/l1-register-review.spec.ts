@@ -38,7 +38,7 @@ async function combo(scope: Page | Locator, page: Page, label: string, text: str
   await expect(box).not.toHaveAttribute("aria-expanded", "true");
 }
 
-/** A synthetic hardware store with two products and a card. */
+/** A synthetic hardware store with two products and a card (accounts and cards prefixed « E2E », as the other journeys expect). */
 async function seed() {
   let [m] = await sql`select id from fin.merchants where owner_id = ${owner()} and name = 'L1 Quincaillerie'`;
   if (!m) m = (await sql`insert into fin.merchants (owner_id, name, name_key, kind) values (${owner()}, 'L1 Quincaillerie', 'l1 quincaillerie', 'other') returning id`)[0];
@@ -46,10 +46,10 @@ async function seed() {
   if (!st) st = (await sql`insert into fin.stores (owner_id, merchant_id, name, name_key, kind, address) values (${owner()}, ${m!.id}, 'Centre', 'centre', 'physical', '1 rue L1') returning id`)[0];
   const prods = await sql`select id from fin.products where owner_id = ${owner()} and name like 'L1 %'`;
   if (prods.length < 2) await sql`insert into fin.products (owner_id, name, name_key, unit) values (${owner()}, 'L1 Vis', 'l1 vis', 'unit'), (${owner()}, 'L1 Peinture', 'l1 peinture', 'unit')`;
-  let [card] = await sql`select id from fin.cards where owner_id = ${owner()} and name = 'L1 Visa'`;
+  let [card] = await sql`select id from fin.cards where owner_id = ${owner()} and name = 'E2E L1 Visa'`;
   if (!card) {
-    const [bank] = await sql`insert into fin.accounts (owner_id, name, type) values (${owner()}, 'L1 Banque', 'bank') returning id`;
-    card = (await sql`insert into fin.cards (owner_id, account_id, name, last4) values (${owner()}, ${bank!.id}, 'L1 Visa', '7777') returning id`)[0];
+    const [bank] = await sql`insert into fin.accounts (owner_id, name, type) values (${owner()}, 'E2E L1 Banque', 'bank') returning id`;
+    card = (await sql`insert into fin.cards (owner_id, account_id, name, last4) values (${owner()}, ${bank!.id}, 'E2E L1 Visa', '7777') returning id`)[0];
     await sql`insert into fin.card_config_versions (owner_id, card_id, effective_month, debit_type, debit_day) values (${owner()}, ${card!.id}, '2020-01', 'deferred', 10)`;
   }
   return { store: st!.id as string };
@@ -69,7 +69,7 @@ test.describe("desktop", () => {
     const s = await seed();
     await page.goto("/commerce/receipts/new");
     await combo(page, page, "Magasin", "Centre", "L1 Quincaillerie · Centre");
-    await pick(page, page, "Moyen de paiement", "L1 Visa ••7777");
+    await pick(page, page, "Moyen de paiement", "E2E L1 Visa ••7777");
     const row = (i: number) => page.getByTestId("receipt-line").nth(i);
     await combo(row(0), page, "Produit", "L1 Vis", "L1 Vis");
     await row(0).locator(".cm-line__f", { hasText: "Quantité" }).getByRole("textbox").fill("1");
@@ -116,7 +116,7 @@ test.describe("desktop", () => {
 
   test("zG0aiFZ7 — « Sans catégorie » from the statistics opens the register filtered on it, with a removable chip", async ({ page }) => {
     const [wallet] = await sql`select id from fin.accounts where owner_id = ${owner()} and type = 'cash' and archived_at is null`;
-    const w = wallet ?? (await sql`insert into fin.accounts (owner_id, name, type) values (${owner()}, 'L1 Portefeuille', 'cash') returning id`)[0];
+    const w = wallet ?? (await sql`insert into fin.accounts (owner_id, name, type) values (${owner()}, 'E2E L1 Portefeuille', 'cash') returning id`)[0];
     // an operation without category (as an unclassified import leaves it)
     await sql`insert into fin.transactions (owner_id, kind, date, amount, method, account_id, note) values (${owner()}, 'expense', ${today}, 4321, 'cash', ${w!.id}, 'L1 sans catégorie')`;
     const [t] = await sql`select id from fin.transactions where owner_id = ${owner()} and note = 'L1 sans catégorie' order by created_at desc limit 1`;
