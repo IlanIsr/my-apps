@@ -498,9 +498,25 @@ ChatGPT Work's QA of `expenses-v1-phase13-candidate-2` passed every application 
 - The candidate is unchanged since its creation (0 audit entries, 0 changed tables) and still frozen. Its reference digests are in the protected folder.
 - Not repeated, by instruction: the complete application regression and the two full rehearsals.
 
+## Phase 13 — production cutover, observation and recoverability (2026-12-11 → 2026-12-12, D-057; formal acceptance pending)
+
+- **Cutover executed** per `CUTOVER.md` steps 1–17 on the user's authorisations: legacy maintenance and freeze, manifest check, final recovery point verified by its WAL bracket, candidate unchanged and verified, merge of the accepted SHA after `merge-preflight`, every application's deployment checked (7/7), smoke tests with the candidate frozen.
+- The two smoke-test failures (statistics period change, operation detail) were read-only Server Actions refused by the read-only maintenance gate (503); accepted as a maintenance-only limitation (Trello eaBkPmTq); passed after reopening.
+- **Writes reopened** at T-open after the pre-open digests; maintenance removed; recorded state: no unexpected write, no error.
+- **Observation (>24 h):** no error or 5xx in the available logs of the seven applications; the legacy database frozen and equal to its manifest; the legacy encrypted backup usable (3/3); the spending notification set.
+- **Completeness export (2026-12-12):** two exports identical and complete; every audit entry since T-open is the user's own (operations created and updated, balances declared, preferences, one export); 6 tables changed, the other 63 equal to their pre-open digests.
+- **Recoverability (2026-12-12):**
+  - the Neon history window raised from 6 hours to 7 days (Launch; production is a child branch, so its history is not billed as instant-restore storage);
+  - a complete V1 backup: pg_dump (custom format) of one exported REPEATABLE READ snapshot, streamed into AES-256-GCM, never written unencrypted;
+  - restored with 0 errors on a throw-away local PostgreSQL 17 on a RAM disk (socket only, removed afterwards): every table equal by row count and content digest, every schema section equal, the financial invariants and aggregate digests equal;
+  - comparison method: JSON row text (the record text output quotes bytes such as 0xA0 differently on macOS and Linux); column order compared logically (dropped-column gaps); CHECK expressions compared without parentheses.
+  - Tooling, manifest and procedure in the protected folder.
+- **Accepted residual risk:** the encrypted backups stay on this Mac only; off-machine copies are deferred by the user.
+- **Documentation:** this entry, `NOW.md` and D-057, committed to `main` with the user's authorisation; the redeployment and production-data checks that follow it are recorded with the acceptance evidence (protected folder `phase13/finalization-2026-12-12/`).
+
 ## Open items for the user
 
-- Phase 12: accepted on 2026-12-10 (D-052). Phase 13: prepared, rehearsed and corrected (D-055). Before the cutover, the user: sets the Neon spending notification, checks the site after the legacy patch, chooses the window and authorises the cutover. Physical device checks are in the backlog, except the smoke tests.
+- Phase 12: accepted on 2026-12-10 (D-052). Phase 13: cutover done on 2026-12-11; recoverability proven on 2026-12-12; **formal acceptance pending the user's decision** (D-057). Cleanup (`CUTOVER.md` §8) is a separate, deferred decision. Deferred by the user: off-machine backup copies (accepted risk) and the recurring automated backup (V1.1 backlog). Physical device checks are in the backlog.
 - To send (the owner does it): the GitHub Support request for the purge of the unreachable commits (prepared in the protected folder). The Vercel records and the local Git objects of those commits are removed (D-042).
 - Later, with the checkpoint: the branch kept from the rollback rehearsal (parent of the checkpoint, cannot be deleted before it — D-042).
 - No financial data change on `v1-real` during the acceptance without the user's approval; the financed purchase's representation is provisional (projections only).

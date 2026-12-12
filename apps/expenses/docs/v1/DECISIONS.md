@@ -762,6 +762,16 @@ The independent QA of `expenses-v1-phase13-candidate-2` passed every application
   - a disposable synthetic simulation of §5.2: create, update and delete; an in-flight transaction made `status` exit 1; two exports identical; a late write detected.
   - The complete application regression and the two full rehearsals were not repeated (the findings concern cutover tooling and procedure).
 
+### D-057 Production state after the cutover, recoverability and accepted residual risk (user, 2026-12-12)
+
+- **Production:** V1 serves since 2026-12-11 (`CUTOVER.md` steps 1–17 executed on the user's authorisations). Writes open since T-open; the user's real operations since then are legitimate (completeness export: two identical, complete exports).
+- **D-A, history window:** the Neon project's history window is 7 days (was 6 hours). Kept.
+- **D-B, V1 backup:** a complete encrypted backup of the V1 production database (pg_dump custom format of one exported snapshot, AES-256-GCM, never written unencrypted) is kept in the protected folder with its checksum, manifest and verification. Recoverability is demonstrated: an isolated restore (local PostgreSQL 17 on a RAM disk, removed afterwards) equals production table by table, section by section and invariant by invariant. Never restore into production over live data, nor into the frozen legacy database.
+- **Accepted risk (A13):** the encrypted backups (legacy and V1) stay on this Mac only; off-machine copies are deferred. Recorded as an accepted risk, not as a passed criterion.
+- **Kept:** the four superseded encrypted artifacts of the verification runs; PostgreSQL 17 tools (Homebrew), with no persistent service; the recovery chain, the frozen legacy database and the temporary tooling.
+- **Deferred:** cleanup (`CUTOVER.md` §8, D2); the recurring automated backup (daily encrypted backups, tiered retention, restore proof, failure notification, off-machine copy) — tracked in the V1.1 backlog.
+- **Not decided here:** the formal acceptance of Phase 13. It remains the user's explicit decision on the delivered evidence.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |
