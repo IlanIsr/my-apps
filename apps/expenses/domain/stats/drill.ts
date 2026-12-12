@@ -11,6 +11,7 @@ export interface RegisterDrill {
   from: IsoDate;
   to: IsoDate;
   perspective: Perspective;
+  /** A category id, or `none` (operations without a category). */
   category?: string;
   merchant?: string;
   store?: string;
@@ -43,6 +44,13 @@ export function registerKinds(kinds: readonly string[]): string[] {
   return [...new Set(kinds.flatMap((k) => REGISTER_KINDS[k] ?? []))];
 }
 
+/**
+ * L1 (FUgEGtBb) — the register kinds whose lines can carry a category's personal expense, the breakdown's own facts:
+ * purchases and instalment purchases, refunds (negative), and loan and debt payments (their interest and fees only).
+ * Explicit, so that refunds (incoming) and payments (non-budgetary) are listed instead of hidden by default.
+ */
+export const CATEGORY_EXPENSE_KINDS: readonly string[] = registerKinds(["expense", "refund", "repayment"]);
+
 /** `/transactions?…` with the drill's filters. */
 export function registerHref(d: RegisterDrill): string {
   const q = new URLSearchParams();
@@ -73,7 +81,8 @@ export function drillOfGroup(key: string, base: RegisterDrill): RegisterDrill | 
   const value = rest.join(":");
   switch (prefix) {
     case "cat":
-      return value === "none" ? { ...base, kinds: registerKinds(["expense", "refund"]) } : { ...base, category: value };
+      // a category or « none » (zG0aiFZ7): the register filters on it and lists every kind its figure sums
+      return { ...base, category: value, kinds: [...CATEGORY_EXPENSE_KINDS] };
     case "reimbursement":
       return { ...base, kinds: registerKinds(["reimbursement"]) };
     case "merchant":

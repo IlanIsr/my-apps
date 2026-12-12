@@ -21,12 +21,12 @@ import { formatDay, merchantStoreLabel } from "@/domain/format";
 import { FAVORITE_FIELDS, type FavoriteField, draftFromTransaction, emptyDraft, entryDirection, entryKindOf, favoriteFromDraft } from "@/domain/entry";
 
 import type { CommonTexts } from "../../settings/_components/common";
-import { Button, Checkbox, Field, TextInput } from "../../_ui/controls";
+import { Button, Checkbox, Field, Select, TextInput } from "../../_ui/controls";
 import { Alert, Badge, ConfirmDialog } from "../../_ui/feedback";
 import { useIsMobile } from "../../_ui/media";
 import { Amount, Sensitive, usePrivacy } from "../../_ui/privacy";
 import { useToast } from "../../_ui/Toast";
-import { createFavoriteAction, deleteTransactionAction, transactionDetailAction } from "../actions";
+import { createFavoriteAction, deleteTransactionAction, recategorizeReceiptAction, transactionDetailAction } from "../actions";
 import { type QuickAddTexts, openQuickAdd, ENTRY_CHANGED_EVENT } from "./QuickAdd";
 import type { RegisterOptionsData } from "./RegisterView";
 
@@ -37,6 +37,8 @@ export interface DetailTexts {
   receipt: string;
   openReceipt: string;
   attachReceipt: string;
+  /** L1 (SY1Utrof): the categories of a receipt-linked operation change here, line by line. */
+  receiptCategories: { edit: string; title: string; all: string; save: string; cancel: string; saved: string; fromReceipt: string };
   reconcile: string;
   /** « {file} · ligne {row} » (a template: texts cross the server → client boundary, T-016). */
   statementLine: string;
@@ -127,6 +129,9 @@ export function DetailPanel({
   const [fav, setFav] = useState<{ name: string; keep: FavoriteField[] } | null>(null);
   // true while the operation is (re)loading: its actions wait for the current revision
   const [refreshing, start] = useTransition();
+  /** L1 (SY1Utrof): the receipt lines' categories being changed (line id → category id), null when not editing. */
+  const [recat, setRecat] = useState<{ id: string; choice: Record<string, string>; fromEdit: boolean } | null>(null);
+  const [savingRecat, startRecat] = useTransition();
 
   // load the operation, and load it again whenever it is saved (an edit bumps its revision)
   useEffect(() => {
@@ -144,6 +149,30 @@ export function DetailPanel({
 
   const s = data?.stored;
   const kind = s ? entryKindOf(s) : null;
+  const receipt = data?.receipt ?? null;
+  const editingRecat = recat && data && recat.id === data.id ? recat : null;
+  const expenseCats = options.categories.filter((x) => x.kind === "expense").map((x) => ({ key: x.id, label: x.label }));
+  const openRecat = (fromEdit: boolean) =>
+    data && receipt && setRecat({ id: data.id, fromEdit, choice: Object.fromEntries(receipt.lines.map((l) => [l.id, l.categoryId ?? ""])) });
+  const saveRecat = () =>
+    data &&
+    receipt &&
+    editingRecat &&
+    receipt.revision !== null &&
+    startRecat(async () => {
+      const lines = receipt.lines.flatMap((l) => {
+        const c = editingRecat.choice[l.id];
+        return c && c !== l.categoryId ? [{ itemId: l.id, categoryId: c }] : [];
+      });
+      if (!lines.length) return setRecat(null);
+      const r = await recategorizeReceiptAction(receipt.id, receipt.revision!, lines);
+      if (!r.ok) return setError(c.errors[r.error]);
+      setError(null);
+      setRecat(null);
+      toast(t.receiptCategories.saved);
+      window.dispatchEvent(new Event(ENTRY_CHANGED_EVENT));
+      onChanged();
+    });
   const day = (d: string | null) => (d ? formatDay(d, locale, { today: options.today, year: true }) : t.unknownDate);
   const cat = (cid: string | null) => (cid ? (options.categories.find((x) => x.id === cid)?.label ?? "—") : t.uncategorised);
   const merchant = s?.merchantId ? (options.merchants.find((m) => m.id === s.merchantId)?.name ?? null) : null;
@@ -234,6 +263,55 @@ export function DetailPanel({
               </div>
             ))}
           </div>
+        </section>
+      ) : null}
+
+      {receipt?.final && receipt.lines.length ? (
+        <section className="tx-panel-section" data-testid="receipt-categories">
+          {editingRecat ? (
+            <div className="ex-stack" style={{ gap: 8 }}>
+              <div className="title-sm">{t.receiptCategories.title}</div>
+              {editingRecat.fromEdit ? (
+                <Alert severity="info" quiet>
+                  {t.receiptCategories.fromReceipt} <Link href={`/commerce/receipts/${receipt.id}`}>{t.openReceipt}</Link>
+                </Alert>
+              ) : null}
+              {receipt.lines.length > 1 ? (
+                <Field label={t.receiptCategories.all}>
+                  <Select
+                    aria-label={t.receiptCategories.all}
+                    value=""
+                    placeholder="—"
+                    options={expenseCats}
+                    onChange={(v) => v && setRecat({ ...editingRecat, choice: Object.fromEntries(receipt.lines.map((l) => [l.id, v])) })}
+                  />
+                </Field>
+              ) : null}
+              {receipt.lines.map((l) => (
+                <div key={l.id} className="ex-row" style={{ gap: 8, alignItems: "center", justifyContent: "space-between" }} data-testid="receipt-category-line">
+                  <span className="ex-stack" style={{ gap: 0, minWidth: 0 }}>
+                    <bdi dir="auto">{l.label}</bdi>
+                    {l.paid !== null ? <Amount value={l.paid} t={c.figures} className="ex-subtle" /> : null}
+                  </span>
+                  <span style={{ minWidth: 180 }}>
+                    <Select aria-label={`${t.sections.categories} · ${l.label}`} size="sm" value={editingRecat.choice[l.id] ?? ""} placeholder={t.uncategorised} options={expenseCats} onChange={(v) => setRecat({ ...editingRecat, choice: { ...editingRecat.choice, [l.id]: v } })} />
+                  </span>
+                </div>
+              ))}
+              <div className="ex-row" style={{ gap: 8 }}>
+                <Button variant="primary" size="sm" disabled={savingRecat || refreshing} onClick={saveRecat}>
+                  {t.receiptCategories.save}
+                </Button>
+                <Button variant="ghost" size="sm" disabled={savingRecat} onClick={() => setRecat(null)}>
+                  {t.receiptCategories.cancel}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button variant="secondary" size="sm" disabled={refreshing} onClick={() => openRecat(false)}>
+              {t.receiptCategories.edit}
+            </Button>
+          )}
         </section>
       ) : null}
 
@@ -367,6 +445,8 @@ export function DetailPanel({
         size="sm"
         icon={<Pencil className={ic} />}
         onClick={() => {
+          // L1 (SY1Utrof): a receipt's operation changes its categories here; its amount, date and payment from the receipt
+          if (receipt?.final) return openRecat(true);
           const d = draftFromTransaction(s, "edit", options.today);
           if (d) openQuickAdd({ draft: d, edit: { id: data.id, revision: data.revision } });
           onClose();

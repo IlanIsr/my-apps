@@ -16,7 +16,7 @@ import { z } from "zod";
 import { accounts, cards, categories, merchants, paymentMethods, statementLines, stores, transactionAllocations, transactionLinks, transactionSettlements, transactions } from "@/db/fin";
 import { isIsoDate } from "@/domain/dates";
 import { ENTRY_KINDS, entryKindOf } from "@/domain/entry";
-import { type GroupBy, type LineKind, type RegisterLine, type RegisterPage, type SortKey, buildRegister, isOperationReconciled, lineDirection } from "@/domain/register";
+import { type GroupBy, type LineKind, type RegisterLine, type RegisterPage, type SortKey, UNCATEGORIZED, buildRegister, isOperationReconciled, lineDirection } from "@/domain/register";
 import { type Fact, factsOf } from "@/domain/stats/facts";
 
 import type { Ctx, Executor } from "./core";
@@ -41,7 +41,8 @@ export const registerQuery = z
         to: date.nullable().default(null),
         min: z.int().min(0).nullable().default(null),
         max: z.int().min(0).nullable().default(null),
-        categoryIds: ids,
+        // a category id, or « none » (operations without a category, L1 zG0aiFZ7)
+        categoryIds: z.array(z.union([z.uuid(), z.literal(UNCATEGORIZED)])).max(200).default([]),
         merchantIds: ids,
         store: z.union([z.uuid(), z.literal("none")]).nullable().default(null),
         payments: z.array(z.string().regex(/^(cash|cibus|bank|card:[0-9a-f-]{36}|pm:[0-9a-f-]{36})$/)).max(50).default([]),
@@ -150,7 +151,7 @@ export async function queryRegister(
     try {
       const op = toOperation({ transaction: t, allocations: allocsOf.get(t.id) ?? [], settlements: settsOf.get(t.id) ?? [], links: linksOf(t.id) } as Parameters<typeof toOperation>[0]);
       const attrs = { merchantId: t.merchantId, storeId: t.storeId, payment: null, accountId: t.accountId, cardId: t.cardId, fixedVariable: t.fixedVariable, recurring: t.recurring };
-      return factsOf(op, attrs).filter((x) => x.measure === "expense" && x.personal && (filterCats.size === 0 || (x.categoryId !== null && filterCats.has(x.categoryId))));
+      return factsOf(op, attrs).filter((x) => x.measure === "expense" && x.personal && (filterCats.size === 0 || filterCats.has(x.categoryId ?? UNCATEGORIZED)));
     } catch {
       return null;
     }

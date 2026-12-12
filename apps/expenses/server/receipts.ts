@@ -18,11 +18,11 @@ import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { envelopeClosings, merchants, productBarcodes, products, receiptItems, receipts, recurringOccurrences, recurringRules, stores, transactionAllocations, transactionLinks, transactions } from "@/db/fin";
+import { categories, envelopeClosings, merchants, productBarcodes, products, receiptItems, receipts, recurringOccurrences, recurringRules, stores, transactionAllocations, transactionLinks, transactions } from "@/db/fin";
 import { type IsoDate, addDays, monthOf } from "@/domain/dates";
 import { type EntryDraft, buildEntry, emptyDraft } from "@/domain/entry";
 import { cashRound, mulDiv, toShekelsString } from "@/domain/money";
-import { type FinalizeError, type ReceiptDraft, type ReceiptKind, type ReceiptLine, finalizeErrors, lineTotal, receiptTotals, receiptTransaction } from "@/domain/receipts";
+import { type FinalizeError, type ReceiptDraft, type ReceiptKind, type ReceiptLine, finalizeErrors, lineTotal, receiptAllocations, receiptTotals, receiptTransaction } from "@/domain/receipts";
 
 import { type Ctx, type Executor, type FinDb, type FinTx, ServiceError, audit, inTransaction } from "./core";
 import { EntryRejected, asInput, entryContext } from "./entry";
@@ -455,6 +455,92 @@ export const paymentChange = z
  * P-5: how a final personal receipt was paid, corrected alone — its lines, products and price observations untouched;
  * its purchase follows (same operation, same envelope; a card part leaves a card bill it no longer matches).
  */
+// ── categories of a final receipt's lines (L1, SY1Utrof) ─────────────────────
+
+export const receiptCategoriesInput = z
+  .object({ lines: z.array(z.object({ itemId: z.uuid(), categoryId: z.uuid() }).strict()).min(1).max(500) })
+  .strict();
+
+/**
+ * Changes only the categories of a final receipt's lines, and moves the same amounts between the categories of its
+ * transaction (L1, SY1Utrof): the narrow path for « this purchase belongs to another category ».
+ *
+ * Nothing else changes: the receipt lines stay the same rows (no delete and re-create: ids, prices, quantities,
+ * discounts, products and the price history are untouched), and the transaction keeps its amount, date, payment
+ * method, settlements, card-bill and statement links. Its allocations move by exactly the difference between the
+ * receipt's category split before and after (the domain's own split, largest remainder): a split that was edited
+ * by hand keeps its other categories. The database triggers bump the transaction's revision and invalidate the
+ * closings of its month; the receipt's revision is bumped too. Audited on both.
+ */
+export async function recategorizeReceiptLines(db: FinDb, ctx: Ctx, id: string, expectedRevision: number, raw: z.input<typeof receiptCategoriesInput>) {
+  const input = receiptCategoriesInput.safeParse(raw);
+  if (!input.success) throw new ServiceError("invalid", input.error.issues[0]?.path.join(".") || "categories");
+  return inTransaction(db, async (tx) => {
+    const r = await lockReceipt(tx, ctx, id, expectedRevision);
+    if (r.status !== "final") throw new ServiceError("forbidden-state", "receipt-draft");
+    const before = await itemsOf(tx, ctx, id);
+    const byId = new Map(before.map((i) => [i.id, i]));
+    const wanted = new Map<string, string>();
+    for (const l of input.data.lines) {
+      const item = byId.get(l.itemId);
+      if (!item) throw new ServiceError("invalid-reference", "item");
+      if (item.kind !== "item") throw new ServiceError("invalid", "item-kind");
+      wanted.set(l.itemId, l.categoryId);
+    }
+    const catIds = [...new Set(wanted.values())];
+    const cats = await tx.select().from(categories).where(and(eq(categories.ownerId, ctx.ownerId), inArray(categories.id, catIds)));
+    if (cats.length !== catIds.length) throw new ServiceError("invalid-reference", "category");
+    if (cats.some((c) => c.kind !== "expense" || c.archivedAt || c.mergedIntoId)) throw new ServiceError("invalid", "category");
+    const changed = [...wanted].filter(([itemId, categoryId]) => byId.get(itemId)!.categoryId !== categoryId);
+    if (changed.length === 0) return { revision: r.revision, transactionId: (await linkedTransaction(tx, ctx, id))?.id ?? null, changed: 0 };
+
+    for (const [itemId, categoryId] of changed) {
+      await tx.update(receiptItems).set({ categoryId }).where(and(eq(receiptItems.ownerId, ctx.ownerId), eq(receiptItems.id, itemId)));
+    }
+    // the receipt's revision moves with its lines (trigger on update)
+    const [row] = await tx.update(receipts).set({ updatedAt: new Date() }).where(and(eq(receipts.ownerId, ctx.ownerId), eq(receipts.id, id))).returning();
+    const after = await itemsOf(tx, ctx, id);
+
+    const t = r.kind === "external" ? null : await linkedTransaction(tx, ctx, id);
+    if (t) {
+      const view = await getTransaction(tx, ctx, t.id);
+      const split = (items: typeof before) => receiptAllocations(draftOf(r, items), new Map(), t.amount);
+      const delta = new Map<string | null, number>();
+      for (const a of split(before)) delta.set(a.categoryId, (delta.get(a.categoryId) ?? 0) - a.amount);
+      for (const a of split(after)) delta.set(a.categoryId, (delta.get(a.categoryId) ?? 0) + a.amount);
+      const next = view.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount, label: a.label }));
+      for (const [categoryId, d] of delta) {
+        if (d === 0) continue;
+        const hit = next.find((a) => a.categoryId === categoryId && !a.label) ?? next.find((a) => a.categoryId === categoryId);
+        if (hit) hit.amount += d;
+        else next.push({ categoryId, amount: d, label: null });
+      }
+      const kept = next.filter((a) => a.amount !== 0);
+      // the split stays a split of the same amount, every part positive (a hand-edited split that cannot absorb the move is refused)
+      if (kept.some((a) => a.amount < 0) || kept.reduce((sum, a) => sum + a.amount, 0) !== t.amount) throw new ServiceError("conflict", "allocations");
+      await tx.delete(transactionAllocations).where(and(eq(transactionAllocations.ownerId, ctx.ownerId), eq(transactionAllocations.transactionId, t.id)));
+      await tx.insert(transactionAllocations).values(kept.map((a, position) => ({ ownerId: ctx.ownerId, transactionId: t.id, categoryId: a.categoryId, amount: a.amount, position, label: a.label })));
+      await audit(tx, ctx, {
+        entity: "transaction",
+        entityId: t.id,
+        action: "recategorize",
+        before: { allocations: view.allocations.map((a) => ({ categoryId: a.categoryId, amount: a.amount, label: a.label })) },
+        after: { allocations: kept, receiptId: id },
+        months: [monthOf(t.date)],
+      });
+    }
+    await audit(tx, ctx, {
+      entity: "receipt",
+      entityId: id,
+      action: "recategorize",
+      before: { lines: changed.map(([itemId]) => ({ itemId, categoryId: byId.get(itemId)!.categoryId })) },
+      after: { lines: changed.map(([itemId, categoryId]) => ({ itemId, categoryId })) },
+      months: r.date ? [monthOf(r.date)] : [],
+    });
+    return { revision: row!.revision, transactionId: t?.id ?? null, changed: changed.length };
+  });
+}
+
 export async function changeReceiptPayment(db: FinDb, ctx: Ctx, id: string, expectedRevision: number, raw: z.input<typeof paymentChange>, today: IsoDate): Promise<SavedReceipt> {
   const input = paymentChange.parse(raw);
   return inTransaction(db, async (tx) => {

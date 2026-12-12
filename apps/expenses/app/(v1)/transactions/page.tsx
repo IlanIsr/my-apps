@@ -3,7 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { OriginBanner } from "../_ui/OriginBanner";
 import { accounts, cards, categories, merchants, paymentMethods, stores, transactions } from "@/db/fin";
 import { isIsoDate } from "@/domain/dates";
-import { EMPTY_FILTERS, type RegisterFilters } from "@/domain/register";
+import { EMPTY_FILTERS, type RegisterFilters, UNCATEGORIZED } from "@/domain/register";
 import { ENTRY_KINDS } from "@/domain/entry";
 import { resolveRange } from "@/domain/views";
 import { v1Dictionary } from "@/i18n/v1";
@@ -33,7 +33,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   const kinds = (sp.kinds ?? "").split(",").filter((k): k is RegisterFilters["kinds"][number] => (LINE_KINDS as readonly string[]).includes(k));
   const filters: RegisterFilters = {
     ...EMPTY_FILTERS,
-    categoryIds: sp.category && UUID.test(sp.category) ? [sp.category] : [],
+    // a category id, or « none » (operations without a category — L1 zG0aiFZ7)
+    categoryIds: sp.category && (UUID.test(sp.category) || sp.category === UNCATEGORIZED) ? [sp.category] : [],
     merchantIds: sp.merchant && UUID.test(sp.merchant) ? [sp.merchant] : [],
     store: sp.store && UUID.test(sp.store) ? sp.store : null,
     payments: sp.payment && /^(cash|cibus|bank|card:[0-9a-f-]{36}|pm:[0-9a-f-]{36})$/.test(sp.payment) ? [sp.payment] : [],

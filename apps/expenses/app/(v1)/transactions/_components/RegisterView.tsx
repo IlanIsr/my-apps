@@ -18,7 +18,7 @@ import { Input } from "@repo/ui/input";
 
 import { addDays } from "@/domain/dates";
 import { formatDay, formatMonth, plural } from "@/domain/format";
-import { EMPTY_FILTERS, type GroupBy, type LineKind, type RegisterFilters, type RegisterLine, type SortKey, activeFilterCount, lineDebitDate } from "@/domain/register";
+import { EMPTY_FILTERS, type GroupBy, type LineKind, type RegisterFilters, type RegisterLine, type SortKey, UNCATEGORIZED, activeFilterCount, groupKeyOf, groupLoadedLines, lineDebitDate } from "@/domain/register";
 import { type ViewRange, resolveRange } from "@/domain/views";
 import { parseShekels } from "@/domain/money";
 
@@ -182,17 +182,31 @@ export function RegisterView({
   const searchRef = useRef<HTMLInputElement>(null);
   const loadedFor = useRef(initialState);
   const [qText, setQText] = useState(initialState.filters.q);
+  /**
+   * L1 (6U0gbsud): the grouping the shown lines were loaded with, and the number of the latest query. A response that
+   * arrives after a newer query (the grouping, sort or filters changed meanwhile) is discarded, and the lines are
+   * always grouped as they were loaded — never stale lines under a new grouping.
+   */
+  const [shownGroup, setShownGroup] = useState<GroupBy>(initialState.group);
+  const latest = useRef(0);
 
   const load = useCallback(
-    (s: RegisterState, offset = 0) =>
+    (s: RegisterState, offset = 0) => {
+      // a new query supersedes every pending one; « load more » belongs to the query in force
+      const n = offset === 0 ? ++latest.current : latest.current;
       start(async () => {
         const r = await registerAction({ ...s, offset, limit: 100 });
+        if (n !== latest.current) return;
         if (!r.ok) return setError(true);
         setError(false);
         setResult(r.data);
         setLines((prev) => (offset === 0 ? r.data.lines : [...prev, ...r.data.lines]));
-        if (offset === 0) setSelected(new Set());
-      }),
+        if (offset === 0) {
+          setShownGroup(s.group);
+          setSelected(new Set());
+        }
+      });
+    },
     [],
   );
 
@@ -232,7 +246,7 @@ export function RegisterView({
   if (f.q) chips.push({ key: "q", label: `« ${f.q} »`, clear: { q: "" } });
   if (f.from || f.to) chips.push({ key: "dates", label: `${f.from ?? "…"} → ${f.to ?? "…"}`, clear: { from: null, to: null } });
   if (f.min !== null || f.max !== null) chips.push({ key: "amount", label: `${f.min !== null ? `≥ ${f.min / 100}` : ""} ${f.max !== null ? `≤ ${f.max / 100}` : ""} ₪`.trim(), clear: { min: null, max: null } });
-  if (f.categoryIds.length) chips.push({ key: "cats", label: f.categoryIds.map((x) => catLabel.get(x) ?? "?").join(", "), clear: { categoryIds: [] } });
+  if (f.categoryIds.length) chips.push({ key: "cats", label: f.categoryIds.map((x) => (x === UNCATEGORIZED ? t.groupLabels.noCategory : (catLabel.get(x) ?? "?"))).join(", "), clear: { categoryIds: [] } });
   if (f.merchantIds.length) chips.push({ key: "merchant", label: f.merchantIds.map((x) => merchantName.get(x) ?? "?").join(", "), clear: { merchantIds: [] } });
   if (f.store) chips.push({ key: "store", label: f.store === "none" ? t.filter.storeNone : (options.stores.find((x) => x.id === f.store)?.name ?? "?"), clear: { store: null } });
   if (f.payments.length) chips.push({ key: "pay", label: f.payments.map((p) => paymentLabel(p)).join(", "), clear: { payments: [] } });
@@ -259,7 +273,7 @@ export function RegisterView({
   function groupLabel(key: string): string {
     if (key === "unknown") return t.groupLabels.unknownDate;
     if (key === "all") return t.groupLabels.all;
-    switch (state.group) {
+    switch (shownGroup) {
       case "day": {
         const d = formatDay(key, locale, { today: options.today, weekday: true });
         return key === options.today ? `${t.groupLabels.today} · ${d}` : key === addDays(options.today, -1) ? `${t.groupLabels.yesterday} · ${d}` : d;
@@ -405,13 +419,8 @@ export function RegisterView({
   }
 
   // ── groups of the loaded lines (subtotals come from the server: whole groups) ──
-  const shownGroups: { key: string; lines: RegisterLine[] }[] = [];
-  for (const l of lines) {
-    const key = groupKeyOfLine(l, state.group);
-    const last = shownGroups.at(-1);
-    if (last && last.key === key) last.lines.push(l);
-    else shownGroups.push({ key, lines: [l] });
-  }
+  // one group per key, in the server's group order, as the lines were loaded (L1 6U0gbsud)
+  const shownGroups = groupLoadedLines(lines, (l) => groupKeyOf(l, shownGroup), result.groups.map((g) => g.key));
   const allIds = lines.map((l) => l.id);
   const hidden = [!state.showIncoming ? t.noMatch.hiddenIncoming : null, !state.showNonBudgetary ? t.noMatch.hiddenNonBudgetary : null].filter(Boolean).join(" · ");
 
@@ -744,20 +753,6 @@ function toggleSet(s: Set<string>, ids: string[], on: boolean): Set<string> {
   return n;
 }
 
-function groupKeyOfLine(l: RegisterLine, by: GroupBy): string {
-  if (by === "none") return "all";
-  if (by === "category") return l.primaryCategoryId ?? "none";
-  if (by === "merchant") return l.merchantId ?? "none";
-  if (!l.date) return "unknown";
-  if (by === "month") return l.date.slice(0, 7);
-  if (by === "week") {
-    const d = new Date(`${l.date}T00:00:00Z`);
-    const wd = (d.getUTCDay() + 6) % 7;
-    d.setUTCDate(d.getUTCDate() - wd);
-    return d.toISOString().slice(0, 10);
-  }
-  return l.date;
-}
 
 function FilterPanel({
   f,
@@ -846,7 +841,11 @@ function FilterPanel({
         </div>
         <div className="tx-fgrid tx-fgrid--wide">
           <Field label={t.filter.categories}>
-            <div className="tx-checks">{options.categories.map((x) => check("categoryIds", x.id, x.label))}</div>
+            <div className="tx-checks">
+              {/* L1 (zG0aiFZ7): operations without a category, combinable with categories */}
+              {check("categoryIds", UNCATEGORIZED, t.groupLabels.noCategory)}
+              {options.categories.map((x) => check("categoryIds", x.id, x.label))}
+            </div>
           </Field>
           <Field label={t.filter.kinds} help={t.filter.kindsHelp}>
             <div className="tx-checks">{kinds.map((k) => check("kinds", k, k === "card_bill" ? t.detail.cardBill : q.kinds[k].label))}</div>

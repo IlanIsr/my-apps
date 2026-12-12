@@ -60,13 +60,19 @@ export interface RegisterLine {
   text: string;
 }
 
+/**
+ * The category filter's token for operations without a category (L1, zG0aiFZ7): a line matches it when one of its
+ * allocation lines has no category; its contribution is that line's share, as in the statistics' « none » group.
+ */
+export const UNCATEGORIZED = "none";
+
 export interface RegisterFilters {
   q: string;
   from: IsoDate | null;
   to: IsoDate | null;
   min: number | null;
   max: number | null;
-  /** Categories (with their sub-categories expanded by the caller). */
+  /** Categories (with their sub-categories expanded by the caller); `UNCATEGORIZED` = lines without a category. */
   categoryIds: string[];
   merchantIds: string[];
   /** A store, or `none` = merchant only (branch not specified). */
@@ -132,7 +138,7 @@ export function matches(l: RegisterLine, f: RegisterFilters): boolean {
   if (f.to && (!l.date || compareDates(l.date, f.to) > 0)) return false;
   if (f.min !== null && l.amount < f.min) return false;
   if (f.max !== null && l.amount > f.max) return false;
-  if (f.categoryIds.length && !l.categoryIds.some((c) => c !== null && f.categoryIds.includes(c))) return false;
+  if (f.categoryIds.length && !l.categoryIds.some((c) => (c === null ? f.categoryIds.includes(UNCATEGORIZED) : f.categoryIds.includes(c)))) return false;
   if (f.merchantIds.length && !(l.merchantId && f.merchantIds.includes(l.merchantId))) return false;
   if (f.store === "none" ? l.storeId !== null : f.store !== null && l.storeId !== f.store) return false;
   if (f.payments.length && !(l.payment && f.payments.includes(l.payment))) return false;
@@ -192,6 +198,27 @@ export function sortLines(lines: RegisterLine[], sort: SortKey, categoryRank: (i
     category_desc: (a, b) => categoryRank(b.primaryCategoryId) - categoryRank(a.primaryCategoryId) || tie(a, b),
   };
   return [...lines].sort(cmp[sort]);
+}
+
+/**
+ * L1 (6U0gbsud) — the groups of the lines loaded so far (several pages), one group per key. Pages are slices of the
+ * server's grouped order, so a group is normally contiguous; grouping by key (not by consecutive lines) guarantees that
+ * a group never appears twice whatever the order the lines arrive in. Groups follow `order` (the server's group
+ * order) when given, else their first appearance; lines keep their order inside a group.
+ */
+export function groupLoadedLines<L>(lines: readonly L[], keyOf: (l: L) => string, order: readonly string[] = []): { key: string; lines: L[] }[] {
+  const byKey = new Map<string, L[]>();
+  for (const l of lines) {
+    const k = keyOf(l);
+    const b = byKey.get(k);
+    if (b) b.push(l);
+    else byKey.set(k, [l]);
+  }
+  const rank = new Map(order.map((k, i) => [k, i]));
+  const keys = [...byKey.keys()];
+  const first = new Map(keys.map((k, i) => [k, i]));
+  keys.sort((a, b) => (rank.get(a) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b) ?? Number.MAX_SAFE_INTEGER) || first.get(a)! - first.get(b)!);
+  return keys.map((key) => ({ key, lines: byKey.get(key)! }));
 }
 
 export function weekStart(date: IsoDate): IsoDate {

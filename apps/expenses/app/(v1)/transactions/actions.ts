@@ -7,8 +7,9 @@
  */
 
 import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
+import type { z } from "zod";
 
-import { accounts, cardConfigVersions, cards, categories, commitments, envelopes, importBatches, merchants, paymentMethods, recurringOccurrences, recurringRules, statementLines, stores, transactionAllocations, transactions } from "@/db/fin";
+import { accounts, cardConfigVersions, cards, categories, commitments, envelopes, importBatches, merchants, paymentMethods, receiptItems, receipts, recurringOccurrences, recurringRules, statementLines, stores, transactionAllocations, transactions } from "@/db/fin";
 import { versionAt } from "@/domain/config-history";
 import { addDays, monthOf } from "@/domain/dates";
 import { type EntryDraft, type FavoriteField, type FavoriteTemplate, favoriteFromDraft } from "@/domain/entry";
@@ -23,6 +24,7 @@ import { loadEnvelopes, RETURN_METHODS } from "@/server/envelopes";
 import { canReconcileWithStatement } from "@/server/imports";
 import { createEntryWithRule } from "@/server/recurring";
 import * as favs from "@/server/favorites";
+import { type receiptCategoriesInput, recategorizeReceiptLines } from "@/server/receipts";
 import { queryRegister, type RegisterQuery, type RegisterResult } from "@/server/register";
 import { deleteTransaction, getTransaction } from "@/server/transactions";
 import * as views from "@/server/views";
@@ -196,6 +198,17 @@ export async function transactionDetailAction(id: string) {
         .from(statementLines)
         .innerJoin(importBatches, and(eq(importBatches.ownerId, statementLines.ownerId), eq(importBatches.id, statementLines.batchId)))
         .where(and(eq(statementLines.ownerId, ctx.ownerId), eq(statementLines.transactionId, id), eq(statementLines.state, "applied")));
+      // L1 (SY1Utrof): a final receipt's lines, whose categories can change from here (amounts and payment stay the receipt's)
+      const [rcpt] = v.transaction.receiptId
+        ? await db.select({ id: receipts.id, revision: receipts.revision, status: receipts.status }).from(receipts).where(and(eq(receipts.ownerId, ctx.ownerId), eq(receipts.id, v.transaction.receiptId)))
+        : [];
+      const rcptLines = rcpt
+        ? await db
+            .select({ id: receiptItems.id, kind: receiptItems.kind, label: receiptItems.label, paid: receiptItems.paid, categoryId: receiptItems.categoryId, position: receiptItems.position })
+            .from(receiptItems)
+            .where(and(eq(receiptItems.ownerId, ctx.ownerId), eq(receiptItems.receiptId, rcpt.id)))
+            .orderBy(receiptItems.position)
+        : [];
       const [env] = v.transaction.envelopeId ? await db.select({ id: envelopes.id, name: envelopes.name }).from(envelopes).where(and(eq(envelopes.ownerId, ctx.ownerId), eq(envelopes.id, v.transaction.envelopeId))) : [];
       return {
         stored: storedOf(v),
@@ -208,7 +221,14 @@ export async function transactionDetailAction(id: string) {
         links: v.links.map((l) => ({ type: l.type, outgoing: l.fromId === id, other: linked.find((x) => x.id === (l.fromId === id ? l.toId : l.fromId)) ?? null })),
         commitment: c ?? null,
         /** TX-08 / TX-09: the receipt behind it, or whether one can be entered for it (a personal expense without receipt). */
-        receipt: v.transaction.receiptId ? { id: v.transaction.receiptId } : null,
+        receipt: v.transaction.receiptId
+          ? {
+              id: v.transaction.receiptId,
+              revision: rcpt?.revision ?? null,
+              final: rcpt?.status === "final",
+              lines: rcptLines.filter((l) => l.kind === "item").map((l) => ({ id: l.id, label: l.label, paid: l.paid, categoryId: l.categoryId })),
+            }
+          : null,
         canAttachReceipt: !v.transaction.receiptId && v.transaction.kind === "expense" && v.transaction.funding === "personal",
         /** QA-FINAL-02: a personal movement a statement can show, not reconciled yet (never a purchase paid by another person). */
         canReconcile: await canReconcileWithStatement(db, ctx, v),
@@ -219,6 +239,11 @@ export async function transactionDetailAction(id: string) {
     },
     { readOnly: true },
   );
+}
+
+/** L1 (SY1Utrof): changes only the categories of a receipt's lines, and its transaction's split accordingly. */
+export async function recategorizeReceiptAction(receiptId: string, revision: number, lines: z.input<typeof receiptCategoriesInput>["lines"]) {
+  return runAction(({ db, ctx }) => recategorizeReceiptLines(db, ctx, receiptId, revision, { lines }));
 }
 
 export async function deleteTransactionAction(id: string, revision: number) {
