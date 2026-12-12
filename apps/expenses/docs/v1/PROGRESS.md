@@ -514,9 +514,15 @@ ChatGPT Work's QA of `expenses-v1-phase13-candidate-2` passed every application 
 - **Accepted residual risk:** the encrypted backups stay on this Mac only; off-machine copies are deferred by the user.
 - **Documentation:** this entry, `NOW.md` and D-057, committed to `main` with the user's authorisation; the redeployment and production-data checks that follow it are recorded with the acceptance evidence (protected folder `phase13/finalization-2026-12-12/`).
 
+## Phase 13 accepted; V1.1 L1 started (2026-12-12, D-058)
+
+- **Phase 13 formally accepted** by the user (D1). Cleanup deferred (D2); infrastructure option I-0 applied (D3); the V1.1 direction approved (D5–D10).
+- **Documentation:** the root `CLAUDE.md` and `apps/expenses/CLAUDE.md` now describe V1 in production with real data, the rules for production changes and deployments, protected resources, November open, the accepted backup risk and the public-repository rule.
+- **V1.1 L1** (register and monthly review) on branch `expenses-v1.1-l1` from `main` (`34350d3`): see its own entry once delivered.
+
 ## Open items for the user
 
-- Phase 12: accepted on 2026-12-10 (D-052). Phase 13: cutover done on 2026-12-11; recoverability proven on 2026-12-12; **formal acceptance pending the user's decision** (D-057). Cleanup (`CUTOVER.md` §8) is a separate, deferred decision. Deferred by the user: off-machine backup copies (accepted risk) and the recurring automated backup (V1.1 backlog). Physical device checks are in the backlog.
+- Phase 12: accepted on 2026-12-10 (D-052). Phase 13: cutover done on 2026-12-11; recoverability proven on 2026-12-12; **formally accepted on 2026-12-12** (D-058). Cleanup (`CUTOVER.md` §8) is a separate, deferred decision. Deferred by the user: off-machine backup copies (accepted risk) and the recurring automated backup (V1.1 backlog). Physical device checks are in the backlog.
 - To send (the owner does it): the GitHub Support request for the purge of the unreachable commits (prepared in the protected folder). The Vercel records and the local Git objects of those commits are removed (D-042).
 - Later, with the checkpoint: the branch kept from the rollback rehearsal (parent of the checkpoint, cannot be deleted before it — D-042).
 - No financial data change on `v1-real` during the acceptance without the user's approval; the financed purchase's representation is provisional (projections only).

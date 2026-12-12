@@ -5,11 +5,11 @@ The continuation point: where the project stands, what is forbidden, what is ope
 ## State (2026-12-12)
 
 - **V1 is in production since 2026-12-11** (`CUTOVER.md`, path B; D-057). `main` carries the merge of `expenses-v1-phase13-candidate-3` (`7975b42`); the production database is Neon `v1-production-candidate` (protected); writes open since T-open (protected folder); maintenance off.
-- **Phase 13 acceptance: evidence delivered, formal acceptance pending the user's decision** (D-057). Recoverability proven: Neon history window 7 days; a complete encrypted V1 backup restored identically in isolation (every table, every schema section, the financial invariants).
+- **Phase 13 formally accepted on 2026-12-12** (D-058). Recoverability proven (D-057): Neon history window 7 days; a complete encrypted V1 backup restored identically in isolation (every table, every schema section, the financial invariants).
 - **Accepted residual risk:** the encrypted backups are on this Mac only; off-machine copies are deferred by the user (D-057).
 - The legacy database `main` stays frozen and protected; the recovery chain, the superseded encrypted artifacts and the `CUTOVER.md` tooling are kept; cleanup (§8) is a separate, deferred decision.
 - First real monthly review (November 2026) in progress; **November stays open** until the V1.1 accounting corrections (restricted funding, accounting period, reallocation) are delivered.
-- V1.1 roadmap under review (protected folder `v1.1/`). No batch starts without explicit approval. The branch `expenses-v1` is behind `main` for the docs; new work branches from `main`.
+- **V1.1 approved as incremental releases** (D-058; roadmap in the protected folder `v1.1/`). **L1 (register and monthly review) in progress on branch `expenses-v1.1-l1`** (from `main`); it stops at its acceptance gate. Later batches start only on explicit approval. `expenses-v1` is historical; new work branches from `main`.
 
 ## Hard limits
 
@@ -29,14 +29,14 @@ The continuation point: where the project stands, what is forbidden, what is ope
 | Acceptance evidence (exports, digests, deployments) | `~/expenses-backups/phase13/` (protected) |
 | V1 backups, recovery procedure, verification tooling | `~/expenses-backups/v1-backups/` (`RECOVERY.md`) |
 | V1.1 audit, roadmap, ADR proposals | `~/expenses-backups/v1.1/` |
-| Why something was decided | `DECISIONS.md` (grep the id; `D-053` … `D-057` cover Phase 13) |
+| Why something was decided | `DECISIONS.md` (grep the id; `D-053` … `D-057` cover Phase 13, `D-058` its acceptance and V1.1) |
 | What was done | `PROGRESS.md` |
 | Services from the terminal (production needs `--confirm-prod`) | `CLI.md` |
 | Environment credentials | `~/.config/my-apps/expenses/` and the protected folder |
 
 ## Open items
 
-- **User:** formal Phase 13 acceptance; the cleanup decision (§8); the V1.1 decisions (roadmap §12).
+- **User:** the L1 acceptance; the I-1 provisioning approval before L2; the cleanup decision (§8, deferred).
 - **Deferred by the user:** off-machine copies of both encrypted backups (accepted risk); the recurring automated backup (V1.1 backlog).
 - **Evidence for November:** loan payment splits and balances (bank); the card statement detail for the missing instalment line; the cash opening balance.
 - **Backlog:** Trello board « My Apps » — Expenses V1 tickets (dispositions in the V1.1 roadmap).

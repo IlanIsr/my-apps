@@ -772,6 +772,21 @@ The independent QA of `expenses-v1-phase13-candidate-2` passed every application
 - **Deferred:** cleanup (`CUTOVER.md` §8, D2); the recurring automated backup (daily encrypted backups, tiered retention, restore proof, failure notification, off-machine copy) — tracked in the V1.1 backlog.
 - **Not decided here:** the formal acceptance of Phase 13. It remains the user's explicit decision on the delivered evidence.
 
+### D-058 Phase 13 formally accepted; V1.1 direction approved (user, 2026-12-12)
+
+- **D1 — Phase 13 is formally accepted** by the user on the evidence of D-057 (`main` = `34350d3`; production signature and the verified encrypted backup identical; seven applications healthy). The off-machine copies stay an accepted temporary risk.
+- **D2 — Cleanup deferred:** every protected branch, backup, recovery artifact and the temporary tooling (`CUTOVER.md` §8) are kept.
+- **D3 — Infrastructure:** option I-0 now (one Neon project; budget preflight and stopping rules of `INFRASTRUCTURE_BUDGET.md`; spending notification; no long-lived branch added to the production project). Option I-1 (a separate engineering project with its own consumption limit) is prepared before L2, subject to a separate approval of provisioning and costs.
+- **D4 — Backlog:** the reviewed Trello dispositions are applied (obsolete card closed with its replacement named, requalifications, verified findings, new cards N1–N5, recurring backups, the release roadmap).
+- **D5 — Restricted funding (Cibus) is carried by settlements:** each settlement names its funding source; the restricted account keeps its real movements; personal expenses are the personally funded parts; « paid by another person » keeps its meaning.
+- **D6 — Accounting-period attribution:** optional, explicit and audited, independent of purchase, settlement and debit dates.
+- **D7 — Loan interest is recognised on payment;** estimated accrued interest is shown separately, as an estimate, without posting.
+- **D8 — Physical cash pockets,** independent of the budget envelopes; internal movements never create income or expense; unknown historical amounts stay unknown.
+- **D9 — The actual savings report** (budget surplus, liquidity, previous and later payments, debts, loans, net financial position, unexplained differences, confidence).
+- **D10 — Incremental releases,** each validated independently (V1.1.1 = L1, then L2, L3, …).
+- **D11 — L1 is authorised** (register and monthly review: receipt-linked category editing, uncategorised filter and drill-down, grouping and sorting, loan fees and interest in category details), on an isolated branch, stopping at the acceptance gate.
+- These approvals set the direction; the detailed design of each later batch is reviewed before it starts.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |

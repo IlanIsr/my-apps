@@ -12,7 +12,7 @@ Each app's description, data model, routes and deployment are in **its own `apps
 - `panini` (:3001) — Classeur Panini, a sticker-album tracker (`panini.myappshub.dev`).
 - `landing` (:3002) — `myappshub.dev`, one button per app — add a new app to `app/page.tsx`.
 - `training` (:3003) — personal exam trainer and study tracking (`training.myappshub.dev`).
-- `expenses` (:3004) — personal spending tracker (`expenses.myappshub.dev`); the V1 redesign lives on branch `expenses-v1`.
+- `expenses` (:3004) — personal finance tracker (`expenses.myappshub.dev`); **V1 in production since 2026-12-11 with the user's real financial data** — read `apps/expenses/CLAUDE.md` before any work (new work from `main` on a dedicated branch; production data changes and deployments only with explicit authorisation; never delete protected resources; public repo: no private financial data).
 - `sournois` (:3005) — French word game, public — no Clerk, no backend (`sournois.myappshub.dev`).
 - `translation` (:3006) — notarial translation workbench, Hebrew → French / English, with Claude (`translation.myappshub.dev`).
 
