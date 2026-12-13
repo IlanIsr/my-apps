@@ -109,6 +109,35 @@ export const EMPTY_FILTERS: RegisterFilters = {
 export type GroupBy = "day" | "week" | "month" | "category" | "merchant" | "none";
 export type SortKey = "date_desc" | "date_asc" | "amount_desc" | "amount_asc" | "category_asc" | "category_desc";
 
+/** What the register screen queries with — everything but the page window. */
+export interface RegisterState {
+  perspective: "transaction" | "settlement";
+  showIncoming: boolean;
+  showNonBudgetary: boolean;
+  sort: SortKey;
+  group: GroupBy;
+  filters: RegisterFilters;
+}
+
+const DEFAULT_STATE: Omit<RegisterState, "filters"> = { perspective: "transaction", showIncoming: false, showNonBudgetary: false, sort: "date_desc", group: "day" };
+
+/**
+ * Exactly the register state's fields, picked one by one (missing ones take their defaults): the register's query is
+ * strict, so an extra key — a saved view's version, a field from an older configuration — must never travel with it.
+ */
+export function stateOf(s: Partial<Omit<RegisterState, "filters">> & { filters?: Partial<RegisterFilters> }): RegisterState {
+  const f = s.filters ?? {};
+  const filters = Object.fromEntries((Object.keys(EMPTY_FILTERS) as (keyof RegisterFilters)[]).map((k) => [k, f[k] ?? EMPTY_FILTERS[k]])) as unknown as RegisterFilters;
+  return {
+    perspective: s.perspective ?? DEFAULT_STATE.perspective,
+    showIncoming: s.showIncoming ?? DEFAULT_STATE.showIncoming,
+    showNonBudgetary: s.showNonBudgetary ?? DEFAULT_STATE.showNonBudgetary,
+    sort: s.sort ?? DEFAULT_STATE.sort,
+    group: s.group ?? DEFAULT_STATE.group,
+    filters,
+  };
+}
+
 export interface RegisterOptions {
   showIncoming: boolean;
   showNonBudgetary: boolean;

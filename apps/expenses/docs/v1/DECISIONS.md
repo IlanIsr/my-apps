@@ -800,6 +800,18 @@ The independent QA of `expenses-v1-phase13-candidate-2` passed every application
 - **Grouping (6U0gbsud):** the server's grouping was correct for every grouping × sort (unit tests, real-data copy). The register client now discards a response that arrives after a newer query, and groups the loaded lines by key in the server's group order, under the grouping they were loaded with: lines loaded for one grouping are never shown under another, and a group never repeats.
 - **No schema migration.** Financial figures, breakdowns and KPIs are unchanged (old and new code compared on an isolated copy of the real data); only the register's drill-down lists change.
 
+### D-060 V1.1 L1 — acceptance correction: saved register views (2026-12-13; awaiting acceptance)
+
+- **Finding (independent acceptance, L1_ACCEPTANCE_FAIL, Trello https://trello.com/c/ttZLIJ1Y):** a saved view reopened from the register's « Vues » menu showed its chips but « Le registre n'a pas pu être chargé », whatever its filters or period, and « Réessayer » failed too; the footer kept the previous query's count.
+- **Cause:** the stored configuration carries its version (`v: 1`); the menu copied it as is into the register's query, whose schema is strict, so every reopened view was refused. Settings › Vues › Ouvrir (`?view=`) removed the version and worked — the only path the earlier journey covered.
+- **Existing defect, not an L1 regression:** the same sequence fails identically at `main` (`34350d3`, production); present since the saved views were introduced (Phase 3, 2026-12-02).
+- **Correction:**
+  - One pure function opens a view for every entry point (`openView`, `domain/views.ts`): it picks the register state's fields one by one (`stateOf`, `domain/register.ts`; missing ones take their defaults, unknown ones are dropped) and resolves the period for the day. The same rule saves a view (`viewOf`).
+  - The register always sends exactly the state's fields; the query stays strict.
+  - A failed request is the register's error state (never the page's error boundary); while it is shown, no count, totals or « Afficher plus » from the previous query; « Réessayer » runs the current query. Out-of-order responses were already discarded (D-059) and are now covered with delayed responses.
+- **Compatibility:** stored views are unchanged (no migration, no rewrite); configurations written before L1 — with fields missing or without the uncategorised token — open as before.
+- **Verifiable Preview:** every V1 page carries `<meta name="expenses-build" content="<commit>">` (`VERCEL_GIT_COMMIT_SHA`, read per request; declared as a Turbo pass-through variable so no build hash changes).
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |

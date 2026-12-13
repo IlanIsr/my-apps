@@ -538,6 +538,19 @@ ChatGPT Work's QA of `expenses-v1-phase13-candidate-2` passed every application 
   - receipt recategorisation on real receipt-linked operations: amount, payment, settlements, lines, statement links and price history unchanged; the split still equals the amount.
 - **Preview:** a Vercel Preview of the branch (synthetic `preprod` data; the build checks the journal and migrates nothing). Production, `main` and the production data are unchanged.
 
+### L1 acceptance correction — saved register views (2026-12-13, D-060)
+
+- **Independent acceptance:** L1_ACCEPTANCE_FAIL — five scenarios of six passed; reopening a saved view from the register's « Vues » menu failed (Trello https://trello.com/c/ttZLIJ1Y, high priority).
+- **Cause:** the stored configuration's version reached the register's strict query. An existing defect since Phase 3 (the same sequence fails at `main` `34350d3`), not an L1 regression.
+- **Correction:** `openView` / `viewOf` / `stateOf` (domain, pure); the register sends exactly its state's fields; a failed request shows the register's error state with no stale count, and « Réessayer » runs the current query. The commit a deployment serves is in `<meta name="expenses-build">`. No schema migration.
+- **Tests (TDD: the reproduction failed first, at the integration level and in Playwright against the previous code):**
+  - unit and in-memory integration: 110 files, 1 063 tests, all passed (L1 saved views: 15 unit, 54 integration — ordinary, uncategorised, mixed, multiple and no categories × the five periods × both perspectives; every grouping × sort; pagination; configurations stored before L1);
+  - real-database integration (`test:db`, guarded `test` branch): 17 passed;
+  - Playwright: 4 saved-view journeys (the reviewer's exact sequence with pagination; a fixed-date category view, switching between views and manual filters, Settings and reload; out-of-order responses with a delayed answer; a failed request and « Réessayer »);
+  - complete Playwright suite (216 tests, desktop and mobile): 113 passed, 102 skipped (each journey runs in its own project only), 1 failed — the first mobile test (`a11y.spec.ts` « every control has a name ») timed out while Playwright created the browser context, before any page or sign-in (trace: « Create context » never returned); rerun alone: passed. An earlier full run had 5 failures, all from this correction's own e2e fixtures (a seed month in the future pushed other journeys' rows off the first page; an exact-count assumption); fixed (past month, relative counts, cleanup after the file) and the affected journeys rerun: 27 passed, 0 failed;
+  - lint and types of the whole monorepo; privacy guard on the staged lines and the whole tree.
+- **Financial regression on the isolated copy of the real data** (protected folder `v1.1/l1-regression-2026-12-13-saved-views/`): figures, breakdowns and KPIs identical; category drill-downs that differ from their figure: before L1 a few dozen of 792, after L1 none; no repeated group; receipt recategorisation invariants hold. The copy holds no saved view.
+
 ## Open items for the user
 
 - Phase 12: accepted on 2026-12-10 (D-052). Phase 13: cutover done on 2026-12-11; recoverability proven on 2026-12-12; **formally accepted on 2026-12-12** (D-058). Cleanup (`CUTOVER.md` §8) is a separate, deferred decision. Deferred by the user: off-machine backup copies (accepted risk) and the recurring automated backup (V1.1 backlog). Physical device checks are in the backlog.

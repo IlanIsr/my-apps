@@ -5,7 +5,7 @@ import { accounts, cards, categories, merchants, paymentMethods, stores, transac
 import { isIsoDate } from "@/domain/dates";
 import { EMPTY_FILTERS, type RegisterFilters, UNCATEGORIZED } from "@/domain/register";
 import { ENTRY_KINDS } from "@/domain/entry";
-import { resolveRange } from "@/domain/views";
+import { type StoredView, openView } from "@/domain/views";
 import { v1Dictionary } from "@/i18n/v1";
 import { v1Session } from "@/lib/v1/session";
 import { ensureDefaultCategories } from "@/server/categories";
@@ -60,11 +60,8 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
   // a saved view opened from Settings › Vues: its relative period resolved for today
   if (sp.view && UUID.test(sp.view)) {
     const v = (await listViews(s.db, s.ctx)).find((x) => x.id === sp.view);
-    if (v) {
-      const { range, v: _version, ...cfg } = v.config;
-      void _version;
-      state = { ...cfg, filters: { ...cfg.filters, kinds: cfg.filters.kinds as RegisterFilters["kinds"], ...resolveRange(range, s.today, { from: cfg.filters.from, to: cfg.filters.to }) } };
-    }
+    // the same state as the register's « Vues » menu opens (ttZLIJ1Y)
+    if (v) state = openView(v.config as StoredView, s.today);
   }
   const [initial, cats, ms, ss, cs, as, pms, views, any] = await Promise.all([
     queryRegister(s.db, s.ctx, { ...state, offset: 0, limit: 100 }, label),
@@ -90,7 +87,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     cards: cs.map((c) => ({ id: c.id, label: c.last4 ? `${c.name} ••${c.last4}` : c.name })),
     accounts: as,
     methods: pms,
-    views: views.map((v) => ({ id: v.id, name: v.name, config: v.config as RegisterOptionsData["views"][number]["config"] })),
+    views: views.map((v) => ({ id: v.id, name: v.name, config: v.config as StoredView })),
     hasAny: any.length > 0,
   };
   return (

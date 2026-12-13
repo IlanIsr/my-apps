@@ -28,7 +28,14 @@ const plexMono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], var
 
 const ENV_TITLE_PREFIX = process.env.VERCEL_ENV === "preview" ? "[preprod] " : process.env.VERCEL_ENV === "production" ? "" : "[dev] ";
 
-export const metadata: Metadata = { title: `${ENV_TITLE_PREFIX}Expenses` };
+/**
+ * The title, and the commit this deployment serves as `<meta name="expenses-build">` (public — the repository is
+ * public): an independent reviewer reads which commit a Preview runs from the page itself. Read per request.
+ */
+export function generateMetadata(): Metadata {
+  const build = process.env.VERCEL_GIT_COMMIT_SHA;
+  return { title: `${ENV_TITLE_PREFIX}Expenses`, ...(build ? { other: { "expenses-build": build } } : {}) };
+}
 
 export default async function V1RootLayout({ children }: { children: React.ReactNode }) {
   const { prefs, locale } = await v1Session();

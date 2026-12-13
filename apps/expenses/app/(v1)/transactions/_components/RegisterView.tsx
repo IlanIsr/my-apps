@@ -18,8 +18,8 @@ import { Input } from "@repo/ui/input";
 
 import { addDays } from "@/domain/dates";
 import { formatDay, formatMonth, plural } from "@/domain/format";
-import { EMPTY_FILTERS, type GroupBy, type LineKind, type RegisterFilters, type RegisterLine, type SortKey, UNCATEGORIZED, activeFilterCount, groupKeyOf, groupLoadedLines, lineDebitDate } from "@/domain/register";
-import { type ViewRange, resolveRange } from "@/domain/views";
+import { EMPTY_FILTERS, type GroupBy, type LineKind, type RegisterFilters, type RegisterLine, type RegisterState, type SortKey, UNCATEGORIZED, activeFilterCount, groupKeyOf, groupLoadedLines, lineDebitDate, stateOf } from "@/domain/register";
+import { type StoredView, type ViewRange, openView, viewOf } from "@/domain/views";
 import { parseShekels } from "@/domain/money";
 
 import type { CommonTexts } from "../../settings/_components/common";
@@ -44,18 +44,11 @@ export interface RegisterOptionsData {
   cards: { id: string; label: string }[];
   accounts: { id: string; name: string }[];
   methods: { id: string; name: string }[];
-  views: { id: string; name: string; config: RegisterState & { range: ViewRange } }[];
+  views: { id: string; name: string; config: StoredView }[];
   hasAny: boolean;
 }
 
-export interface RegisterState {
-  perspective: "transaction" | "settlement";
-  showIncoming: boolean;
-  showNonBudgetary: boolean;
-  sort: SortKey;
-  group: GroupBy;
-  filters: RegisterFilters;
-}
+export type { RegisterState };
 
 export interface RegisterTexts {
   title: string;
@@ -195,9 +188,11 @@ export function RegisterView({
       // a new query supersedes every pending one; « load more » belongs to the query in force
       const n = offset === 0 ? ++latest.current : latest.current;
       start(async () => {
-        const r = await registerAction({ ...s, offset, limit: 100 });
+        // exactly the state's fields (the query is strict): nothing else a caller's object carries travels with it
+        // a failed request (network, server) is the register's error state, never the page's error boundary
+        const r = await registerAction({ ...stateOf(s), offset, limit: 100 }).catch(() => null);
         if (n !== latest.current) return;
-        if (!r.ok) return setError(true);
+        if (!r?.ok) return setError(true);
         setError(false);
         setResult(r.data);
         setLines((prev) => (offset === 0 ? r.data.lines : [...prev, ...r.data.lines]));
@@ -594,11 +589,10 @@ export function RegisterView({
                   if (key === "__manage") return router.push("/settings/views");
                   const v = viewItems.find((x) => x.id === key);
                   if (!v) return;
-                  const range = resolveRange(v.config.range, options.today, { from: v.config.filters.from, to: v.config.filters.to });
-                  const { range: _r, ...cfg } = v.config;
-                  void _r;
-                  setQText(cfg.filters.q);
-                  setState({ ...cfg, filters: { ...cfg.filters, ...range } });
+                  // the same state as the equivalent manual filters (ttZLIJ1Y: the stored version once reached the query)
+                  const next = openView(v.config, options.today);
+                  setQText(next.filters.q);
+                  setState(next);
                 }}
               >
                 {[
@@ -625,33 +619,38 @@ export function RegisterView({
       <div className={`ex-card tx-list ${selected.size ? "tx-list--sel" : ""} ${selMode || selected.size ? "tx-list--selmode" : ""}`} aria-busy={loading}>
         {list}
       </div>
-      <div className="ex-row" style={{ justifyContent: "space-between", marginTop: 8, fontSize: 12, flexWrap: "wrap", gap: 6 }}>
-        <span className="ex-subtle">
-          {plural(t.shown, { shown: lines.length, total: result.total.count }, locale)} · {t.byPerspective[state.perspective]}
-        </span>
-        {subtotals(result.total)}
-      </div>
-      {result.total.expense || result.total.expenseUnknown.count ? (
-        // QA-FINAL-05: what these lines add to the net personal expenses — the KPI's own figure — beside their gross amounts
-        <div className="ex-row" style={{ justifyContent: "flex-end", gap: 8, fontSize: 12, flexWrap: "wrap" }} data-testid="register-net-expense" title={t.netContributionHelp}>
-          <span className="ex-subtle">{t.netContribution}</span>
-          <b>
-            <Amount value={-result.total.expense} t={c.figures} sign="always" />
-          </b>
-          {result.total.expenseUnknown.count ? (
-            <span className="ex-subtle" data-testid="register-net-unknown">
-              {plural(t.netUnknown, { n: result.total.expenseUnknown.count }, locale)} (<Amount value={-result.total.expenseUnknown.amount} t={c.figures} sign="always" />)
+      {/* a failed query shows no count, totals or « load more »: they belonged to the previous query (ttZLIJ1Y) */}
+      {error ? null : (
+        <>
+          <div className="ex-row" style={{ justifyContent: "space-between", marginTop: 8, fontSize: 12, flexWrap: "wrap", gap: 6 }} data-testid="register-footer">
+            <span className="ex-subtle">
+              {plural(t.shown, { shown: lines.length, total: result.total.count }, locale)} · {t.byPerspective[state.perspective]}
             </span>
+            {subtotals(result.total)}
+          </div>
+          {result.total.expense || result.total.expenseUnknown.count ? (
+            // QA-FINAL-05: what these lines add to the net personal expenses — the KPI's own figure — beside their gross amounts
+            <div className="ex-row" style={{ justifyContent: "flex-end", gap: 8, fontSize: 12, flexWrap: "wrap" }} data-testid="register-net-expense" title={t.netContributionHelp}>
+              <span className="ex-subtle">{t.netContribution}</span>
+              <b>
+                <Amount value={-result.total.expense} t={c.figures} sign="always" />
+              </b>
+              {result.total.expenseUnknown.count ? (
+                <span className="ex-subtle" data-testid="register-net-unknown">
+                  {plural(t.netUnknown, { n: result.total.expenseUnknown.count }, locale)} (<Amount value={-result.total.expenseUnknown.amount} t={c.figures} sign="always" />)
+                </span>
+              ) : null}
+            </div>
           ) : null}
-        </div>
-      ) : null}
-      {result.hasMore ? (
-        <div className="ex-row" style={{ justifyContent: "center", marginTop: 10 }}>
-          <Button variant="secondary" disabled={loading} onClick={() => load(state, lines.length)}>
-            {t.loadMore}
-          </Button>
-        </div>
-      ) : null}
+          {result.hasMore ? (
+            <div className="ex-row" style={{ justifyContent: "center", marginTop: 10 }}>
+              <Button variant="secondary" disabled={loading} onClick={() => load(state, lines.length)}>
+                {t.loadMore}
+              </Button>
+            </div>
+          ) : null}
+        </>
+      )}
 
       {selected.size ? (
         <div className="tx-bulk" role="toolbar" aria-label={plural(t.selection.selected, { n: selected.size }, locale)}>
@@ -713,7 +712,7 @@ export function RegisterView({
         confirmDisabled={!saveView?.name.trim()}
         onConfirm={async () => {
           if (!saveView) return;
-          const r = await createViewAction(saveView.name, { ...state, range: saveView.range, filters: saveView.range === "fixed" ? state.filters : { ...state.filters, from: null, to: null } });
+          const r = await createViewAction(saveView.name, viewOf(state, saveView.range));
           toast(r.ok ? t.views.saved : c.errors[r.error]);
           if (r.ok) setSaveView(null);
         }}
@@ -735,7 +734,7 @@ export function RegisterView({
         ) : null}
       </ConfirmDialog>
       <span className="sr-only" aria-live="polite">
-        {loading ? "…" : plural(t.shown, { shown: lines.length, total: result.total.count }, locale)}
+        {loading ? "…" : error ? t.error.title : plural(t.shown, { shown: lines.length, total: result.total.count }, locale)}
       </span>
       <Link href="/settings/views" className="sr-only">
         {t.views.manage}
