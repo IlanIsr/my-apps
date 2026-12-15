@@ -551,6 +551,27 @@ ChatGPT Work's QA of `expenses-v1-phase13-candidate-2` passed every application 
   - lint and types of the whole monorepo; privacy guard on the staged lines and the whole tree.
 - **Financial regression on the isolated copy of the real data** (protected folder `v1.1/l1-regression-2026-12-13-saved-views/`): figures, breakdowns and KPIs identical; category drill-downs that differ from their figure: before L1 a few dozen of 792, after L1 none; no repeated group; receipt recategorisation invariants hold. The copy holds no saved view.
 
+### L1 accepted; credential storage, multi-user audit, release preflight (2026-12-15, D-061)
+
+- **Independent acceptance: L1_ACCEPTANCE_PASS** on `e572ca0` (`dpl_8KVeHgDc4zmaYNLQ8jZH9dEB1T3Y`, served commit verified).
+  - Throttling and forced errors are covered by the automated journeys only (accepted).
+  - Two P2 follow-ups outside L1: https://trello.com/c/b8se68mE, https://trello.com/c/WVlvWDM4.
+  - **Not deployed**; the L1 tickets stay open.
+- **Credentials:** the shared Clerk development keys moved to `~/.config/my-apps/shared-dev.env`; the L1 worktree's copies became links; the other apps' env files are 600.
+  - Checks: secret scan 0 (before: 2); Git exclusion checked; `test:db` 17/17 and the saved-view journeys 4/4 through the links.
+  - The first journey run timed out starting the dev server: Turbopack's Google-font resolution failed, independent of the env files. The rerun passed.
+  - Rotation proposed, not done.
+- **Multi-user audit:** cross-owner tests on branch `expenses-v1.1-multiuser-audit` (tests only; not part of the release):
+  - `tests/integration/multi-user-security.test.ts` (7 tests);
+  - `tests/e2e/zz-multi-user-security.spec.ts` (3 journeys).
+
+  All passed. Findings: https://trello.com/c/2mOApgkU (P1), https://trello.com/c/i0F2VtPp (P1), https://trello.com/c/tDwkSJNZ (P3), all pre-existing.
+- **Release preflight:**
+  - fast-forward from `main` `34350d3`; no migration; CI green;
+  - production branch protected; 7-day history;
+  - backup of 2026-12-12 intact but stale (a fresh one before the release);
+  - every app's production deployment recorded (protected folder).
+
 ## Open items for the user
 
 - Phase 12: accepted on 2026-12-10 (D-052). Phase 13: cutover done on 2026-12-11; recoverability proven on 2026-12-12; **formally accepted on 2026-12-12** (D-058). Cleanup (`CUTOVER.md` §8) is a separate, deferred decision. Deferred by the user: off-machine backup copies (accepted risk) and the recurring automated backup (V1.1 backlog). Physical device checks are in the backlog.

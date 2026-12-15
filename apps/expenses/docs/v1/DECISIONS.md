@@ -812,6 +812,56 @@ The independent QA of `expenses-v1-phase13-candidate-2` passed every application
 - **Compatibility:** stored views are unchanged (no migration, no rewrite); configurations written before L1 — with fields missing or without the uncategorised token — open as before.
 - **Verifiable Preview:** every V1 page carries `<meta name="expenses-build" content="<commit>">` (`VERCEL_GIT_COMMIT_SHA`, read per request; declared as a Turbo pass-through variable so no build hash changes).
 
+### D-061 V1.1 L1 — accepted; credential storage, multi-user audit and release preflight (2026-12-15; not deployed)
+
+- **Acceptance: L1_ACCEPTANCE_PASS** (independent reviewer, 2026-12-15) on `expenses-v1.1-l1` at `e572ca03fdf42192f472ce30dc1310d53b9ebccb`, Preview deployment `dpl_8KVeHgDc4zmaYNLQ8jZH9dEB1T3Y`; the reviewer read the served commit in `<meta name="expenses-build">`.
+  - **Independently verified:** every functional acceptance scenario the reviewer completed passed.
+  - **Automated coverage only:** network throttling and forced-error recovery — the reviewer's browser tooling could not throttle or force errors. Covered by Playwright (`l1-saved-views.spec.ts`: a delayed earlier response never replaces a later one; a failed request shows the error state without a stale count, then « Réessayer » runs the current query). Accepted by the user; not a release blocker.
+  - **Not verified:** L1 in production (not deployed); physical devices and screen readers, as before.
+  - **Known non-blocking limitations, outside L1:** a view opened from the « Vues » menu is lost on refresh (https://trello.com/c/b8se68mE, P2); the footer shows the previous count while a new query loads (https://trello.com/c/WVlvWDM4, P2).
+  - **Status:** accepted, **not deployed**. The L1 tickets stay open until production delivery; merging into `main` and deploying need the user's explicit approval.
+- **Local credential storage (authorised 2026-12-15):** « Desktop & Documents » is synchronised with iCloud on this Mac and every worktree lives under the Desktop.
+  - The shared Clerk development keys (root `.env`, mode 644) moved to `~/.config/my-apps/shared-dev.env` (600; directory 700); the root `.env` is now a link to it.
+  - The L1 worktree's three copies (root `.env`, `.env.e2e.local`, `.env.test.local`; byte-identical to the protected files) are replaced by links.
+  - The other apps' env files on the Desktop are restricted to 600, left in place.
+  - Checks: Git ignores every path and none was ever committed; `scripts/credentials/scan.mjs` finds 0 protected secrets in either working tree (before: 2 in the L1 worktree); `test:db` 17/17 and the saved-view journeys 4/4 run through the links.
+  - **May have been synchronised before the move** (relocating does not remove a synchronised copy):
+    - the Clerk development keys of the myappshub instance (for months);
+    - the `e2e` and `test` database credentials (since 2026-12-12);
+    - in `apps/app-1/.env`: the Anniversaries development Clerk keys, a database URL outside this Neon organisation, a Resend key and a Google OAuth client secret with its refresh token;
+    - the panini, training and translation `preprod` database URLs.
+
+    No production credential of Expenses was ever in a Desktop file since the rotation (D-038).
+  - Rotation: proposed for separate approval (report of 2026-12-15); nothing rotated.
+- **Multi-user audit (a friend with repository access will sign in with his own Google account):**
+  - **Isolation holds.**
+    - The owner is the Clerk user id from the server session in every V1 action (`runAction`), route (`withOwner`) and page (`v1Session`), never a client value.
+    - Every table of schema `fin` has a NOT NULL `owner_id`, and every foreign key between owned tables carries it on both sides.
+    - The two views filter by owner; no cross-request cache.
+    - New users get their default categories on first visit.
+  - **Tested with two synthetic owners:**
+    - in memory: the schema audit; 277 exported services called by B with each kind of A's identifiers (37 950 calls); every read and export; 21 cross-owner operations with valid inputs; A's data byte-identical afterwards;
+    - through the real stack (Clerk session, `e2e` database): 17 identifier routes, the report and export API, 14 server actions called directly with B's identifiers.
+
+    Result: nothing of the other owner is read, changed or referenced.
+  - **Pre-existing configuration findings:**
+    - https://trello.com/c/2mOApgkU (P1, **blocks onboarding**): two collaborators have write access, `main` is unprotected, and a push to `main` deploys production with production secrets;
+    - https://trello.com/c/i0F2VtPp (P1, decision before onboarding): Clerk production sign-up is public, with no allowlist in Clerk or in Expenses;
+    - https://trello.com/c/tDwkSJNZ (P3): the legacy server actions are still compiled.
+
+    None is caused by L1.
+  - **No intentionally shared reference data:** categories, merchants, stores, products, prices and views are all per owner. The operator can read every owner's data (backups, regression copies, CLI); the friend must be told.
+- **Release preflight:**
+  - Code and CI:
+    - `main` = `34350d3`, the candidate's merge base; the release is a fast-forward;
+    - 25 files, no migration, no schema change;
+    - CI green on `e572ca0`.
+  - Database and backups:
+    - production database `v1-production-candidate` is protected; Neon history window 7 days;
+    - the 2026-12-12 encrypted backup is intact (SHA-256 and authenticated decryption checked), but three days old: a fresh encrypted backup with its restore proof is part of the release procedure;
+    - Neon use is well within budget.
+  - Deployments: every app's production deployment is recorded in the protected folder `v1.1/l1-release-preflight-2026-12-15/`.
+
 ## Conflicts between design documents, resolved
 
 | # | Conflict | Resolution | Source used |
